@@ -1437,6 +1437,20 @@ function buildIntakeMailto(row) {
   return { tpl: 'food_log', label: 'Send Food Log Email', href: `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}` };
 }
 
+function buildCheckoutRecoveryMailto(row) {
+  const first = row.first_name || row.last_name || 'there';
+  const isMo = row.selected_plan === 'monthly';
+  const base = isMo ? 'https://buy.stripe.com/aFa28r1Opawy9qn5l3aR201' : 'https://buy.stripe.com/9B63cvct3fQS0TReVDaR200';
+  const qs = new URLSearchParams();
+  if (row.email) qs.set('prefilled_email', String(row.email).trim());
+  if (Date.now() < Date.parse('2026-12-01T08:00:00Z')) qs.set('prefilled_promo_code', 'LAB25');
+  const payUrl = `${base}?${qs.toString()}`;
+  const planLabel = isMo ? 'Ongoing 1-on-1 Coaching ($50/mo)' : '8-Week Custom Intensive ($100)';
+  const subj = `Complete Your Clash Lab Fitness Enrollment, ${first}`;
+  const body = `Hey ${first},\n\nI received your Clash Lab Fitness onboarding application and signed waiver for ${planLabel}, and your PAR-Q+ screening is all clear.\n\nWhenever you are ready to lock in your spot so I can build your custom Week 1 training split, macro targets, and CLF Protocol app access, complete your secure Stripe checkout here:\n${payUrl}\n\nHit Reply if you have any quick questions before starting!\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  return `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+}
+
 function viewIntake() {
   const PARQ_LABELS = {
     q1: 'Heart condition / high blood pressure',
@@ -1453,7 +1467,7 @@ function viewIntake() {
       <div>
         <div class="crumb">Client Onboarding</div>
         <h1>Intake &amp; Applications</h1>
-        <div class="meta">${S.intakes.length} total submissions · Auto-synced with Stripe Checkout &amp; 1-click Resend emails</div>
+        <div class="meta">${S.intakes.length} total submissions · Auto-synced with Stripe Checkout &amp; 24h Abandoned Checkout Recovery</div>
       </div>
       <div class="actions">
         <button class="btn" data-act="refresh">${ic('refresh')}Refresh</button>
@@ -1470,6 +1484,7 @@ function viewIntake() {
       const pq = inRow.parq_answers || {};
       const yesQs = Object.entries(PARQ_LABELS).filter(([k]) => pq[k] === 'yes').map(([, l]) => l);
       const mailBtn = inRow.email ? buildIntakeMailto(inRow) : null;
+      const canRecoverPay = Boolean(inRow.email && inRow.payment_status !== 'paid' && !inRow.medical_clearance_required && inRow.status !== 'approved' && inRow.status !== 'declined');
       const refBy = parseIntakeReferral(inRow);
       const badge = inRow.status === 'approved' ? '<span class="tag ok">Onboarded</span>'
         : inRow.status === 'declined' ? '<span class="tag">Declined</span>'
@@ -1479,7 +1494,9 @@ function viewIntake() {
         ? `<span class="tag ok">Stripe Paid${inRow.paid_amount_cents ? ` ($${(inRow.paid_amount_cents / 100).toFixed(0)})` : ''}</span>`
         : inRow.payment_status === 'past_due'
           ? '<span class="tag bad">Payment Failed</span>'
-          : '<span class="tag">Awaiting Stripe</span>';
+          : inRow.checkout_recovery_sent_at
+            ? '<span class="tag accent">Recovery Link Sent</span>'
+            : '<span class="tag">Awaiting Stripe</span>';
       return `<div class="card card-pad" style="margin-top:14px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
           <div>
@@ -1496,6 +1513,7 @@ function viewIntake() {
             </div>
           </div>
           <div class="actions">
+            ${canRecoverPay ? `<button class="btn btn-sm" data-act="send-auto-email" data-tpl="checkout_recovery" data-plan="${esc(inRow.selected_plan || '8_week')}" data-to="${esc(inRow.email)}" data-name="${esc(fullName)}" data-fallback="${esc(buildCheckoutRecoveryMailto(inRow))}">${ic('bolt')}Send Stripe Link</button>` : ''}
             ${mailBtn ? `<button class="btn btn-sm" data-act="send-auto-email" data-tpl="${esc(mailBtn.tpl)}" data-to="${esc(inRow.email)}" data-name="${esc(fullName)}" data-fallback="${esc(mailBtn.href)}">${ic('mail')}${esc(mailBtn.label)}</button>` : ''}
             ${inRow.status !== 'approved' ? `<button class="btn btn-accent btn-sm" data-act="approve-intake" data-id="${inRow.id}">${ic('plus')}Approve &amp; Onboard</button>` : ''}
             ${inRow.status !== 'declined' && inRow.status !== 'approved' ? `<button class="btn btn-ghost btn-sm danger" data-act="decline-intake" data-id="${inRow.id}">Decline</button>` : ''}
@@ -1541,7 +1559,7 @@ function viewAutomations() {
       <div>
         <div class="crumb">Operations &amp; Growth</div>
         <h1>Automations &amp; Booth Leads</h1>
-        <div class="meta">Bio hub, client referrals, QR calculator leads, scheduled check-in nudges, Stripe billing sync &amp; Verified Testimonials</div>
+        <div class="meta">Bio hub, client referrals, QR calculator leads, 24h Stripe checkout recovery, scheduled nudges &amp; Verified Testimonials</div>
       </div>
       <div class="actions">
         <a class="btn btn-sm" href="${esc(bioUrl)}" target="_blank" rel="noopener">${ic('ext')}Bio Links Hub</a>
@@ -1562,9 +1580,9 @@ function viewAutomations() {
         <button class="btn btn-sm" style="width:100%;justify-content:center" data-act="run-auto-job" data-job="sunday_checkin_nudge" data-label="Sunday Check-In Nudges">${ic('mail')}Nudge Missing Now</button>
       </div>
       <div class="card card-pad">
-        <div class="stat-label">Phase Gate &amp; Lead Drip</div>
-        <div style="font-size:13px;color:var(--text-2);margin:6px 0 10px">Runs daily at 9 AM PT (Week 7 rollover + Day-2/Day-5 Expo follow-ups).</div>
-        <button class="btn btn-sm" style="width:100%;justify-content:center" data-act="run-auto-job" data-job="daily_lifecycle_check" data-label="Lifecycle & Drip Check">${ic('bolt')}Run Daily Check</button>
+        <div class="stat-label">Stripe Recovery &amp; Lead Drip</div>
+        <div style="font-size:13px;color:var(--text-2);margin:6px 0 10px">Runs daily at 9 AM PT (24h unpaid Stripe recovery, Week 7 rollover &amp; Day 2/5/10 drips).</div>
+        <button class="btn btn-sm" style="width:100%;justify-content:center" data-act="run-auto-job" data-job="daily_lifecycle_check" data-label="Lifecycle & Recovery Check">${ic('bolt')}Run Daily Check</button>
       </div>
       <div class="card card-pad">
         <div class="stat-label">Bio Link Hub (Replaces Linktree)</div>
@@ -1616,6 +1634,7 @@ function viewAutomations() {
         ${!S.expoLeads.length ? `<div style="padding:22px 0;color:var(--text-3);font-size:13.5px">No QR calculator leads yet. Open <code>expo.html</code> or Booth Kiosk Mode at events to capture leads automatically.</div>` :
         S.expoLeads.map(l => {
           const dripTag = l.converted ? '<span class="tag ok">Converted</span>'
+            : (l.drip_stage || 0) >= 3 ? '<span class="tag accent">Day-10 Proof Sent</span>'
             : (l.drip_stage || 0) >= 2 ? '<span class="tag accent">Day-5 Drip Sent</span>'
             : (l.drip_stage || 0) === 1 ? '<span class="tag accent">Day-2 Drip Sent</span>'
             : '<span class="tag">Blueprint Sent</span>';
