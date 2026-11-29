@@ -668,8 +668,9 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
       if (sb) {
         await Promise.allSettled([
           sb.rpc('submit_expo_lead', { p_data: leadPayload }),
-          sb.rpc('subscribe_newsletter', { p_email: email }),
+          sb.rpc('subscribe_newsletter', { p_email: email, p_first_name: leadPayload.first_name || null, p_source: S.source || 'giveaway_2027' }),
         ]);
+        try { localStorage.setItem('clf_dispatch_subscribed', '1'); } catch (_) {}
       }
       const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
         method: 'POST',
