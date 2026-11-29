@@ -211,6 +211,7 @@ dialog.modal::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
   .modal-grid,.builder-form,.builder-form-2{grid-template-columns:minmax(0,1fr)}
 }
 </style>
+<link rel="stylesheet" href="clf-system.css">
 </head>
 <body class="coach">
 <div id="root"></div>
@@ -243,8 +244,24 @@ const ICONS = {
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+
+/* Roster telemetry: human dates ("Today", "Yesterday", "Nov 28") with exact timestamp tooltip */
+function relDay(s) {
+  if (!s) return '—';
+  const d = parseYmd(s), t = new Date();
+  const diff = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - d) / DAY_MS);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString('en-US', d.getFullYear() === t.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function exactStamp(chk) {
+  const ts = chk?.updated_at || chk?.created_at;
+  if (ts && !Number.isNaN(new Date(ts).getTime())) return new Date(ts).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return chk?.date ? parseYmd(chk.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : '';
+}
 
 let toastTimer;
 function toast(m) {
@@ -973,6 +990,16 @@ function viewOverview() {
   const rows = S.clients.map(c => ({ c, a: clientAnalytics(c) }));
   const checkedToday = rows.filter(r => r.a.lastChk?.date === today).length;
   const totalSetsWk = rows.reduce((s, r) => s + r.a.doneSetsWk, 0);
+  /* Weekly check-in rate: unique check-in days in the last 7 days / possible days (respects each client's start date) */
+  const t0 = parseYmd(today), winStart = new Date(t0 - 6 * DAY_MS);
+  let chkDays = 0, possibleDays = 0;
+  rows.forEach(({ c, a }) => {
+    const start = c.start_date ? parseYmd(c.start_date) : winStart;
+    const from = start > winStart ? start : winStart;
+    possibleDays += Math.max(0, Math.min(7, Math.round((t0 - from) / DAY_MS) + 1));
+    chkDays += new Set((a.d.checkins || []).filter(x => x.date && parseYmd(x.date) >= from && parseYmd(x.date) <= t0).map(x => x.date)).size;
+  });
+  const chkRate = possibleDays ? Math.round(chkDays / possibleDays * 100) : null;
   return `<div class="view">
     <div class="page-head">
       <div>
@@ -980,31 +1007,36 @@ function viewOverview() {
         <h1>Clients</h1>
         <div class="meta">${S.clients.length} active · ${S.mode === 'demo' ? 'Demo preview' : 'Live Supabase Postgres'}</div>
       </div>
-      <div class="actions">
+      <div class="actions head-actions">
+        <a class="btn btn-ghost" href="client.html">${ic('ext')}Open client app</a>
         <button class="btn" data-act="refresh">${ic('refresh')}Refresh</button>
         <button class="btn btn-accent" data-act="add-client">${ic('plus')}Add client</button>
       </div>
     </div>
-    <div class="grid g4">
+    <div class="grid g4 kpi-row">
       <div class="card card-pad"><div class="stat-label">Active clients</div><div class="stat-value n">${S.clients.length}</div><div class="stat-foot">${S.mode === 'demo' ? 'Sample data' : 'Synced to Supabase'}</div></div>
       <div class="card card-pad"><div class="stat-label">Checked in today</div><div class="stat-value n">${checkedToday}<small>/ ${S.clients.length}</small></div><div class="stat-foot">Manual + Apple Health</div></div>
       <div class="card card-pad"><div class="stat-label">Sets logged this week</div><div class="stat-value n">${totalSetsWk}</div><div class="stat-foot">Across all clients</div></div>
-      <div class="card card-pad"><div class="stat-label">Client app</div><div class="stat-value" style="font-size:16px;margin-top:14px"><a href="client.html" style="color:var(--accent)">Open client app →</a></div><div class="stat-foot">Preview any client</div></div>
+      <div class="card card-pad"><div class="stat-label">Check-in rate · 7 days</div><div class="stat-value n">${chkRate != null ? chkRate : '—'}<small>%</small></div><div class="stat-foot">${chkDays} of ${possibleDays} possible days</div></div>
     </div>
-    <div class="card" style="margin-top:20px">
+    <div class="card roster" style="margin-top:20px">
       <div class="card-head"><span class="card-title">Roster</span><span class="card-sub">Click a client to edit program, pin coach notes, or inspect trends</span></div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Client</th><th>Program &amp; split</th><th>Week</th><th>Last check-in</th><th class="r">Bodyweight</th><th class="r">Strength</th><th class="r">Status</th></tr></thead>
+        <thead><tr><th>Client</th><th>Program &amp; split</th><th>Week</th><th>Last check-in</th><th class="r">Bodyweight</th><th class="r">Strength</th><th class="r">Status</th><th class="chev" aria-hidden="true"></th></tr></thead>
         <tbody>
-          ${rows.map(({ c, a }) => `<tr class="link" data-act="select" data-id="${c.id}">
-            <td><div style="display:flex;align-items:center;gap:10px"><span class="avatar">${initials(c.full_name)}</span><div><div style="font-weight:500">${esc(c.full_name)}</div><div class="client-sub">${esc(c.email || 'No email linked yet')}</div></div></div></td>
+          ${rows.map(({ c, a }) => {
+            const wkPct = c.weeks ? Math.max(0, Math.min(100, Math.round(a.wk / c.weeks * 100))) : 0;
+            return `<tr class="link" data-act="select" data-id="${c.id}">
+            <td><div style="display:flex;align-items:center;gap:10px"><span class="avatar">${initials(c.full_name)}</span><div style="min-width:0"><div class="client-row-name">${esc(c.full_name)}${c.email ? '' : '<span class="no-email" role="img" aria-label="No email linked" title="No email linked yet. Add one so this client can sign in to the app."></span>'}</div>${c.email ? `<div class="client-sub">${esc(c.email)}</div>` : ''}</div></div></td>
             <td style="color:var(--text-2)">${esc(c.phase)} <span style="color:var(--text-3)">· ${esc(c.split)}</span></td>
-            <td class="n">${a.wk} / ${c.weeks}</td>
-            <td style="color:var(--text-2)">${a.lastChk ? `${a.lastChk.date}${a.lastChk.source !== 'manual' ? ' <span class="tag accent">Health</span>' : ''}` : '—'}</td>
+            <td><div class="wk-read n">${a.wk} / ${c.weeks}</div><div class="wk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.weeks}" aria-valuenow="${a.wk}" aria-label="Block progress"><i style="width:${wkPct}%"></i></div></td>
+            <td style="color:var(--text-2)">${a.lastChk ? `<time datetime="${esc(a.lastChk.date)}" title="${esc(exactStamp(a.lastChk))}">${relDay(a.lastChk.date)}</time>${a.lastChk.source !== 'manual' ? ' <span class="tag accent">Health</span>' : ''}` : '—'}</td>
             <td class="r n">${a.latestWt ? fmt(a.latestWt, 1) + ' lb' : '—'}</td>
             <td class="r n ${a.strPct >= 0 ? 'up' : ''}">${a.strPct != null ? (a.strPct >= 0 ? '+' : '') + fmt(a.strPct, 1) + '%' : '—'}</td>
             <td class="r">${a.flags.length ? `<span class="tag ${a.flags.some(f => f.bad) ? 'bad' : 'warn'}">${a.flags.length} flag</span>` : '<span class="tag ok">On track</span>'}</td>
-          </tr>`).join('')}
+            <td class="chev">${ic('chev')}</td>
+          </tr>`;
+          }).join('')}
         </tbody>
       </table></div>
     </div>
@@ -1752,8 +1784,20 @@ function render() {
         <button class="btn btn-sm" data-act="signout">${S.mode === 'demo' ? 'Exit demo' : 'Sign out'}</button>
       </div>
     </aside>
-    <main class="main">${S.view === 'intake' ? viewIntake() : S.view === 'automations' ? viewAutomations() : sel ? viewClient(sel) : viewOverview()}</main>
+    <main class="main${S.refreshing ? ' is-refreshing' : ''}" aria-busy="${S.refreshing ? 'true' : 'false'}">${S.view === 'intake' ? viewIntake() : S.view === 'automations' ? viewAutomations() : sel ? viewClient(sel) : viewOverview()}</main>
   </div>${renderClientModal()}`;
+  /* Glide only on real navigation (view, client, or tab change), never on in-place re-renders */
+  const viewKey = `${S.view}|${sel ? sel.id : ''}|${sel ? S.tab : ''}`;
+  if (viewKey !== S._viewKey) {
+    root.querySelector('.main > .view')?.classList.add('view-enter');
+    S._viewKey = viewKey;
+  }
+}
+
+function setRefreshing(on) {
+  S.refreshing = on;
+  const m = document.querySelector('.shell .main');
+  if (m) { m.classList.toggle('is-refreshing', on); m.setAttribute('aria-busy', on ? 'true' : 'false'); }
 }
 
 /* Events */
@@ -1828,7 +1872,17 @@ document.addEventListener('click', async e => {
     toast(`Removed ${row.name}`);
     render();
   }
-  else if (act === 'refresh') { await fetchAll(); toast('Refreshed from Supabase'); }
+  else if (act === 'refresh') {
+    if (S.refreshing) return;
+    const t0 = performance.now();
+    setRefreshing(true);
+    try { await fetchAll(); }
+    finally {
+      await new Promise(r => setTimeout(r, Math.max(0, 450 - (performance.now() - t0))));
+      setRefreshing(false);
+    }
+    toast('Refreshed from Supabase');
+  }
   else if (act === 'copy-apply') {
     const ok = await copyTextWithFallback(btn.dataset.url);
     toast(ok ? 'Link copied to clipboard' : 'Copy failed');
