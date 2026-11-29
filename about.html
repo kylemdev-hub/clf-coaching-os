@@ -177,6 +177,7 @@ footer{margin-top:52px;padding:42px 0 calc(36px + env(safe-area-inset-bottom));b
   .cta-row .btn{flex:1}
 }
 </style>
+<link rel="stylesheet" href="clf-system.css">
 </head>
 <body class="site">
   <header class="nav">
@@ -454,6 +455,7 @@ footer{margin-top:52px;padding:42px 0 calc(36px + env(safe-area-inset-bottom));b
           msg.textContent = data.already_subscribed
             ? "You're already on the list. You're all set!"
             : "You're on the list! Keep an eye on your inbox.";
+          try { localStorage.setItem('clf_dispatch_subscribed', '1'); } catch (_) {}
           f.reset();
         } catch (err) {
           msg.className = 'nl-msg err';
@@ -462,6 +464,281 @@ footer{margin-top:52px;padding:42px 0 calc(36px + env(safe-area-inset-bottom));b
           btn.disabled = false; btn.textContent = 'Join List →';
         }
       });
+    })();
+
+    (function initDispatchGoalModal() {
+      const SUPA_URL = 'https://rvktkrodnkfktvpbleib.supabase.co';
+      const SUPA_KEY = 'sb_publishable_XZPmucPNraOaPCYXy-fjGQ_6xakqTNS';
+      const COOLDOWN_MS = 14 * 86400000;
+
+      const GOALS = {
+        cut: {
+          label: 'Drop Fat',
+          sub: 'Keep strength',
+          expoGoal: 'cut',
+          days: 4,
+          preview: '<b>Unlocks:</b> 1g/lb protein floor, heavy top-set retention rule, and 14-day deficit check.',
+          heading: 'Your 3-Rule Fat Loss & Strength Protocol',
+          rules: [
+            ['01 / Protein Floor', 'Anchor daily protein at 0.9 to 1.0g per lb of goal bodyweight before adjusting carbs or fats.'],
+            ['02 / Protect Heavy Top Sets', 'Keep 6 to 10 rep compound sets within 1 to 2 RIR. Mechanical tension tells your body to spare lean muscle in a deficit.'],
+            ['03 / 14-Day Trend Rule', 'Only trim 150 kcal after a rolling 2-week weigh-in average stalls (daily 5g creatine holds 1 to 2 lb of muscle water).']
+          ]
+        },
+        recomp: {
+          label: 'Build Muscle',
+          sub: 'Lean recomp',
+          expoGoal: 'recomp',
+          days: 4,
+          preview: '<b>Unlocks:</b> Double-progression rep-band system, lean surplus target, and daily saturation stack.',
+          heading: 'Your 3-Rule Lean Muscle & Recomp Protocol',
+          rules: [
+            ['01 / Double Progression', 'Work inside a 6 to 10 or 8 to 12 rep band. Add 2.5 to 5 lb only once you hit the top of the band across all sets.'],
+            ['02 / Controlled Fuel', 'Hold maintenance or a clean +150 to 200 kcal surplus with 0.9g/lb protein so new weight goes to tissue, not your waist.'],
+            ['03 / Daily Saturation', 'Hit 5g Creatine Monohydrate + 100 oz water every single day, including rest days, and protect 7+ hours of sleep.']
+          ]
+        },
+        busy: {
+          label: 'Busy Split',
+          sub: '3x 45m / wk',
+          expoGoal: 'recomp',
+          days: 3,
+          preview: '<b>Unlocks:</b> High-ROI 3-day split blueprint, antagonist time-savers, and repeatable 40g protein meals.',
+          heading: 'Your 3-Rule Busy-Schedule Strength Protocol',
+          rules: [
+            ['01 / 3x 45-Minute Split', 'Run Upper / Lower / Full-Body so every muscle gets trained twice per week even when work or family steals a day.'],
+            ['02 / Antagonist Pairing', 'Alternate upper pulls and presses with 90s rest to log 14 high-output working sets in 42 minutes flat.'],
+            ['03 / Two Default Meals', 'Automate breakfast and lunch at 40g+ protein each on weekdays so dinner with your family stays flexible.']
+          ]
+        }
+      };
+
+      function isSuppressed() {
+        try {
+          if (new URLSearchParams(location.search).get('nopopup') === '1') return true;
+          if (localStorage.getItem('clf_dispatch_subscribed') === '1') return true;
+          const dis = Number(localStorage.getItem('clf_dispatch_dismissed_at') || 0);
+          if (dis && (Date.now() - dis < COOLDOWN_MS)) return true;
+          if (sessionStorage.getItem('clf_dispatch_shown_session') === '1') return true;
+        } catch (_) {}
+        return false;
+      }
+
+      if (isSuppressed()) return;
+
+      let curGoal = 'cut';
+      let opened = false;
+      let backdrop = null;
+
+      function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      }
+
+      function buildDom() {
+        backdrop = document.createElement('div');
+        backdrop.className = 'clf-dp-backdrop';
+        backdrop.id = 'clfDispatchModal';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-labelledby', 'clfDpTitle');
+        backdrop.innerHTML = `
+          <div class="clf-dp-card" id="clfDpCard">
+            <div class="clf-dp-grabber" aria-hidden="true"></div>
+            <div class="clf-dp-top">
+              <span class="clf-dp-kicker">The CLF Dispatch &middot; Free Weekly Protocol</span>
+              <button type="button" class="clf-dp-close" id="clfDpClose" aria-label="Close dialog">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div id="clfDpBody"></div>
+          </div>
+        `;
+        document.body.appendChild(backdrop);
+
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) dismissModal();
+        });
+        document.getElementById('clfDpClose').addEventListener('click', dismissModal);
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && backdrop.classList.contains('is-open')) dismissModal();
+        });
+        renderStep1();
+      }
+
+      function renderStep1() {
+        const g = GOALS[curGoal];
+        const body = document.getElementById('clfDpBody');
+        body.innerHTML = `
+          <h2 class="clf-dp-title" id="clfDpTitle">Pick your current focus. Unlock my 3-rule game plan.</h2>
+          <p class="clf-dp-sub">Tap your goal below for Coach Kyle's starting protocol, plus one 90-second training and macro note every Sunday.</p>
+          <div class="clf-dp-goals" role="radiogroup" aria-label="Select your primary fitness focus">
+            ${Object.entries(GOALS).map(([k, item]) => `
+              <button type="button" class="clf-dp-goal" role="radio" data-dp-goal="${k}" aria-checked="${k === curGoal}">
+                <strong>${item.label}</strong>
+                <span>${item.sub}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="clf-dp-preview" id="clfDpPreview">${g.preview}</div>
+          <form id="clfDpForm" novalidate>
+            <div class="clf-dp-fields">
+              <input class="clf-dp-in" type="text" id="clfPopName" placeholder="First name" autocomplete="given-name">
+              <input class="clf-dp-in" type="email" id="clfPopEmail" placeholder="you@example.com" autocomplete="email" required>
+            </div>
+            <button type="submit" class="clf-dp-cta" id="clfPopSubmit">Unlock My Game Plan + Join Free &rarr;</button>
+            <div class="clf-dp-err" id="clfPopErr" role="alert"></div>
+          </form>
+          <div class="clf-dp-foot">
+            <span>Zero spam. 1-click unsubscribe anytime.</span>
+            <button type="button" class="clf-dp-dismiss" id="clfDpNoThanks">Not right now</button>
+          </div>
+        `;
+
+        body.querySelectorAll('[data-dp-goal]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            curGoal = btn.dataset.dpGoal;
+            body.querySelectorAll('[data-dp-goal]').forEach(b => b.setAttribute('aria-checked', String(b === btn)));
+            document.getElementById('clfDpPreview').innerHTML = GOALS[curGoal].preview;
+          });
+        });
+
+        document.getElementById('clfDpNoThanks').addEventListener('click', dismissModal);
+        document.getElementById('clfDpForm').addEventListener('submit', onSubmit);
+      }
+
+      async function onSubmit(e) {
+        e.preventDefault();
+        const nameVal = document.getElementById('clfPopName').value.trim();
+        const emailVal = document.getElementById('clfPopEmail').value.trim();
+        const errEl = document.getElementById('clfPopErr');
+        const btn = document.getElementById('clfPopSubmit');
+
+        if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+          errEl.textContent = 'Please enter a valid email address.';
+          return;
+        }
+        errEl.textContent = '';
+        btn.disabled = true;
+        btn.textContent = 'Unlocking your protocol...';
+
+        try {
+          const r = await fetch(SUPA_URL + '/rest/v1/rpc/subscribe_newsletter', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': SUPA_KEY,
+              'Authorization': 'Bearer ' + SUPA_KEY
+            },
+            body: JSON.stringify({
+              p_email: emailVal,
+              p_first_name: nameVal || null,
+              p_source: 'dispatch_popup_' + curGoal
+            })
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data.message || 'Could not subscribe right now.');
+          try { localStorage.setItem('clf_dispatch_subscribed', '1'); } catch (_) {}
+          renderStep2(nameVal, emailVal);
+        } catch (err) {
+          errEl.textContent = err.message || 'Connection issue. Please try again.';
+          btn.disabled = false;
+          btn.textContent = 'Unlock My Game Plan + Join Free \u2192';
+        }
+      }
+
+      function renderStep2(firstName, email) {
+        const g = GOALS[curGoal];
+        const qs = new URLSearchParams({
+          utm_source: 'dispatch_popup',
+          goal: g.expoGoal,
+          days: String(g.days),
+          ...(firstName ? { first_name: firstName } : {}),
+          email
+        }).toString();
+
+        const body = document.getElementById('clfDpBody');
+        body.innerHTML = `
+          <h2 class="clf-dp-title" id="clfDpTitle">${escHtml(g.heading)}</h2>
+          <p class="clf-dp-sub">You're in${firstName ? ', ' + escHtml(firstName) : ''}! Watch your inbox on Sunday. Here are your 3 non-negotiable rules right now:</p>
+          <div class="clf-dp-rules">
+            ${g.rules.map(([num, copy]) => `<div class="clf-dp-rule"><b>${escHtml(num)}:</b> ${escHtml(copy)}</div>`).join('')}
+          </div>
+          <a class="clf-dp-cta" href="expo.html?${escHtml(qs)}">Calculate My Exact Calories &amp; Split (60s) &rarr;</a>
+          <div class="clf-dp-foot" style="justify-content:center;margin-top:10px">
+            <button type="button" class="clf-dp-dismiss" id="clfDpDone">Close and continue reading</button>
+          </div>
+        `;
+        document.getElementById('clfDpDone').addEventListener('click', closeOnly);
+      }
+
+      function closeOnly() {
+        if (backdrop) backdrop.classList.remove('is-open');
+      }
+
+      function dismissModal() {
+        try { localStorage.setItem('clf_dispatch_dismissed_at', String(Date.now())); } catch (_) {}
+        closeOnly();
+      }
+
+      function tryOpen() {
+        if (opened || isSuppressed()) return;
+        const mobNav = document.getElementById('mobNav');
+        if (mobNav && mobNav.classList.contains('open')) return;
+        const act = document.activeElement;
+        if (act && (act.tagName === 'INPUT' || act.tagName === 'TEXTAREA' || act.tagName === 'SELECT')) return;
+        const nlBand = document.getElementById('newsletter');
+        if (nlBand) {
+          const r = nlBand.getBoundingClientRect();
+          if (r.top < window.innerHeight && r.bottom > 0) return;
+        }
+
+        opened = true;
+        cleanupListeners();
+        try { sessionStorage.setItem('clf_dispatch_shown_session', '1'); } catch (_) {}
+        if (!backdrop) buildDom();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => backdrop.classList.add('is-open'));
+        });
+      }
+
+      function onScroll() {
+        const docH = Math.max(1, document.documentElement.scrollHeight);
+        const ratio = (window.scrollY + window.innerHeight) / docH;
+        if (window.scrollY >= 220 && ratio >= 0.40) {
+          tryOpen();
+        }
+      }
+
+      const mountTs = Date.now();
+      function onMouseOut(e) {
+        if (Date.now() - mountTs < 3500) return;
+        if (!e.relatedTarget && e.clientY <= 8) {
+          tryOpen();
+        }
+      }
+
+      const timerId = setTimeout(() => {
+        if (document.visibilityState === 'visible') tryOpen();
+      }, 15000);
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      const finePtr = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (finePtr) {
+        document.addEventListener('mouseout', onMouseOut);
+      }
+
+      function cleanupListeners() {
+        clearTimeout(timerId);
+        window.removeEventListener('scroll', onScroll);
+        document.removeEventListener('mouseout', onMouseOut);
+      }
+
+      if (new URLSearchParams(location.search).get('preview_dispatch') === '1') {
+        setTimeout(() => {
+          if (!backdrop) buildDom();
+          backdrop.classList.add('is-open');
+        }, 120);
+      }
     })();
 
   </script>
