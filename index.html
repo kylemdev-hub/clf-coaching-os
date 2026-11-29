@@ -298,6 +298,7 @@ html.bf-live .bf-hide{display:none}
 .bf-strike{font-size:20px;font-variant-numeric:tabular-nums;color:var(--text-3);text-decoration:line-through;font-weight:500;margin-right:4px}
 .bf-subnote{font:500 11.5px/1.3 var(--mono);color:var(--accent-text);margin:2px 0 12px}
 </style>
+<link rel="stylesheet" href="clf-system.css">
 <script>if(Date.now()<Date.parse('2026-12-01T08:00:00Z'))document.documentElement.classList.add('bf-live');</script>
 </head>
 <body class="landing">
@@ -419,6 +420,7 @@ html.bf-live .bf-hide{display:none}
           <div class="tile-ic"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></div>
           <h3>Strength Trajectory &amp; PRs</h3>
           <p>Log every set in seconds on mobile or desktop. Automatic estimated 1RM curves, Week 8 projections, PR badges, and next-session weight targets.</p>
+          <div class="tile-flow" aria-hidden="true"><span>Log set<b>Weight × reps</b></span><span>e1RM<b>Auto curve</b></span><span>W8 proj<b>Trajectory</b></span><span>Next target<b>+2.5 to 5 lb</b></span></div>
         </div>
         <div class="tile">
           <div class="tile-ic"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
@@ -432,15 +434,15 @@ html.bf-live .bf-hide{display:none}
         </div>
       </div>
 
-      <div class="vid-showcase" style="margin-top:20px;background:var(--surface,#0b1111);border:1px solid rgba(45,212,191,.22);border-radius:20px;padding:18px;box-shadow:0 24px 64px rgba(0,0,0,.55)">
+      <div class="vid-showcase" style="margin-top:16px;background:var(--surface,#0A0E0F);border:1px solid var(--line-2,rgba(255,255,255,.12));border-radius:12px;padding:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
           <div>
-            <div style="font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#2DD4BF">24-Second App Tour</div>
-            <div style="font-size:16px;font-weight:600;color:#F2F6F6;margin-top:2px">See your custom workouts, 60-second macro blueprint &amp; 1-on-1 coaching app in action</div>
+            <div style="font:600 11px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent-text,#5EEAD4)">24-Second App Tour</div>
+            <div style="font-size:16px;font-weight:600;color:var(--text,#EFF6F5);margin-top:2px;letter-spacing:-.015em">See your custom workouts, 60-second macro blueprint &amp; 1-on-1 coaching app in action</div>
           </div>
           <a href="expo.html" class="btn btn-ghost" style="font-size:13px;padding:8px 14px">Try Free 60s Macro Audit &rarr;</a>
         </div>
-        <video controls playsinline preload="metadata" style="display:block;width:100%;border-radius:12px;background:#050707;border:1px solid rgba(255,255,255,.07);aspect-ratio:16/9">
+        <video controls playsinline preload="metadata" style="display:block;width:100%;border-radius:8px;background:#020303;border:1px solid rgba(255,255,255,.07);aspect-ratio:16/9">
           <source src="clf_promo_widescreen_16x9.mp4#t=0.8" type="video/mp4">
           <source src="Clash%20Lab%20Fitness%20Promo%20Video%20(16x9%20Website%20and%20LinkedIn).mp4#t=0.8" type="video/mp4" onerror="var w=this.closest('.vid-showcase');if(w)w.style.display='none';">
         </video>
