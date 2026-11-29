@@ -500,6 +500,7 @@ h1{font-size:25px;font-weight:700;letter-spacing:-.032em;margin:0;color:var(--te
       st.textContent = data.already_subscribed
         ? "You're already on The CLF Dispatch!"
         : "You're in! Watch your inbox this Sunday.";
+      try { localStorage.setItem('clf_dispatch_subscribed', '1'); } catch (_) {}
       nlForm.reset();
     } catch (err) {
       st.className = 'nl-status err';
