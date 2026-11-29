@@ -167,23 +167,26 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
   }
   const refLabel = (initRefName || initRef).trim();
 
+  const urlGoal = (qp.get('goal') || '').trim();
+  const urlDays = Number(qp.get('days') || 0);
+
   const S = {
     kiosk: isKiosk,
     ref: initRef,
     ref_name: initRefName,
     ref_label: refLabel,
     source: refLabel ? `ref:${refLabel}` : (qp.get('utm_source') || (isKiosk ? 'booth_kiosk' : 'expo_qr')),
-    goal: 'cut',
+    goal: ['cut', 'recomp', 'bulk'].includes(urlGoal) ? urlGoal : 'cut',
     sex: 'male',
-    age: '',
+    age: (qp.get('age') || '').trim(),
     feet: '5',
     inches: '10',
     weight_lb: '',
     goal_weight_lb: '',
     activity: 'moderate',
-    days: 4,
-    first_name: '',
-    email: '',
+    days: [2, 3, 4, 5, 6].includes(urlDays) ? urlDays : 4,
+    first_name: (qp.get('first_name') || '').trim(),
+    email: (qp.get('email') || '').trim(),
     err: '',
     busy: false,
     result: null,
@@ -516,8 +519,9 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
       if (sb) {
         await Promise.allSettled([
           sb.rpc('submit_expo_lead', { p_data: leadPayload }),
-          sb.rpc('subscribe_newsletter', { p_email: email }),
+          sb.rpc('subscribe_newsletter', { p_email: email, p_first_name: leadPayload.first_name || null, p_source: S.source || 'expo_qr' }),
         ]);
+        try { localStorage.setItem('clf_dispatch_subscribed', '1'); } catch (_) {}
       }
       const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
         method: 'POST',
