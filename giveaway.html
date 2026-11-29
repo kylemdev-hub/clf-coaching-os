@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050707">
+<title>Clash Lab Fitness | Free 8-Week Custom Coaching Giveaway</title>
+<meta name="description" content="Enter to win a free 8-Week Custom 1-on-1 Coaching Intensive + CLF Protocol App access with Coach Kyle de Vroede, plus unlock your instant custom Macro & Split Blueprint.">
+<link rel="icon" type="image/png" href="email-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="clf-ui.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#030404;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,input,select{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;-webkit-user-select:none;user-select:none}
+a{color:#2DD4BF;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+
+.page{
+  --bg:#050707; --surface:#0C1011; --surface-2:#111617; --surface-3:#192021;
+  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.13);
+  --text:#ECF3F2; --text-2:#9BA8A7; --text-3:#637070;
+  --accent:#2DD4BF; --accent-text:#5EEAD4; --accent-tint:rgba(45,212,191,.10); --accent-line:rgba(45,212,191,.36); --on-accent:#022320;
+  --gold:#FBBF24; --gold-tint:rgba(251,191,36,.10); --gold-line:rgba(251,191,36,.34);
+  --ok:#4ADE80; --bad:#F2706A; --bad-tint:rgba(242,112,106,.11); --bad-line:rgba(242,112,106,.35);
+  --font:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  min-height:100dvh;
+  background:radial-gradient(980px 460px at 50% -150px,rgba(45,212,191,.12),transparent 70%) no-repeat,var(--bg);
+  color:var(--text);font-family:var(--font);font-size:15px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  padding:calc(22px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+.wrap{max-width:680px;margin:0 auto}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+.header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;color:var(--text);min-width:0}
+.mark{width:38px;height:38px;border-radius:10px;object-fit:cover;display:block;flex:none;background:#060B0A;border:1px solid rgba(45,212,191,.36);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 12px rgba(0,0,0,.45)}
+.brand-name{font-size:15px;font-weight:600;letter-spacing:-.015em}
+.brand-sub{font-size:12px;color:var(--text-3)}
+.pill-badge{font:600 11px/1 var(--mono);color:var(--accent-text);background:var(--accent-tint);border:1px solid var(--accent-line);padding:6px 11px;border-radius:8px;letter-spacing:.04em}
+
+.timer-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(180deg,rgba(19,31,30,.92),rgba(11,16,17,.98));border:1px solid var(--accent-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);margin-bottom:14px}
+.timer-lbl{font:600 11.5px/1.3 var(--mono);color:var(--accent-text);letter-spacing:.04em;text-transform:uppercase}
+.timer-sub{font-size:12px;color:var(--text-2);margin-top:2px}
+.clock-row{display:flex;gap:6px}
+.clk-box{min-width:50px;padding:6px 8px;border-radius:9px;background:var(--bg);border:1px solid var(--line-2);text-align:center}
+.clk-num{font:700 16px/1.1 var(--mono);font-variant-numeric:tabular-nums;color:var(--text)}
+.clk-unit{font:500 9.5px/1 var(--mono);color:var(--text-3);text-transform:uppercase;margin-top:3px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px 22px;box-shadow:inset 0 1px 0 rgba(255,255,255,.048),0 10px 32px rgba(0,0,0,.4)}
+.card + .card{margin-top:14px}
+h1{font-size:27px;font-weight:600;letter-spacing:-.032em;margin:0 0 8px;line-height:1.14}
+h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
+.lede{font-size:14.2px;color:var(--text-2);margin:0 0 16px;line-height:1.55}
+
+.prize-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;margin-bottom:18px}
+@media(max-width:580px){.prize-grid{grid-template-columns:1fr}}
+.prize-box{padding:14px 15px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line-2)}
+.prize-box.grand{background:linear-gradient(180deg,rgba(45,212,191,.11),rgba(17,22,23,.95));border-color:var(--accent-line)}
+.prize-tag{display:inline-block;font:600 10.5px/1 var(--mono);padding:4px 8px;border-radius:6px;background:var(--accent-tint);color:var(--accent-text);border:1px solid var(--accent-line);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+.prize-tag.gold{background:var(--gold-tint);color:var(--gold);border-color:var(--gold-line)}
+.prize-title{font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px}
+.prize-list{margin:0;padding-left:17px;font-size:12.8px;color:var(--text-2);line-height:1.55}
+.prize-list li+li{margin-top:3px}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:560px){
+  .grid-2,.grid-3{grid-template-columns:1fr}
+  .grid-4{grid-template-columns:1fr 1fr}
+  .card{padding:20px 18px}
+}
+
+.field{display:block;margin-top:14px}
+.field:first-child,.grid-2 .field,.grid-3 .field{margin-top:0}
+.grid-2 + .grid-2,.grid-2 + .field,.field + .grid-2,.grid-3 + .field,.field + .grid-3{margin-top:14px}
+.field label{display:block;font-size:13px;font-weight:500;color:var(--text);margin-bottom:6px}
+.req{color:var(--accent);margin-left:2px}
+.field input,.field select{
+  width:100%;height:46px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);
+  padding:0 13px;font-size:16px;font-variant-numeric:tabular-nums;outline:none;transition:border-color .15s,box-shadow .15s,background-color .15s}
+.field input:focus,.field select:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px rgba(45,212,191,.14);background:#080C0D}
+
+.pills{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+@media(max-width:560px){.pills{grid-template-columns:1fr}}
+.pill{padding:12px 13px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text-2);text-align:left;transition:transform .14s var(--ease),background-color .15s,border-color .15s}
+.pill:active{transform:scale(.98)}
+.pill strong{display:block;font-size:13.5px;color:var(--text);margin-bottom:2px}
+.pill span{display:block;font-size:11.5px;color:var(--text-3);line-height:1.35}
+.pill[aria-pressed=true]{background:var(--accent-tint);border-color:var(--accent-line)}
+.pill[aria-pressed=true] strong{color:var(--accent-text)}
+
+.days-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:6px}
+.day-pill{height:42px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text-2);font:600 14px/1 var(--mono);font-variant-numeric:tabular-nums;transition:transform .14s var(--ease),background-color .15s,border-color .15s,color .15s}
+.day-pill:active{transform:scale(.96)}
+.day-pill[aria-pressed=true]{background:var(--accent-tint);border-color:var(--accent-line);color:var(--accent-text)}
+
+.btn{min-height:48px;height:auto;padding:11px 20px;border-radius:12px;border:1px solid transparent;font-size:14.5px;font-weight:600;line-height:1.25;text-align:center;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .14s var(--ease),background-color .15s,border-color .15s,opacity .15s,box-shadow .16s}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn-primary{background:linear-gradient(180deg,#3FE0CB,#20BFAA);color:var(--on-accent);width:100%;box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 4px 16px rgba(45,212,191,.18)}
+.btn-secondary{background:var(--surface-2);border-color:var(--line-2);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.btn-secondary:hover{border-color:rgba(255,255,255,.22)}
+.btn-sm{min-height:38px;padding:7px 14px;font-size:13px;border-radius:9px}
+
+.stat-tile{padding:13px 11px;border-radius:13px;background:var(--surface-2);border:1px solid var(--line-2);text-align:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+.stat-tile.hi{border-color:var(--accent-line);background:var(--accent-tint)}
+.stat-k{font:600 11px/1 var(--mono);color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}
+.stat-v{font:700 24px/1.15 var(--mono);font-variant-numeric:tabular-nums;color:var(--text);margin-top:5px}
+.stat-tile.hi .stat-v{color:var(--accent-text)}
+.stat-u{font-size:11.5px;color:var(--text-2);margin-top:2px}
+
+.callout{padding:14px 16px;border-radius:13px;background:var(--surface-2);border:1px solid var(--line-2);font-size:13.5px;color:var(--text-2);margin-top:14px;line-height:1.55}
+.callout.accent{border-color:var(--accent-line);box-shadow:inset 3px 0 0 var(--accent)}
+.callout.gold{border-color:var(--gold-line);background:var(--gold-tint);box-shadow:inset 3px 0 0 var(--gold)}
+.callout.err{background:var(--bad-tint);border-color:var(--bad-line);color:var(--text)}
+.callout strong{color:var(--text);display:block;margin-bottom:3px}
+
+.quest-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--line-2);margin-top:9px;flex-wrap:wrap}
+.quest-row.done{border-color:rgba(74,222,128,.4);background:rgba(74,222,128,.06)}
+.quest-pts{font:700 11px/1 var(--mono);padding:4px 8px;border-radius:6px;background:var(--accent-tint);color:var(--accent-text);border:1px solid var(--accent-line)}
+.quest-row.done .quest-pts{background:rgba(74,222,128,.16);color:var(--ok);border-color:rgba(74,222,128,.36)}
+
+.rules-box{margin-top:18px;font-size:12px;color:var(--text-3);line-height:1.55}
+.rules-box summary{cursor:pointer;font-weight:500;color:var(--text-2);user-select:none}
+.foot-bar{margin-top:24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--text-3)}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,14px);background:#121B1D;color:#EFF6F5;border:1px solid var(--accent-line);padding:9px 16px;border-radius:10px;font-size:12.5px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s var(--ease);z-index:50;max-width:calc(100% - 32px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="wrap">
+    <header class="header">
+      <a class="brand" href="index.html">
+        <img class="mark" src="email-logo.png" alt="Clash Lab Fitness" width="38" height="38">
+        <div>
+          <div class="brand-name">Clash Lab Fitness</div>
+          <div class="brand-sub">CLF Protocol &middot; 8-Week Transformation Giveaway</div>
+        </div>
+      </a>
+      <span class="pill-badge" id="hdr-badge">NEW YEAR GIVEAWAY</span>
+    </header>
+
+    <div class="timer-strip" id="timer-bar">
+      <div>
+        <div class="timer-lbl" id="timer-status">Official Entry Window Open</div>
+        <div class="timer-sub" id="timer-sub">Winner drawn Jan 18 &middot; Every entrant gets a Free Macro Blueprint</div>
+      </div>
+      <div class="clock-row" id="clock-boxes">
+        <div class="clk-box"><div class="clk-num" id="cd-d">00</div><div class="clk-unit">Days</div></div>
+        <div class="clk-box"><div class="clk-num" id="cd-h">00</div><div class="clk-unit">Hrs</div></div>
+        <div class="clk-box"><div class="clk-num" id="cd-m">00</div><div class="clk-unit">Min</div></div>
+        <div class="clk-box"><div class="clk-num" id="cd-s">00</div><div class="clk-unit">Sec</div></div>
+      </div>
+    </div>
+
+    <div id="stage"></div>
+
+    <details class="rules-box">
+      <summary>Official Giveaway Rules &amp; Eligibility (No Purchase Necessary)</summary>
+      <p style="margin:8px 0 0">
+        No purchase or payment is necessary to enter or win. A purchase will not increase your chances of winning. Open to legal residents of the United States aged 18 years or older at time of entry. Sponsored solely by Clash Lab Fitness LLC (Coach Kyle de Vroede, support@clashlabfitness.com). This promotion is in no way sponsored, endorsed, administered by, or associated with Instagram, Meta, TikTok, YouTube, X, Apple, or Google. One (1) Grand Prize winner will receive one custom 8-Week Clash Lab Fitness Remote Coaching Intensive (approximate retail value: $100 USD) including custom workout programming, nutrition targets, and CLF Protocol app access. Entries close January 17, 2027 at 11:59 PM Pacific Time. Winner is selected at random from eligible entries recorded in Clash Lab Fitness systems on January 18, 2027 and notified via email within 24 hours. If a winner enrolled in paid coaching during the entry window, Clash Lab Fitness LLC will refund 100% of their 8-Week Intensive enrollment fee upon selection.
+      </p>
+    </details>
+
+    <footer class="foot-bar">
+      <span>Coach Kyle de Vroede &middot; ISSA CPT &middot; USAF Vet</span>
+      <div style="display:flex;gap:14px;align-items:center">
+        <a href="links.html">All Links</a>
+        <a href="index.html">Main Site &rarr;</a>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* Update GIVEAWAY_CLOSES_ISO anytime to adjust the entry deadline */
+  const GIVEAWAY_LAUNCH_ISO = '2027-01-03T16:00:00Z';
+  const GIVEAWAY_CLOSES_ISO = '2027-01-18T07:59:59Z';
+
+  const SUPABASE_URL = 'https://rvktkrodnkfktvpbleib.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_XZPmucPNraOaPCYXy-fjGQ_6xakqTNS';
+  const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+  const qp = new URLSearchParams(location.search);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+  let initRef = (qp.get('ref') || '').trim();
+  let initRefName = (qp.get('ref_name') || '').trim();
+  if (initRef || initRefName) {
+    try { localStorage.setItem('clf_ref', JSON.stringify({ ref: initRef, ref_name: initRefName, ts: Date.now() })); } catch (_) {}
+  } else {
+    try {
+      const saved = JSON.parse(localStorage.getItem('clf_ref') || 'null');
+      if (saved && (Date.now() - Number(saved.ts || 0) < 30 * 86400000)) {
+        initRef = saved.ref || ''; initRefName = saved.ref_name || '';
+      }
+    } catch (_) {}
+  }
+  const refLabel = (initRefName || initRef).trim();
+
+  const S = {
+    ref: initRef,
+    ref_name: initRefName,
+    ref_label: refLabel,
+    source: refLabel ? `giveaway_ref:${refLabel}` : 'giveaway_2027',
+    goal: 'cut',
+    sex: 'male',
+    age: '',
+    feet: '5',
+    inches: '10',
+    weight_lb: '',
+    goal_weight_lb: '',
+    activity: 'moderate',
+    days: 4,
+    first_name: '',
+    email: '',
+    err: '',
+    busy: false,
+    result: null,
+    emailed: false,
+    igFollowed: false,
+    ttFollowed: false,
+    shared: false,
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window.__gToast);
+    window.__gToast = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function tickCountdown() {
+    const now = Date.now();
+    const launchTs = Date.parse(GIVEAWAY_LAUNCH_ISO);
+    const closeTs = Date.parse(GIVEAWAY_CLOSES_ISO);
+    const statusEl = document.getElementById('timer-status');
+    const subEl = document.getElementById('timer-sub');
+    const boxesEl = document.getElementById('clock-boxes');
+
+    if (now >= closeTs) {
+      statusEl.textContent = 'Giveaway Drawing Closed';
+      subEl.textContent = 'You can still calculate your free 60-second Macro & Split Blueprint below!';
+      boxesEl.style.display = 'none';
+      return;
+    }
+
+    if (now < launchTs) {
+      statusEl.textContent = 'Early VIP Entry Open (Official Kickoff Jan 3)';
+      subEl.textContent = 'Lock in your entry early + get your instant Macro Blueprint now';
+    } else {
+      statusEl.textContent = 'Live Entry Window Closing In';
+      subEl.textContent = 'Winner drawn Jan 18 · Every entrant gets a Free Macro Blueprint';
+    }
+
+    const diff = Math.max(0, closeTs - now);
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor((diff % 86400000) / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    const s = Math.floor((diff % 60000) / 1000);
+    document.getElementById('cd-d').textContent = String(d).padStart(2, '0');
+    document.getElementById('cd-h').textContent = String(h).padStart(2, '0');
+    document.getElementById('cd-m').textContent = String(m).padStart(2, '0');
+    document.getElementById('cd-s').textContent = String(s).padStart(2, '0');
+  }
+  tickCountdown();
+  setInterval(tickCountdown, 1000);
+
+  function computeBlueprint() {
+    const wt = Number(S.weight_lb);
+    const age = Number(S.age);
+    const totalIn = Number(S.feet) * 12 + Number(S.inches || 0);
+    const cm = totalIn * 2.54;
+    const kg = wt * 0.45359237;
+    const bmr = S.sex === 'female'
+      ? (10 * kg + 6.25 * cm - 5 * age - 161)
+      : (10 * kg + 6.25 * cm - 5 * age + 5);
+
+    const multMap = { light: 1.375, moderate: 1.52, active: 1.68, athlete: 1.82 };
+    const tdee = bmr * (multMap[S.activity] || 1.52);
+
+    let cal = tdee;
+    if (S.goal === 'cut') cal = Math.max(S.sex === 'female' ? 1350 : 1650, tdee - 475);
+    else if (S.goal === 'bulk') cal = tdee + 260;
+    else cal = tdee - 100;
+    cal = Math.round(cal / 10) * 10;
+
+    const refWt = S.goal_weight_lb && Number(S.goal_weight_lb) > 85
+      ? (wt * 0.55 + Number(S.goal_weight_lb) * 0.45)
+      : wt;
+    const rawProt = refWt * (S.goal === 'cut' ? 1.02 : 0.95);
+    const protein_g = Math.round(Math.max(105, Math.min(255, rawProt)) / 5) * 5;
+    const fats_g = Math.round(Math.max(48, Math.min(105, wt * 0.31)) / 5) * 5;
+    const remCal = Math.max(240, cal - protein_g * 4 - fats_g * 9);
+    const carbs_g = Math.round((remCal / 4) / 5) * 5;
+    const finalCal = protein_g * 4 + carbs_g * 4 + fats_g * 9;
+    const water_oz = Math.round(Math.max(80, Math.min(160, wt * 0.55)) / 5) * 5;
+
+    let split = '4-Day Upper / Lower Progressive Overload';
+    let splitNote = '2 Upper + 2 Lower sessions/wk hitting every muscle group 2x/week with optimal recovery.';
+    if (S.days <= 3) {
+      split = '3-Day Full Body Hypertrophy (A / B / C)';
+      splitNote = 'High-efficiency compound sessions hitting every primary movement pattern 3x/week.';
+    } else if (S.days === 5) {
+      split = '5-Day Push / Pull / Legs + Upper / Lower';
+      splitNote = 'Hybrid hypertrophy & strength split with dedicated volume for lagging muscle groups.';
+    } else if (S.days >= 6) {
+      split = '6-Day Push / Pull / Legs (2x Frequency)';
+      splitNote = 'High-frequency split with autoregulated RIR volume management.';
+    }
+
+    return {
+      calories: finalCal,
+      protein_g,
+      carbs_g,
+      fats_g,
+      water_oz,
+      tdee: Math.round(tdee),
+      split,
+      splitNote,
+      height_label: `${S.feet}'${S.inches || 0}"`,
+    };
+  }
+
+  function renderForm() {
+    const isClosed = Date.now() >= Date.parse(GIVEAWAY_CLOSES_ISO);
+    return `<form class="card" id="giveaway-form" novalidate>
+      <h1>Win a Free 8-Week Custom 1-on-1 Coaching Transformation</h1>
+      <p class="lede">Enter below in 60 seconds. One winner gets a full 8-week custom training &amp; nutrition build inside the <b>CLF Protocol</b> app, and <b>every entrant</b> unlocks their custom Starting Macro &amp; Split Blueprint immediately.</p>
+
+      ${S.ref_label ? `<div class="callout accent" style="margin:0 0 16px"><strong>Invited by ${esc(S.ref_label)}:</strong> Enter below to lock in your free Macro Blueprint and boost both of your giveaway odds!</div>` : ''}
+      ${S.err ? `<div class="callout err" style="margin:0 0 16px"><strong>Quick check:</strong> ${esc(S.err)}</div>` : ''}
+
+      <div class="prize-grid">
+        <div class="prize-box grand">
+          <span class="prize-tag">1 Grand Prize Winner</span>
+          <div class="prize-title">8-Week Custom Intensive (100% Free)</div>
+          <ul class="prize-list">
+            <li>Custom gym or home split built around your schedule</li>
+            <li>Personal calories, protein, carbs, fats &amp; 5g creatine plan</li>
+            <li>Full <b>CLF Protocol</b> app access (iOS, Google Play &amp; Web)</li>
+            <li>Weekly check-in adjustments &amp; 1-on-1 chat with Coach Kyle</li>
+          </ul>
+        </div>
+        <div class="prize-box">
+          <span class="prize-tag gold">Every Entrant Gets</span>
+          <div class="prize-title">2 Instant Guaranteed Perks</div>
+          <ul class="prize-list">
+            <li><b>Instant Macro &amp; Split Blueprint</b> calculated &amp; emailed on submit</li>
+            <li><b>$25 Entrant Coaching Credit</b> if your name is not drawn</li>
+            <li><b>100% Refund Guarantee</b> if you join early and win the drawing</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>1. Your #1 Goal for the Next 8 Weeks<span class="req">*</span></label>
+        <div class="pills">
+          <button type="button" class="pill" data-goal="cut" aria-pressed="${S.goal === 'cut'}">
+            <strong>Lose Fat &amp; Keep Strength</strong>
+            <span>Drop waist size while holding muscle</span>
+          </button>
+          <button type="button" class="pill" data-goal="recomp" aria-pressed="${S.goal === 'recomp'}">
+            <strong>Body Recomposition</strong>
+            <span>Lean out &amp; build strength together</span>
+          </button>
+          <button type="button" class="pill" data-goal="bulk" aria-pressed="${S.goal === 'bulk'}">
+            <strong>Lean Bulk &amp; PRs</strong>
+            <span>Controlled surplus for size &amp; lifts</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label>Sex<span class="req">*</span></label>
+          <select data-f="sex">
+            <option value="male" ${S.sex === 'male' ? 'selected' : ''}>Male</option>
+            <option value="female" ${S.sex === 'female' ? 'selected' : ''}>Female</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Age<span class="req">*</span></label>
+          <input type="number" data-f="age" min="18" max="95" placeholder="e.g. 34" value="${esc(S.age)}">
+        </div>
+        <div class="field">
+          <label>Height<span class="req">*</span></label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <select data-f="feet" aria-label="Feet">
+              ${[4,5,6,7].map(ft => `<option value="${ft}" ${String(S.feet) === String(ft) ? 'selected' : ''}>${ft} ft</option>`).join('')}
+            </select>
+            <select data-f="inches" aria-label="Inches">
+              ${[0,1,2,3,4,5,6,7,8,9,10,11].map(inc => `<option value="${inc}" ${String(S.inches) === String(inc) ? 'selected' : ''}>${inc} in</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label>Current Weight (lb)<span class="req">*</span></label>
+          <input type="number" step="0.5" data-f="weight_lb" min="80" max="500" placeholder="e.g. 195" value="${esc(S.weight_lb)}">
+        </div>
+        <div class="field">
+          <label>Goal Weight (lb)</label>
+          <input type="number" step="0.5" data-f="goal_weight_lb" min="80" max="500" placeholder="e.g. 180" value="${esc(S.goal_weight_lb)}">
+        </div>
+        <div class="field">
+          <label>Daily Activity</label>
+          <select data-f="activity">
+            <option value="light" ${S.activity === 'light' ? 'selected' : ''}>Desk Job (3k to 6k steps)</option>
+            <option value="moderate" ${S.activity === 'moderate' ? 'selected' : ''}>Active (7k to 10k steps)</option>
+            <option value="active" ${S.activity === 'active' ? 'selected' : ''}>Physical Job (10k+ steps)</option>
+            <option value="athlete" ${S.activity === 'athlete' ? 'selected' : ''}>2-a-Days / BJJ + Lifting</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Days You Can Lift Per Week<span class="req">*</span></label>
+        <div class="days-row">
+          ${[2,3,4,5,6].map(d => `<button type="button" class="day-pill" data-days="${d}" aria-pressed="${S.days === d}">${d}d / wk</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label>First Name<span class="req">*</span></label>
+          <input type="text" data-f="first_name" placeholder="First name" value="${esc(S.first_name)}">
+        </div>
+        <div class="field">
+          <label>Best Email (for Winner Alert &amp; Blueprint)<span class="req">*</span></label>
+          <input type="email" data-f="email" placeholder="you@example.com" value="${esc(S.email)}">
+        </div>
+      </div>
+
+      <div style="margin-top:18px">
+        <button type="submit" class="btn btn-primary" ${S.busy ? 'disabled' : ''}>
+          ${S.busy ? 'Locking In Entry &amp; Calculating...' : (isClosed ? 'Unlock My Free Macro Blueprint &rarr;' : 'Enter Giveaway + Unlock My Free Blueprint &rarr;')}
+        </button>
+        <div style="text-align:center;font-size:12px;color:var(--text-3);margin-top:8px">
+          Includes free Sunday training notes in <b>The CLF Dispatch</b>. Unsubscribe anytime.
+        </div>
+      </div>
+    </form>`;
+  }
+
+  function buildShareUrl() {
+    const first = S.first_name.trim() || 'Friend';
+    const slug = first.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'lifter';
+    const base = location.href.split('?')[0];
+    return `${base}?ref=${encodeURIComponent(slug)}&ref_name=${encodeURIComponent(first)}`;
+  }
+
+  function renderConfirmed() {
+    const r = S.result;
+    const bonusPts = (S.igFollowed ? 1 : 0) + (S.ttFollowed ? 1 : 0) + (S.shared ? 3 : 0);
+    const totalEntries = 1 + bonusPts;
+    const shareUrl = buildShareUrl();
+
+    const applyParams = new URLSearchParams({
+      first_name: S.first_name,
+      email: S.email,
+      age: S.age,
+      height: r.height_label,
+      weight: S.weight_lb,
+      goal_weight: S.goal_weight_lb || S.weight_lb,
+      days: String(S.days),
+    });
+    if (S.ref) applyParams.set('ref', S.ref);
+    if (S.ref_name) applyParams.set('ref_name', S.ref_name);
+    const applyHref = `apply.html?${applyParams.toString()}`;
+
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <span class="pill-badge" style="color:var(--ok);border-color:rgba(74,222,128,.4);background:rgba(74,222,128,.1)">ENTRY CONFIRMED &middot; ${totalEntries} ${totalEntries === 1 ? 'ENTRY' : 'ENTRIES'} ACTIVE</span>
+        <span class="mono" style="font-size:12px;color:var(--text-3)">Drawing: Jan 18, 2027</span>
+      </div>
+      <h1>You're In, ${esc(S.first_name)}! Here Is Your Starting Blueprint</h1>
+      <p class="lede">
+        ${S.emailed
+          ? `Your official entry is recorded under <b>${esc(S.email)}</b> and a copy of your numbers is waiting in your inbox.`
+          : `Your official entry is recorded under <b>${esc(S.email)}</b>. Complete the 3 quick steps below to multiply your odds!`}
+      </p>
+
+      <div class="grid-4">
+        <div class="stat-tile hi">
+          <div class="stat-k">Daily Calories</div>
+          <div class="stat-v">${r.calories}</div>
+          <div class="stat-u">kcal / day</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-k">Protein</div>
+          <div class="stat-v">${r.protein_g}g</div>
+          <div class="stat-u">${Math.round((r.protein_g * 4 / r.calories) * 100)}% of kcal</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-k">Carbs</div>
+          <div class="stat-v">${r.carbs_g}g</div>
+          <div class="stat-u">Training fuel</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-k">Fats</div>
+          <div class="stat-v">${r.fats_g}g</div>
+          <div class="stat-u">Hormone floor</div>
+        </div>
+      </div>
+
+      <div class="callout accent">
+        <strong>Recommended CLF Split: ${esc(r.split)}</strong>
+        ${esc(r.splitNote)}<br>
+        <span class="mono" style="font-size:12px;color:var(--accent-text)">Daily Baseline: ${r.water_oz} oz water &middot; 8,500 to 10,000 steps &middot; 5g Creatine Monohydrate</span>
+      </div>
+
+      <div class="callout" style="background:var(--surface-2);border:1px solid var(--accent-line)">
+        <strong style="color:var(--accent-text);font-size:15px">Multiply Your Odds: Unlock +5 Bonus Entries</strong>
+        Complete any step below to stack bonus entries before the January 18 drawing:
+
+        <div class="quest-row ${S.igFollowed ? 'done' : ''}">
+          <div>
+            <div style="font-weight:600;color:var(--text);font-size:13.5px">1. Follow @clashlabfitness on Instagram</div>
+            <div style="font-size:12px;color:var(--text-3)">Where the live winner announcement drops</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="quest-pts">${S.igFollowed ? 'Unlocked +1' : '+1 Entry'}</span>
+            <a href="https://www.instagram.com/clashlabfitness/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" id="btn-ig">${S.igFollowed ? 'Followed' : 'Follow IG &nearr;'}</a>
+          </div>
+        </div>
+
+        <div class="quest-row ${S.ttFollowed ? 'done' : ''}">
+          <div>
+            <div style="font-weight:600;color:var(--text);font-size:13.5px">2. Follow @clashlabfitness on TikTok</div>
+            <div style="font-size:12px;color:var(--text-3)">3x/week busy-parent, BJJ &amp; workday macro breakdowns</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="quest-pts">${S.ttFollowed ? 'Unlocked +1' : '+1 Entry'}</span>
+            <a href="https://www.tiktok.com/@clashlabfitness" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" id="btn-tt">${S.ttFollowed ? 'Followed' : 'Follow TikTok &nearr;'}</a>
+          </div>
+        </div>
+
+        <div class="quest-row ${S.shared ? 'done' : ''}">
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:600;color:var(--text);font-size:13.5px">3. Invite a Training Partner or Friend (+3 Per Friend)</div>
+            <div class="mono" style="font-size:11.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px">${esc(shareUrl)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="quest-pts">${S.shared ? 'Unlocked +3' : '+3 / Friend'}</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-share">Share via Text</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-ref">Copy Link</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout gold">
+        <strong>100% Winner-Refund Guarantee (Skip the Wait &amp; Start Day 1 Today)</strong>
+        Ready to start training right now instead of waiting for Jan 18? Enroll in the 8-Week Custom Intensive today, and if your name is pulled in the giveaway drawing, <b>Coach Kyle refunds 100% of your enrollment on the spot</b>.
+        <div style="margin-top:12px">
+          <a class="btn btn-primary" href="${esc(applyHref)}">Start 1-on-1 Coaching Now (100% Refunded If You Win) &rarr;</a>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    document.getElementById('stage').innerHTML = S.result ? renderConfirmed() : renderForm();
+  }
+
+  document.addEventListener('input', e => {
+    const k = e.target.dataset.f;
+    if (k) S[k] = e.target.value;
+  });
+  document.addEventListener('change', e => {
+    const k = e.target.dataset.f;
+    if (k) S[k] = e.target.value;
+  });
+
+  document.addEventListener('click', async e => {
+    const gBtn = e.target.closest('[data-goal]');
+    if (gBtn) { S.goal = gBtn.dataset.goal; render(); return; }
+
+    const dBtn = e.target.closest('[data-days]');
+    if (dBtn) { S.days = Number(dBtn.dataset.days); render(); return; }
+
+    if (e.target.closest('#btn-ig')) {
+      S.igFollowed = true;
+      setTimeout(render, 250);
+      return;
+    }
+    if (e.target.closest('#btn-tt')) {
+      S.ttFollowed = true;
+      setTimeout(render, 250);
+      return;
+    }
+    if (e.target.closest('#btn-copy-ref')) {
+      const url = buildShareUrl();
+      try { await navigator.clipboard.writeText(url); } catch (_) {}
+      S.shared = true;
+      showToast('Personal giveaway link copied!');
+      render();
+      return;
+    }
+    if (e.target.closest('#btn-share')) {
+      const url = buildShareUrl();
+      const shareText = `I just entered Coach Kyle's Clash Lab Fitness 8-Week Transformation Giveaway (plus it calculates your custom macros free in 60s). Enter here: ${url}`;
+      S.shared = true;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Clash Lab Fitness 8-Week Giveaway', text: shareText, url }); } catch (_) {}
+      } else {
+        try { await navigator.clipboard.writeText(shareText); } catch (_) {}
+        showToast('Invite message & link copied!');
+      }
+      render();
+    }
+  });
+
+  document.addEventListener('submit', async e => {
+    if (e.target.id !== 'giveaway-form') return;
+    e.preventDefault();
+    S.err = '';
+    const email = S.email.trim().toLowerCase();
+    if (!S.first_name.trim() || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      S.err = 'Please enter your first name and a valid email address.';
+      render(); return;
+    }
+    const age = Number(S.age), wt = Number(S.weight_lb);
+    if (!age || age < 18 || age > 95 || !wt || wt < 80 || wt > 500) {
+      S.err = 'Entrants must be 18+ (enter a valid age 18 to 95 and weight 80 to 500 lb).';
+      render(); return;
+    }
+
+    S.busy = true; render();
+    const r = computeBlueprint();
+    const leadPayload = {
+      first_name: S.first_name.trim(),
+      email,
+      sex: S.sex,
+      age,
+      height_label: r.height_label,
+      weight_lb: wt,
+      goal_weight_lb: S.goal_weight_lb ? Number(S.goal_weight_lb) : null,
+      goal: S.goal,
+      activity: S.activity,
+      days_per_week: S.days,
+      calories: r.calories,
+      protein_g: r.protein_g,
+      carbs_g: r.carbs_g,
+      fats_g: r.fats_g,
+      water_oz: r.water_oz,
+      recommended_split: r.split,
+      source: S.source,
+    };
+
+    try {
+      if (sb) {
+        await Promise.allSettled([
+          sb.rpc('submit_expo_lead', { p_data: leadPayload }),
+          sb.rpc('subscribe_newsletter', { p_email: email }),
+        ]);
+      }
+      const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({ action: 'expo_macro_audit', lead: leadPayload }),
+      });
+      if (fnRes.ok) S.emailed = true;
+    } catch (_) {}
+
+    S.busy = false;
+    S.result = r;
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
