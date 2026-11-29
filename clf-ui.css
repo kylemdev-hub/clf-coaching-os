@@ -1,0 +1,364 @@
+/* ==========================================================================
+   Clash Lab Fitness · CLF Protocol — Shared Native Mobile & Studio UI Layer
+   Applies across clashlabfitness.com & CLF Protocol (iOS / Android / Web)
+   ========================================================================== */
+
+/* 1. Safe-Area & Motion Tokens */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --clf-press-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --clf-focus-ring: 0 0 0 3px rgba(45, 212, 191, 0.16);
+}
+
+/* 2. Viewport, Overscroll & Horizontal Overflow Lockdown */
+html {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  text-rendering: optimizeLegibility;
+}
+
+.app,
+.coach,
+.shell,
+.landing,
+.site,
+.page,
+.bio-shell {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Prevent scroll chaining inside sheets, modals, and bounded scroll boxes */
+dialog,
+.sheet-inner,
+.modal-body,
+.chat-list,
+.legal-box {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+/* Smooth horizontal strip scrolling without dragging the root viewport */
+.lift-pills,
+.tabs,
+.coach-bar,
+.table-wrap {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 3. Zero 300ms Delay, Zero Double-Tap Zoom & Zero Tap Flash */
+a,
+button,
+summary,
+label,
+input,
+select,
+textarea,
+[role="button"],
+[role="tab"],
+[data-act],
+.btn,
+.tab,
+.pill,
+.day-pill,
+.lift-pill,
+.plan-opt,
+.link-card,
+.p-card,
+.q-card,
+.ex-head,
+.supp-toggle,
+.lift {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 4. Native Text-Selection Discipline (UI Chrome Locked, Copy & Inputs Selectable) */
+button,
+summary,
+nav,
+.btn,
+.tab,
+.tabbar,
+.top-nav,
+.nav,
+.mob-nav,
+.pill,
+.day-pill,
+.lift-pill,
+.plan-opt,
+.pill-badge,
+.step-pill,
+.step-item,
+.stepper,
+.seg,
+.mode-switch,
+.auth-tabs,
+.t-pose-tabs,
+.chip,
+.tag,
+.pr-badge,
+.extra-badge,
+.supp-streak,
+.quest-pts,
+.lc-tag,
+.p-tag,
+.bf-pill,
+.ex-idx,
+.set-check,
+.grabber {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+p,
+li,
+blockquote,
+code,
+pre,
+.code-box,
+.msg,
+.cue p,
+.coach-note p,
+.legal-box,
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 5. Mobile Auto-Zoom Prevention: Enforce >= 16px on All Form Controls */
+@media (max-width: 820px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* 6. Tabular Numerals Across Workout Numbers, Timers, Macros & Metrics */
+.mono,
+.num,
+.n,
+.tabular,
+.num-input,
+.dock-time,
+.stat-big,
+.stat-value,
+.stat-v,
+.stat b,
+.pc-big strong,
+.pc-row b,
+.plan-price strong,
+.plan-opt-price,
+.clk-num,
+.set-n,
+.ex-target,
+.lift-e1rm,
+.traj-kpi b,
+.metric-hint,
+.scale button,
+.stepper-label,
+td.r,
+th.r {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 7. Crisp 60fps GPU Tactile Press Feedback & Touch Hover Guard */
+.btn,
+.mini-act,
+.pill,
+.day-pill,
+.lift-pill,
+.plan-opt,
+.tab,
+.nav-btn,
+.client-btn,
+.seg-btn,
+.auth-tabs button,
+.t-pose-btn,
+.stepper-btn,
+.step,
+.qadd,
+.qadd-custom button,
+.scale button,
+.yn button,
+.icon-btn,
+.menu-btn,
+.social-btn,
+.soc-btn,
+.share-top-btn,
+.home-chip,
+.code-btn,
+.p-code,
+.nl-submit,
+.cta,
+.supp-mini,
+.supp-chip,
+.extra-chip,
+.pill-btn,
+.future-jump {
+  transition:
+    transform 0.14s var(--clf-press-ease),
+    opacity 0.14s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.16s ease;
+  will-change: transform;
+}
+
+/* Immediate native-feeling tactile press on every interactive control */
+.btn:active:not(:disabled),
+.mini-act:active:not(:disabled),
+.pill:active:not(:disabled),
+.day-pill:active:not(:disabled),
+.lift-pill:active:not(:disabled),
+.tab:active:not(:disabled),
+.nav-btn:active:not(:disabled),
+.seg-btn:active:not(:disabled),
+.auth-tabs button:active:not(:disabled),
+.t-pose-btn:active:not(:disabled),
+.stepper-btn:active:not(:disabled),
+.step:active:not(:disabled),
+.qadd:active:not(:disabled),
+.qadd-custom button:active:not(:disabled),
+.scale button:active:not(:disabled),
+.yn button:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.menu-btn:active:not(:disabled),
+.social-btn:active:not(:disabled),
+.soc-btn:active:not(:disabled),
+.share-top-btn:active:not(:disabled),
+.home-chip:active:not(:disabled),
+.code-btn:active:not(:disabled),
+.p-code:active:not(:disabled),
+.nl-submit:active:not(:disabled),
+.cta:active,
+.supp-mini:active:not(:disabled),
+.supp-chip:active:not(:disabled),
+.extra-chip:active:not(:disabled),
+.pill-btn:active:not(:disabled),
+.future-jump:active:not(:disabled),
+.chip:active:not(:disabled) {
+  transform: scale(0.97) !important;
+}
+
+/* Subtle tactile press on larger cards & list rows */
+.plan-opt:active:not(:disabled),
+.link-card:active,
+.p-card:active,
+.q-card:active,
+.ex-head:active,
+.supp-toggle:active,
+.lift:active,
+.client-btn:active,
+.faq-item summary:active {
+  transform: scale(0.988);
+}
+
+/* Prevent sticky hover-lift states on touchscreens */
+@media (hover: none) {
+  .btn:hover,
+  .btn-primary:hover,
+  .tile:hover,
+  .step:hover,
+  .plan:hover,
+  .plan-opt:hover,
+  .p-card:hover,
+  .q-card:hover,
+  .pillar:hover,
+  .link-card:hover,
+  .soc-btn:hover,
+  .social-btn:hover,
+  .preview-card:hover {
+    transform: none;
+  }
+}
+
+/* 8. Studio Form Focus Rings & Keyboard Accessibility */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+select:focus,
+textarea:focus {
+  border-color: rgba(45, 212, 191, 0.48) !important;
+  box-shadow: var(--clf-focus-ring);
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid rgba(45, 212, 191, 0.65);
+  outline-offset: 2px;
+}
+
+/* 9. Crisp Native Sheet & Modal Entrance Transitions */
+@keyframes clfModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes clfSheetUp {
+  from {
+    opacity: 0.85;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+dialog.modal[open],
+dialog.confirm-modal[open],
+.modal-card {
+  animation: clfModalIn 0.18s var(--clf-press-ease) both;
+}
+
+dialog.sheet[open] .sheet-inner {
+  animation: clfSheetUp 0.22s var(--clf-press-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
