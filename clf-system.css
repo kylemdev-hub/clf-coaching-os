@@ -1,0 +1,637 @@
+/* ==========================================================================
+   Clash Lab Fitness · CLF Protocol · Visual System v1 ("Performance OS")
+   Layer 2 of 2. Loads AFTER each page's <style> block and AFTER clf-ui.css.
+   clf-ui.css (viewport, touch, safe-area, 16px inputs) is NOT modified.
+   This file only changes surfaces, color, type, radius, and motion.
+   ========================================================================== */
+
+/* 1. Global Tokens ------------------------------------------------------- */
+:root {
+  --clf-bg: #040606;
+  --clf-well: #020303;
+  --clf-surface: #0A0E0F;
+  --clf-surface-2: #0F1516;
+  --clf-overlay: #151C1D;
+  --clf-line: rgba(255, 255, 255, 0.07);
+  --clf-line-2: rgba(255, 255, 255, 0.12);
+  --clf-line-3: rgba(255, 255, 255, 0.18);
+  --clf-hi: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --clf-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  --clf-text: #EFF6F5;
+  --clf-text-2: #9BA9A8;
+  --clf-text-3: #718281;
+
+  --clf-accent: #2DD4BF;
+  --clf-accent-hover: #4FDECB;
+  --clf-accent-text: #5EEAD4;
+  --clf-accent-tint: rgba(45, 212, 191, 0.10);
+  --clf-accent-line: rgba(45, 212, 191, 0.32);
+  --clf-on-accent: #022320;
+  --clf-ok: #4ADE80;
+  --clf-warn: #F2B84B;
+  --clf-bad: #F2706A;
+
+  --clf-r-xs: 4px;
+  --clf-r-sm: 6px;
+  --clf-r-md: 8px;
+  --clf-r-lg: 12px;
+  --clf-r-xl: 16px;
+
+  --clf-h-sm: 32px;
+  --clf-h-md: 40px;
+  --clf-h-touch: 44px;
+  --clf-h-lg: 48px;
+
+  --clf-ease: cubic-bezier(0.2, 0, 0, 1);
+  --clf-t-fast: 140ms;
+  --clf-t-surface: 180ms;
+
+  --clf-font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --clf-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Remap every page's existing variable names onto the unified system, so the
+   site, the client app, and the coach console share one luminance ladder. */
+.landing, .site, .page, .app, .coach, .bio-shell, .clf-doc {
+  --bg: var(--clf-bg);
+  --surface: var(--clf-surface);
+  --surface-2: var(--clf-surface-2);
+  --surface-3: var(--clf-overlay);
+  --line: var(--clf-line);
+  --line-2: var(--clf-line-2);
+  --line-soft: rgba(255, 255, 255, 0.05);
+  --text: var(--clf-text);
+  --text-2: var(--clf-text-2);
+  --text-3: var(--clf-text-3);
+  --accent: var(--clf-accent);
+  --accent-text: var(--clf-accent-text);
+  --accent-tint: var(--clf-accent-tint);
+  --accent-line: var(--clf-accent-line);
+  --on-accent: var(--clf-on-accent);
+  --shadow: var(--clf-hi);
+  --ease: var(--clf-ease);
+}
+
+/* 2. Canvas: flat, no aura blobs ---------------------------------------- */
+html body { background-color: var(--clf-bg); }
+.landing, .site, .page, .app, .coach, .bio-shell { background: var(--clf-bg); }
+
+/* 3. Primary Action: flat accent, crisp top edge, no glow ---------------- */
+.landing .btn-primary, .site .btn-primary, .page .btn-primary, .app .btn-primary,
+.coach .btn-accent, .clf-doc .cta, .bio-shell .nl-submit, .bio-shell .link-card.primary,
+.clf-dp-cta {
+  background: var(--clf-accent);
+  border-color: transparent;
+  color: var(--clf-on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.landing .btn-primary:hover, .site .btn-primary:hover, .page .btn-primary:hover, .app .btn-primary:hover,
+.coach .btn-accent:hover, .clf-doc .cta:hover, .bio-shell .nl-submit:hover, .clf-dp-cta:hover {
+  background: var(--clf-accent-hover);
+  border-color: transparent;
+}
+
+/* 4. Control Geometry: one radius + height scale ------------------------ */
+.landing .btn, .site .btn, .page .btn {
+  height: var(--clf-h-md);
+  padding: 0 16px;
+  border-radius: var(--clf-r-md);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.landing .btn-lg, .site .btn-lg, .page .btn-lg {
+  height: var(--clf-h-lg);
+  padding: 0 20px;
+  border-radius: var(--clf-r-md);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.landing .btn-primary, .site .btn-primary, .page .btn-primary { font-weight: 600; }
+.landing .btn:hover, .site .btn:hover, .page .btn:hover { transform: none; }
+
+.app .btn { height: var(--clf-h-lg); border-radius: var(--clf-r-md); }
+.app .btn-sm { height: var(--clf-h-md); padding: 0 14px; border-radius: var(--clf-r-md); font-size: 13px; }
+
+.coach .btn { height: var(--clf-h-sm); padding: 0 12px; border-radius: var(--clf-r-md); }
+@media (hover: none) and (pointer: coarse) {
+  .coach .btn { height: var(--clf-h-md); }
+}
+
+.menu-btn, .icon-btn, .social-btn, .soc-btn, .clf-dp-close { border-radius: var(--clf-r-md); }
+
+/* Inputs: recessed well, 8px radius (font sizes untouched: lockdown owns them) */
+.landing input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.site input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.page input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.app input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.coach input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.bio-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.landing select, .site select, .page select, .app select, .coach select,
+.landing textarea, .site textarea, .page textarea, .app textarea, .coach textarea,
+.clf-dp-in {
+  border-radius: var(--clf-r-md);
+  transition: border-color var(--clf-t-fast) var(--clf-ease), background-color var(--clf-t-fast) var(--clf-ease), box-shadow var(--clf-t-fast) var(--clf-ease);
+}
+.app .num-input, .app .text-input, .app .field input, .app .chat-form input,
+.landing .nl-form input, .clf-dp-in {
+  background: var(--clf-well);
+  border-color: var(--clf-line-2);
+}
+.app .num-input:focus, .app .text-input:focus, .app .field input:focus, .app .chat-form input:focus,
+.landing .nl-form input:focus {
+  background: var(--clf-surface);
+}
+
+/* Segmented tracks: 8px outer, 6px inner, recessed track */
+.app .seg, .app .auth-tabs, .app .top-nav, .app .stepper, .app .mode-switch,
+.landing .t-pose-tabs {
+  border-radius: var(--clf-r-md);
+  background: var(--clf-well);
+  border-color: var(--clf-line);
+  box-shadow: none;
+}
+.app .seg { padding: 4px; gap: 4px; }
+.app .seg-btn, .app .auth-tabs button, .app .top-nav button, .app .stepper-btn,
+.app .mode-switch button, .landing .t-pose-btn {
+  border-radius: var(--clf-r-sm);
+}
+.app .seg-btn[aria-selected="true"], .app .auth-tabs button[aria-selected="true"],
+.app .top-nav button[aria-current="page"] {
+  background: var(--clf-overlay);
+  box-shadow: var(--clf-hi), 0 0 0 1px var(--clf-line);
+}
+
+/* Chips, tags, badges */
+.app .chip { height: var(--clf-h-sm); border-radius: var(--clf-r-sm); box-shadow: var(--clf-hi); }
+.app .supp-streak, .app .supp-chip { border-radius: var(--clf-r-sm); }
+.app .pr-badge, .app .extra-badge, .landing .pc-tag, .landing .plan-badge, .landing .p-tag {
+  border-radius: var(--clf-r-xs);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 5. Surfaces: hairline + top highlight, zero floating shadow ----------- */
+.landing .preview-card, .landing .tile, .landing .plan, .landing .coach-band,
+.landing .nl-band, .landing .t-feature, .landing .t-card, .landing .p-card,
+.site .photo-card, .site .pillar, .site .who-card, .site .cta-band, .site .nl-band,
+.site .card, .site .form-card, .site .q-card,
+.page .card,
+.app .auth-card, .app .ex, .app .card, .app .extra-card, .app .coach-note, .app .supp-rec-card,
+.coach .auth-card, .coach .card,
+.bio-shell .link-card, .bio-shell .nl-card,
+.clf-doc .card {
+  border-radius: var(--clf-r-lg);
+  box-shadow: var(--clf-hi);
+}
+.landing .preview-card, .landing .plan.featured, .landing .nl-band, .landing .t-feature,
+.site .cta-band, .site .nl-band,
+.app .supp-rec-card,
+.bio-shell .link-card, .bio-shell .link-card.featured, .bio-shell .nl-card {
+  background: var(--clf-surface);
+}
+.landing .p-main-link::after { border-radius: var(--clf-r-lg); }
+.landing .t-ba-slot, .landing .coach-pic, .site .photo-wrap, .site .status-box,
+.page .prize-box, .page .timer-strip, .bio-shell .p-tile, .app .msg, .app .cue, .app .verdict {
+  border-radius: var(--clf-r-md);
+}
+.app .msg { border-radius: var(--clf-r-lg); }
+.app .msg.coach { border-bottom-left-radius: var(--clf-r-xs); }
+.app .msg.client { border-bottom-right-radius: var(--clf-r-xs); }
+
+/* Open / active cards step up one luminance level instead of glowing */
+.app .ex.is-open { background: var(--clf-surface-2); border-color: var(--clf-line-2); box-shadow: var(--clf-hi); }
+
+/* Overlays: the only layer allowed an outer shadow */
+.app dialog.confirm-modal, .coach dialog.modal, .page .modal-card, .clf-dp-card {
+  border-radius: var(--clf-r-xl);
+  background: var(--clf-overlay);
+  box-shadow: var(--clf-hi), var(--clf-shadow-overlay), 0 0 0 1px var(--clf-line-2);
+}
+.clf-dp-card { box-shadow: var(--clf-hi), var(--clf-shadow-overlay); }
+.page .modal-card { border-color: var(--clf-line-2); }
+.app .sheet-inner {
+  background: var(--clf-overlay);
+  border-radius: var(--clf-r-xl) var(--clf-r-xl) 0 0;
+  box-shadow: var(--clf-hi), 0 -12px 32px rgba(0, 0, 0, 0.45);
+}
+.app .dock-card {
+  border-radius: var(--clf-r-lg);
+  background: var(--clf-overlay);
+  box-shadow: var(--clf-hi), var(--clf-shadow-overlay);
+}
+.app .toast, .coach .toast, .page .toast, .bio-shell .toast { border-radius: var(--clf-r-md); box-shadow: var(--clf-shadow-overlay); }
+@media (min-width: 700px), (orientation: landscape) and (min-width: 560px) {
+  .app .sheet-inner { border-radius: var(--clf-r-xl); }
+}
+@media (max-width: 600px) {
+  .clf-dp-card { border-radius: var(--clf-r-xl) var(--clf-r-xl) 0 0; }
+}
+
+/* Logo marks: hairline only */
+.landing .mark, .site .mark, .page .mark, .app .mark, .coach .mark, .clf-doc .mark, .clf-doc .brand img {
+  border-color: var(--clf-line-2);
+  box-shadow: var(--clf-hi);
+}
+.bio-shell .avatar-photo { box-shadow: none; border-width: 1px; border-color: var(--clf-line-2); }
+.bio-shell .avatar-mark { box-shadow: none; border-width: 1px; }
+
+/* Flat tints replace decorative gradients */
+.landing .bf-bar { background: rgba(45, 212, 191, 0.08); }
+.app .supp-strip { background: var(--clf-accent-tint); border-radius: var(--clf-r-md); }
+.page .timer-strip { background: var(--clf-surface-2); }
+.page .prize-box.grand { background: var(--clf-surface-2); box-shadow: inset 0 2px 0 var(--clf-accent); }
+.page .plan-opt[aria-pressed="true"] { background: var(--clf-accent-tint); box-shadow: var(--clf-hi); }
+.bio-shell .link-card.featured { border-color: var(--clf-accent-line); }
+
+/* 6. Accent Discipline: teal only where it carries meaning -------------- */
+.landing .tile-ic, .landing .p-ic {
+  background: var(--clf-surface-2);
+  border-color: var(--clf-line-2);
+  color: var(--clf-text-2);
+}
+.landing .plan-list li::before { background: transparent; color: var(--clf-text-3); }
+.landing .plan.featured .plan-list li::before { color: var(--clf-accent); }
+.landing .p-code { background: transparent; border-color: var(--clf-line-2); }
+.landing .p-code:hover { background: var(--clf-accent-tint); border-color: var(--clf-accent-line); }
+.app .ex.is-done .ex-idx {
+  background: transparent;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  color: var(--clf-ok);
+}
+.app .set.is-done .set-check, .app .supp-row.is-taken .supp-chk { box-shadow: none; }
+.app .coach-note { border-color: var(--clf-line-2); box-shadow: inset 2px 0 0 var(--clf-accent), var(--clf-hi); }
+
+/* Featured plan: 2px accent rule, not a gradient wash */
+.landing .plan.featured {
+  border-color: var(--clf-line-2);
+  box-shadow: inset 0 2px 0 var(--clf-accent), var(--clf-hi);
+}
+
+/* Active navigation indicators */
+.app .tab { position: relative; }
+.app .tab[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 24px;
+  height: 2px;
+  margin-left: -12px;
+  border-radius: 0 0 2px 2px;
+  background: var(--clf-accent);
+}
+.coach .nav-btn[aria-current="true"] { box-shadow: inset 2px 0 0 var(--clf-accent), var(--clf-hi); }
+
+/* 7. Typography -------------------------------------------------------- */
+/* Display */
+.landing .hero h1 {
+  font-size: clamp(36px, 5.2vw, 60px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+.site h1 { letter-spacing: -0.03em; line-height: 1.04; }
+/* Section and view headings */
+.landing .sec h2 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -0.025em; line-height: 1.1; }
+.landing .coach-copy h2, .landing .nl-band h2 { letter-spacing: -0.025em; }
+.app h1, .coach h1, .page h1, .clf-doc h1 { letter-spacing: -0.025em; }
+.app h1 { font-size: 28px; line-height: 1.1; }
+.landing .tile h3, .landing .step h3, .landing .p-card h3, .landing .plan-name { letter-spacing: -0.015em; }
+.landing .hero-copy { font-size: 17px; line-height: 1.6; }
+
+/* Eyebrows and technical labels: mono, uppercase, 0.10em */
+.landing .sec-kicker, .landing .eyebrow, .landing .t-pose-label, .landing .foot-col h4, .landing .step-n,
+.site .kicker, .site .foot-col h4,
+.app .eyebrow, .app .section-label, .app .set-head, .app .supp-rec-top,
+.coach .side-label,
+.clf-dp-kicker {
+  font-family: var(--clf-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.app .set-head { font-size: 10.5px; }
+
+/* Hero eyebrow: plain telemetry label, not a glowing pill */
+.landing .eyebrow {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--clf-text-2);
+  margin-bottom: 24px;
+}
+
+/* Data readouts: mono + tabular everywhere numbers live */
+.landing .stat b, .landing .pc-big strong, .landing .plan-price strong, .landing .bf-strike,
+.app .stat-big, .app .dock-time, .app .ex-target, .app .set-n, .app .lift-e1rm, .app .traj-kpi b,
+.app .stepper-label, .app .progress-meta, .app .card-meta, .app .metric-hint, .app .stat-side,
+.page .clk-num, .coach .n {
+  font-family: var(--clf-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.landing .pc-big strong, .landing .plan-price strong, .app .stat-big { letter-spacing: -0.04em; font-weight: 500; }
+.app .dock-time { letter-spacing: -0.02em; font-weight: 500; }
+
+/* 8. Landing Layout Rhythm --------------------------------------------- */
+.landing .hero { padding: 96px 0 64px; }
+.landing .sec { padding: 96px 0 0 !important; } /* one section rhythm; overrides legacy inline padding-top:20px */
+.landing .sec-head { margin-bottom: 32px; }
+
+/* Stats row: hairline column dividers */
+.landing .stats { gap: 0; margin-top: 40px; padding-top: 24px; }
+.landing .stat { padding: 0 16px; border-left: 1px solid var(--clf-line); }
+.landing .stat:first-child { padding-left: 0; border-left: 0; }
+.landing .stat span { display: block; margin-top: 4px; }
+
+/* Bento: one featured tile + two stacked, not three equal boxes */
+.landing .bento {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: 16px;
+}
+.landing .bento .tile { padding: 24px; }
+.landing .bento .tile:first-child {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  padding: 32px;
+}
+.landing .bento .tile:first-child h3 { font-size: 22px; letter-spacing: -0.02em; margin-bottom: 8px; }
+.landing .bento .tile:first-child p { font-size: 15px; max-width: 440px; }
+.landing .bento .tile:first-child .tile-ic {
+  background: var(--clf-accent-tint);
+  border-color: var(--clf-accent-line);
+  color: var(--clf-accent);
+}
+.landing .tile-flow {
+  margin-top: auto;
+  padding-top: 32px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+.landing .tile-flow span {
+  position: relative;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--clf-line-2);
+  font: 500 11px/1.3 var(--clf-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--clf-text-3);
+}
+.landing .tile-flow span::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--clf-surface);
+  border: 1px solid var(--clf-line-3);
+}
+.landing .tile-flow span:last-child { color: var(--clf-accent-text); }
+.landing .tile-flow span:last-child::before { background: var(--clf-accent); border-color: var(--clf-accent); }
+.landing .tile-flow b { display: block; margin-top: 4px; font-weight: 500; color: var(--clf-text-2); letter-spacing: 0; text-transform: none; font-family: var(--clf-font); font-size: 12.5px; }
+
+/* Steps: hairline timeline rail with mono counters, no boxes */
+.landing .steps {
+  gap: 0;
+  border-top: 1px solid var(--clf-line-2);
+}
+.landing .steps .step {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 24px 32px 0 0;
+  position: relative;
+}
+.landing .steps .step + .step { padding-left: 32px; border-left: 1px solid var(--clf-line); }
+.landing .steps .step::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 32px;
+  height: 2px;
+  background: var(--clf-accent);
+}
+.landing .steps .step + .step::before { left: 32px; }
+.landing .step-n { color: var(--clf-text-3); margin-bottom: 16px; }
+
+/* FAQ: hairline rows instead of six boxes */
+.landing .faq-list { gap: 0; border-top: 1px solid var(--clf-line); }
+.landing .faq-item {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--clf-line);
+  border-radius: 0;
+}
+.landing .faq-item[open] { background: transparent; border-color: var(--clf-line-2); }
+.landing .faq-item summary { padding: 20px 0; }
+.landing .faq-body { padding: 0 48px 24px 0; }
+
+/* Testimonial and partner cards: quieter fills */
+.landing .t-author { letter-spacing: 0.08em; text-transform: uppercase; font-size: 11px; }
+
+/* 9. Motion: fast, flat, no hover-lift --------------------------------- */
+@media (hover: hover) and (pointer: fine) {
+  .landing .preview-card:hover, .landing .tile:hover, .landing .step:hover, .landing .plan:hover,
+  .landing .p-card:hover, .landing .social-btn:hover,
+  .site .pillar:hover, .site .q-card:hover, .site .social-btn:hover, .site .btn:hover,
+  .page .plan-opt:hover, .bio-shell .link-card:hover, .bio-shell .soc-btn:hover {
+    transform: none;
+  }
+  .landing .tile:hover, .landing .p-card:hover, .landing .plan:hover,
+  .site .pillar:hover, .site .q-card:hover, .bio-shell .link-card:hover {
+    border-color: var(--clf-line-3);
+  }
+  .landing .steps .step:hover { background: none; }
+  .landing .preview-card:hover { border-color: var(--clf-line-2); }
+  .landing .p-card:hover { background: var(--clf-surface-2); }
+  .bio-shell .link-card.primary:hover { background: var(--clf-accent-hover); border-color: transparent; }
+}
+.landing .tile, .landing .plan, .landing .p-card, .landing .faq-item, .site .pillar, .site .q-card,
+.bio-shell .link-card, .app .ex {
+  transition: border-color var(--clf-t-surface) var(--clf-ease), background-color var(--clf-t-surface) var(--clf-ease);
+}
+
+/* 10. Responsive (390px iPhone 14 and below 880px) -------------------- */
+@media (max-width: 880px) {
+  .landing .bento { grid-template-columns: 1fr; }
+  .landing .bento .tile:first-child { grid-row: auto; padding: 24px; }
+  .landing .bento .tile:first-child h3 { font-size: 19px; }
+  .landing .tile-flow { padding-top: 24px; }
+  .landing .steps { border-top: 0; border-left: 1px solid var(--clf-line-2); }
+  .landing .steps .step, .landing .steps .step + .step {
+    padding: 0 0 32px 24px;
+    border-left: 0;
+  }
+  .landing .steps .step:last-child { padding-bottom: 0; }
+  .landing .steps .step::before, .landing .steps .step + .step::before {
+    top: 0;
+    left: -1px;
+    width: 2px;
+    height: 24px;
+  }
+  .landing .hero { padding: 48px 0 40px; }
+  .landing .sec { padding-top: 64px !important; }
+}
+@media (max-width: 520px) {
+  .landing .stat { padding: 0 12px; }
+  .landing .tile-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .landing .faq-body { padding-right: 0; }
+  .landing .sec-head { margin-bottom: 24px; }
+}
+
+/* 11. Static Document Pages (privacy, support, delete account) -------- */
+.clf-doc .card { background: var(--clf-surface); }
+.clf-doc .wrap { border-radius: var(--clf-r-lg); }
+body.clf-doc-card .wrap { box-shadow: var(--clf-hi); }
+.clf-doc .brand-sub, .clf-doc .meta { color: var(--clf-text-3); }
+.clf-doc .cta { border-radius: var(--clf-r-md); min-height: var(--clf-h-touch); }
+.clf-doc h2 { letter-spacing: -0.015em; }
+.clf-doc .box { border-radius: var(--clf-r-md); box-shadow: inset 2px 0 0 var(--clf-accent); }
+
+
+/* 12. Coach Console v2: tactile performance product ------------------- */
+/* Scoped to body.coach only. Does not touch viewport, safe-area, or touch-action rules. */
+
+/* 12a. Surface hierarchy: deliberate luminance steps */
+.coach {
+  --surface-canvas: #08090A;
+  --surface-sidebar: #0D0F12;
+  --surface-card: #111317;
+  --surface-hover: #181B21;
+  --surface-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --text-hi: #F0F2F5;
+  --motion: 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  --bg: var(--surface-canvas);
+  --side: var(--surface-sidebar);
+  --surface: var(--surface-card);
+  --surface-2: var(--surface-hover);
+  --sunken: #1A1D23;
+  --text: var(--text-hi);
+  background: var(--surface-canvas);
+}
+html:has(> body.coach) { background: #08090A; }
+.coach .side { background: var(--surface-sidebar); }
+@media (max-width: 820px) {
+  .coach .side { background: rgba(13, 15, 18, 0.92); }
+}
+.coach .card {
+  background: var(--surface-card);
+  box-shadow: var(--surface-hi);
+}
+.coach h1, .coach .card-title, .coach .stat-value:not(.up), .coach .client-row-name { color: var(--text-hi); }
+
+/* 12b. Hero KPIs: geometric sans, tabular, tight (mono reserved for small data) */
+.coach .stat-value, .coach .stat-value.n {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.coach .stat-value small { font-family: var(--font); letter-spacing: 0; }
+
+/* 12c. Roster telemetry */
+.coach .client-row-name { display: flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; }
+.coach .no-email {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--warn);
+  opacity: 0.75;
+  box-shadow: 0 0 0 3px var(--warn-tint);
+  cursor: help;
+}
+.coach .wk-read { line-height: 1; }
+.coach .wk-bar {
+  width: 56px; height: 3px; margin-top: 6px;
+  border-radius: 2px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.coach .wk-bar i {
+  display: block; height: 100%; border-radius: inherit;
+  background: rgba(45, 212, 191, 0.72);
+}
+.coach time[title] { cursor: default; }
+.coach th.chev, .coach td.chev { width: 1%; padding-left: 0; text-align: right; }
+.coach td.chev svg.i {
+  display: inline-block; vertical-align: middle;
+  color: var(--text-3); opacity: 0.55;
+  transition: transform var(--motion), color var(--motion), opacity var(--motion);
+}
+.coach tbody tr.link:hover td.chev svg.i { color: var(--text-hi); opacity: 1; transform: translateX(2px); }
+.coach tbody tr.link:focus-visible { outline: none; }
+
+/* 12d. Unified motion: 150ms on rows, nav, buttons */
+.coach tbody tr.link td { transition: background-color var(--motion); }
+.coach tbody tr.link:hover td { background: var(--surface-hover); }
+.coach .nav-btn, .coach .client-btn, .coach .mini-btn, .coach .tab, .coach .lift-pill {
+  transition: background-color var(--motion), color var(--motion), border-color var(--motion), box-shadow var(--motion);
+}
+.coach .btn {
+  transition: background-color var(--motion), color var(--motion), border-color var(--motion), box-shadow var(--motion), transform var(--motion);
+}
+.coach .nav-btn:hover, .coach .client-btn:hover { background: var(--surface-hover); color: var(--text-hi); }
+.coach .btn:not(.btn-accent):hover { background: var(--surface-hover); }
+.coach .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--text-2); }
+.coach .btn-ghost:hover { background: var(--surface-hover); border-color: var(--line); color: var(--text-hi); }
+
+/* 12e. View glide: 120ms fade + 4px rise, only on real navigation */
+.coach .view { animation: none; }
+.coach .view.view-enter { animation: clf-view-in 120ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes clf-view-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 12f. Refresh skeletons: shimmer over KPI values and roster cells, zero layout shift */
+@keyframes clf-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+.coach .main.is-refreshing .roster tbody td { position: relative; color: transparent !important; }
+.coach .main.is-refreshing .kpi-row .stat-value,
+.coach .main.is-refreshing .kpi-row .stat-foot { position: relative; color: transparent; }
+.coach .main.is-refreshing .kpi-row .stat-value > *,
+.coach .main.is-refreshing .roster tbody td > * { visibility: hidden; }
+.coach .main.is-refreshing .kpi-row .stat-value::after,
+.coach .main.is-refreshing .kpi-row .stat-foot::after,
+.coach .main.is-refreshing .roster tbody td:not(.chev)::after {
+  content: "";
+  position: absolute;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #15181D 0%, #15181D 35%, #1E222A 50%, #15181D 65%, #15181D 100%);
+  background-size: 200% 100%;
+  animation: clf-shimmer 1.1s linear infinite;
+}
+.coach .main.is-refreshing .kpi-row .stat-value::after { left: 0; top: 4px; bottom: 4px; width: min(88px, 60%); }
+.coach .main.is-refreshing .kpi-row .stat-foot::after { left: 0; top: 2px; bottom: 2px; width: min(140px, 80%); }
+.coach .main.is-refreshing .roster tbody td::after { left: 14px; right: 14px; top: 50%; height: 12px; margin-top: -6px; }
+.coach .main.is-refreshing .roster tbody td:first-child::after { left: 20px; }
+.coach .main.is-refreshing .roster tbody tr.link { pointer-events: none; }
+.coach .main.is-refreshing [data-act="refresh"] svg.i { animation: clf-spin 0.9s linear infinite; }
+@keyframes clf-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .coach .view.view-enter,
+  .coach .main.is-refreshing [data-act="refresh"] svg.i { animation: none; }
+  .coach .main.is-refreshing .kpi-row .stat-value::after,
+  .coach .main.is-refreshing .kpi-row .stat-foot::after,
+  .coach .main.is-refreshing .roster tbody td::after { animation: none; }
+  .coach tbody tr.link:hover td.chev svg.i { transform: none; }
+}
+
+/* 12g. Overview header on phones: primary pair side by side, ghost link on its own quiet row */
+@media (max-width: 560px) {
+  .coach .head-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
+  .coach .head-actions .btn { width: 100%; }
+  .coach .head-actions .btn-ghost { grid-column: 1 / -1; order: 3; justify-content: flex-start; padding-left: 0; }
+  .coach .head-actions .btn-ghost:hover { background: transparent; border-color: transparent; }
+}
