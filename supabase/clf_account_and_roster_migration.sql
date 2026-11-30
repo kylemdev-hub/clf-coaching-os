@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Clash Lab Fitness (CLF Protocol) — Roster Control, Avatars & Self-Serve Explorer Auth
+   Clash Lab Fitness (CLF Protocol): Roster Control, Avatars & Self-Serve Explorer Auth
    Project: rvktkrodnkfktvpbleib
    Safe to run multiple times (100% idempotent)
    ========================================================================== */
@@ -85,6 +85,7 @@ create policy "avatars_auth_delete" on storage.objects
   );
 
 /* 4. Self-Serve Signup & Profile Auto-Link RPC (Explorer Funnel + Existing Client Link) */
+drop function if exists public.ensure_client_account(text, text, text);
 create or replace function public.ensure_client_account(
   p_full_name text default '',
   p_goal text default 'cut',
@@ -265,6 +266,7 @@ $$;
 grant execute on function public.ensure_client_account(text, text, text) to authenticated;
 
 /* 5. Safe Client Profile / Avatar Update RPC */
+drop function if exists public.update_my_profile(text, text);
 create or replace function public.update_my_profile(
   p_full_name text default null,
   p_avatar_url text default null
@@ -303,6 +305,7 @@ $$;
 grant execute on function public.update_my_profile(text, text) to authenticated;
 
 /* 6. Coach Roster Governance RPC: Archive, Restore, Promote, Ban & Hard Delete */
+drop function if exists public.coach_manage_client(uuid, text, text);
 create or replace function public.coach_manage_client(
   p_client_id uuid,
   p_action text,
@@ -440,9 +443,10 @@ $$;
 
 grant execute on function public.coach_manage_client(uuid, text, text) to authenticated;
 
-/* 7. Harden client self-service delete_my_account so intake FK never blocks deletion */
+/* 7. Harden client self-service delete_my_account so intake/child FKs never block deletion */
+drop function if exists public.delete_my_account();
 create or replace function public.delete_my_account()
-returns void
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
@@ -465,10 +469,25 @@ begin
       update public.intake_submissions set onboarded_client_id = null where onboarded_client_id = v_cid;
     exception when others then null;
     end;
+    begin
+      update public.client_testimonials set client_id = null where client_id = v_cid;
+    exception when others then null;
+    end;
+
+    delete from public.supplement_logs where client_id = v_cid;
+    delete from public.client_supplements where client_id = v_cid;
+    delete from public.workout_sets where client_id = v_cid;
+    delete from public.program_exercises where client_id = v_cid;
+    delete from public.checkins where client_id = v_cid;
+    delete from public.measurements where client_id = v_cid;
+    delete from public.coach_notes where client_id = v_cid;
+    delete from public.messages where client_id = v_cid;
+    delete from public.progress_photos where client_id = v_cid;
     delete from public.clients where id = v_cid;
   end loop;
 
   delete from auth.users where id = v_uid;
+  return jsonb_build_object('ok', true);
 end;
 $$;
 
