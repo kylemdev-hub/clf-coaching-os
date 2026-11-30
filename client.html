@@ -476,6 +476,7 @@ const ymd = d => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 const parseYmd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 const fmt = (n, d = 0) => n == null || Number.isNaN(n) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || 'CL';
 const e1rm = (w, r) => (!w || !r) ? null : (r === 1 ? w : w * (1 + r / 30));
 
 const ICONS = {
@@ -494,8 +495,48 @@ const ICONS = {
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  spark: '<path d="M12 3l1.9 5.8L20 10.8l-6.1 2L12 19l-1.9-6.2L4 10.8l6.1-2z"/>',
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+
+function cropAvatarDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//i.test(file.type)) return reject(new Error('Please choose an image file.'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read photo.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const sz = 256, cv = document.createElement('canvas');
+        cv.width = sz; cv.height = sz;
+        const ctx = cv.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - side) / 2), sy = Math.floor((img.height - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, sz, sz);
+        resolve(cv.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadClientAvatar(dataUrl, uid) {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || !sb || !uid) return dataUrl || null;
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const path = `${uid}/avatar_${Date.now()}.jpg`;
+    const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+    if (!error) {
+      const { data } = sb.storage.from('avatars').getPublicUrl(path);
+      if (data?.publicUrl) return data.publicUrl;
+    }
+  } catch {}
+  return dataUrl;
+}
 
 function relDay(s) {
   if (!s) return '—';
@@ -822,11 +863,67 @@ function makeDemoState() {
   return { client, exercises, sets, checkins, measurements, notes, supplements, suppLogs };
 }
 
+function startExplorerDemo(opts = {}) {
+  const today = new Date();
+  const fullName = String(opts.full_name || 'Explorer Guest').trim() || 'Explorer Guest';
+  const first = fullName.split(/\s+/)[0] || 'there';
+  S.mode = 'demo';
+  S.explorerPreview = true;
+  S.tourCollapsed = false;
+  S.tourVisitedProgress = false;
+  S.client = {
+    id: 'demo-explorer', slug: 'explorer', full_name: fullName, email: opts.email || '',
+    avatar_url: opts.avatar_url || null, account_tier: 'explorer', billing_status: 'explorer',
+    signup_goal: opts.goal || 'recomp', phase: 'Explorer Preview', split: 'Upper / Lower Sample',
+    start_date: ymd(today), weeks: 8, joint_label: 'Joint comfort',
+    targets: { weight: 185, calories: 2350, protein: 180, water: 100, steps: 9500, sleep: 7.5 },
+    health_sync_token: 'explorer_preview_token',
+  };
+  S.exercises = [
+    { day_name: 'Upper', day_order: 1, exercise_order: 1, name: 'Incline DB Bench Press', sets: 3, target_reps: 10, rep_label: '8-10', rest_sec: 90, is_bodyweight: false, cue: 'Control a 2-second lowering and drive up smoothly.', video_url: CURATED_VIDEOS['incline db bench press'] },
+    { day_name: 'Upper', day_order: 1, exercise_order: 2, name: 'Chest-Supported DB Row', sets: 3, target_reps: 12, rep_label: '10-12', rest_sec: 75, is_bodyweight: false, cue: 'Pull elbows toward your back pockets and pause 1s at the top.', video_url: CURATED_VIDEOS['chest-supported db row'] },
+    { day_name: 'Lower', day_order: 2, exercise_order: 1, name: 'DB Goblet Squat', sets: 3, target_reps: 12, rep_label: '10-12', rest_sec: 90, is_bodyweight: false, cue: 'Brace your torso, sit between your heels, and keep full foot pressure.', video_url: CURATED_VIDEOS['db goblet squat'] },
+  ];
+  S.setsMap = {};
+  S.checkins = {};
+  S.measurements = [];
+  S.notes = [{
+    id: 'exp-n1', pinned: true, created_at: today.toISOString(),
+    message: `Welcome to CLF Protocol, ${first}! Log a sample set below to test the Smart Rest timer, try a 30-second Check-in, or message me in Chat anytime.`,
+  }];
+  S.messages = [{
+    id: 'exp-m1', sender_role: 'coach', created_at: today.toISOString(),
+    body: `Hey ${first}! Welcome inside CLF Protocol. Feel free to test the workout logger and check-ins. Whenever you want a custom 8-week split and macro blueprint built around your schedule, message me right here!`,
+  }];
+  S.supplements = [];
+  S.suppLogs = {};
+  S.showSuppForm = false;
+  S.suppOverlay = true;
+  S.confirmedFutureWeeks = {};
+  S.pendingFutureFn = null;
+  S.pendingFutureCancel = null;
+  S.showExtraForm = false;
+  S.bonusDrafts = {};
+  S.requestedExtras = {};
+  S.tab = 'train';
+  S.week = 1;
+  S.day = 'Upper';
+  S.openEx = 'Incline DB Bench Press';
+  document.getElementById('root').dataset.cid = '';
+  render();
+}
+
 /* App State */
 const S = {
   mode: 'loading', // 'auth' | 'app' | 'demo'
-  authTab: 'password', // 'password' | 'magic'
+  authTab: 'password', // 'password' | 'signup' | 'magic'
   authMsg: '', authTone: '',
+  signupAvatar: null,
+  signupGoal: 'recomp',
+  signupDoneEmail: '',
+  tourCollapsed: false,
+  tourVisitedProgress: false,
+  explorerPreview: false,
   user: null,
   isCoach: false,
   allClients: [],
@@ -1463,9 +1560,53 @@ async function sendChat(body) {
   render();
 }
 
+function isExplorerAccount() {
+  return S.client?.account_tier === 'explorer' || S.client?.billing_status === 'explorer' || !!S.explorerPreview;
+}
+
+async function saveMyProfileAvatar(dataUrlOrClear) {
+  if (!S.client) return;
+  const isClear = dataUrlOrClear === '__CLEAR__';
+  const wasSheetOpen = !!document.getElementById('settings-sheet')?.open;
+  if (S.mode === 'demo') {
+    S.client.avatar_url = isClear ? null : dataUrlOrClear;
+    document.getElementById('root').dataset.cid = '';
+    render();
+    if (wasSheetOpen) document.getElementById('settings-sheet')?.showModal();
+    toast(isClear ? 'Profile photo removed (demo)' : 'Profile photo updated (demo)');
+    return;
+  }
+  S.syncState = 'syncing'; updateChip();
+  const finalUrl = isClear ? '__CLEAR__' : await uploadClientAvatar(dataUrlOrClear, S.user?.id || S.client.id);
+  let savedRow = null, rpcErr = null;
+  const { data, error } = await sb.rpc('update_my_profile', { p_full_name: null, p_avatar_url: finalUrl });
+  rpcErr = error;
+  savedRow = data;
+  if (rpcErr && /update_my_profile|PGRST202/i.test(rpcErr.message || '') && S.isCoach) {
+    const { error: e2 } = await sb.from('clients').update({ avatar_url: isClear ? null : finalUrl }).eq('id', S.client.id);
+    rpcErr = e2;
+  }
+  S.syncState = rpcErr ? 'error' : 'ok'; updateChip();
+  if (rpcErr) {
+    toast('Photo save failed: ' + rpcErr.message);
+    return;
+  }
+  S.client.avatar_url = savedRow?.avatar_url ?? (isClear ? null : finalUrl);
+  document.getElementById('root').dataset.cid = '';
+  render();
+  if (wasSheetOpen) document.getElementById('settings-sheet')?.showModal();
+  toast(isClear ? 'Profile photo removed' : 'Profile photo saved!');
+}
+
 async function initAuth() {
   try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('signup') === '1' || qs.get('mode') === 'signup') S.authTab = 'signup';
   if (!sb) { S.mode = 'auth'; S.authMsg = 'Supabase SDK failed to load.'; S.authTone = 'bad'; render(); return; }
+  if (qs.get('tour') === '1') {
+    startExplorerDemo({ full_name: 'Explorer Guest', goal: 'recomp' });
+    return;
+  }
   render();
   try {
     const { data: { session } } = await sb.auth.getSession();
@@ -1485,27 +1626,93 @@ async function onSignedIn(user) {
   S.syncState = 'syncing';
   render();
 
-  // Check if coach (owns clients) or client (linked by auth_user_id)
-  const { data: coachClients } = await sb.from('clients').select('*').eq('coach_id', user.id).eq('active', true).order('created_at');
+  // 1. Coach account check (allows viewing active clients or any ?client=slug)
+  const { data: coachClients } = await sb.from('clients').select('*').eq('coach_id', user.id).order('created_at');
   if (coachClients && coachClients.length > 0) {
-    S.isCoach = true;
-    S.allClients = coachClients;
     const qp = new URLSearchParams(location.search).get('client');
-    const chosen = coachClients.find(c => c.slug === qp) || coachClients[0];
+    const activeOnly = coachClients.filter(c => c.active !== false && !c.banned && c.account_tier !== 'explorer');
+    const chosen = coachClients.find(c => c.slug === qp) || activeOnly[0] || coachClients[0];
+    S.isCoach = true;
+    S.explorerPreview = false;
+    S.allClients = chosen && !activeOnly.some(c => c.id === chosen.id) ? [chosen, ...activeOnly] : (activeOnly.length ? activeOnly : coachClients);
     await loadClientBundle(chosen);
     return;
   }
 
+  // 2. Consume any pending self-serve signup metadata / avatar from localStorage
+  let pending = null;
+  try {
+    const raw = localStorage.getItem('clf_pending_signup');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!parsed?.email || parsed.email === String(user.email || '').toLowerCase()) pending = parsed;
+    }
+  } catch {}
+
+  let uploadedAvatar = null;
+  if (pending?.avatar) {
+    uploadedAvatar = await uploadClientAvatar(pending.avatar, user.id);
+  }
+
+  // 3. Provision or link account via SECURITY DEFINER RPC (handles paid auto-link, Explorer creation, & banned check)
+  const metaName = pending?.full_name || user.user_metadata?.full_name || null;
+  const metaGoal = pending?.goal || user.user_metadata?.goal || null;
+  const { data: ensuredRow, error: ensureErr } = await sb.rpc('ensure_client_account', {
+    p_full_name: metaName,
+    p_goal: metaGoal,
+    p_avatar_url: uploadedAvatar,
+  });
+
+  if (ensureErr && /suspend|banned/i.test(ensureErr.message || '')) {
+    await sb.auth.signOut();
+    S.mode = 'auth';
+    S.authMsg = 'This account has been suspended. Contact support@clashlabfitness.com if you need assistance.';
+    S.authTone = 'bad';
+    render();
+    return;
+  }
+
+  if (!ensureErr && ensuredRow?.id) {
+    try { localStorage.removeItem('clf_pending_signup'); } catch {}
+    S.isCoach = false;
+    S.explorerPreview = false;
+    S.allClients = [ensuredRow];
+    await loadClientBundle(ensuredRow);
+    return;
+  }
+
+  // 4. Legacy fallback if SQL migration has not been run yet
   const { data: selfRows } = await sb.from('clients').select('*').eq('auth_user_id', user.id).limit(1);
   if (selfRows && selfRows.length > 0) {
+    if (selfRows[0].banned) {
+      await sb.auth.signOut();
+      S.mode = 'auth';
+      S.authMsg = 'This account has been suspended.';
+      S.authTone = 'bad';
+      render();
+      return;
+    }
     S.isCoach = false;
+    S.explorerPreview = false;
     S.allClients = selfRows;
     await loadClientBundle(selfRows[0]);
     return;
   }
 
+  // If SQL migration is not active yet, launch interactive Explorer preview so new signups never hit a dead end
+  if (ensureErr && /ensure_client_account|PGRST202/i.test(ensureErr.message || '')) {
+    startExplorerDemo({
+      full_name: metaName || String(user.email || 'Member').split('@')[0],
+      email: user.email || '',
+      goal: metaGoal || 'recomp',
+      avatar_url: uploadedAvatar || pending?.avatar || null,
+    });
+    toast('Welcome to CLF Protocol Explorer Mode!');
+    return;
+  }
+
   S.mode = 'auth';
-  S.authMsg = 'Signed in, but no client profile is linked to ' + user.email + ' yet. Ask your coach to add your email in the Coach Dashboard.';
+  S.authMsg = ensureErr?.message || ('Unable to load profile for ' + user.email + '.');
   S.authTone = 'bad';
   await sb.auth.signOut();
   render();
@@ -2195,27 +2402,122 @@ function renderClientWinCard() {
  * Views
  * ------------------------------------------------------------------ */
 function viewAuth() {
+  const isSignup = S.authTab === 'signup';
+  const isMagic = S.authTab === 'magic';
+  const goals = [
+    ['cut', 'Drop Body Fat'],
+    ['recomp', 'Build Lean Muscle'],
+    ['bulk', 'Strength & PRs'],
+    ['bjj', 'Joint-Safe / BJJ'],
+  ];
   return `<div class="auth-wrap">
     <div class="auth-card">
       <div class="auth-brand">
         <img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">
         <div><h1 class="auth-title">CLF Protocol</h1><div class="brand-sub">Client Training &amp; Check-In OS</div></div>
       </div>
-      <p class="auth-sub">Sign in with the email your coach added to your program to sync workouts, check-ins, and Apple Health.</p>
-      <div class="auth-tabs">
-        <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Password</button>
-        <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${S.authTab === 'magic'}">Email Magic Link</button>
+      <p class="auth-sub">${isSignup
+        ? 'Create a free account to tour CLF Protocol, test the workout logger &amp; rest timer, and unlock your custom macro blueprint.'
+        : 'Sign in to log workouts, 30-second daily check-ins, and strength PRs, or create a free Explorer account.'}</p>
+      <div class="auth-tabs auth-tabs-3" role="tablist">
+        <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Sign In</button>
+        <button type="button" data-act="auth-tab" data-v="signup" aria-selected="${isSignup}">Create Account</button>
+        <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Magic Link</button>
       </div>
       <form id="auth-form">
+        ${isSignup ? `
+          <div class="signup-photo-row">
+            <label class="avatar-picker" for="signup-avatar-input" title="Add profile photo">
+              <span id="signup-avatar-preview">${S.signupAvatar
+                ? `<img src="${esc(S.signupAvatar)}" alt="Profile preview">`
+                : `<span class="avatar-picker-empty">${ic('camera')}</span>`}</span>
+              <input type="file" id="signup-avatar-input" accept="image/*" hidden>
+            </label>
+            <div style="min-width:0">
+              <div style="font-size:13px;font-weight:600;color:var(--text)">Profile photo <span style="font-weight:400;color:var(--text-3)">(optional)</span></div>
+              <div style="font-size:12px;color:var(--text-3);margin-top:2px">Tap circle to upload · Auto-cropped square</div>
+              <button type="button" id="clear-signup-avatar-btn" class="link-btn" data-act="clear-signup-avatar" style="margin-top:4px;font-size:12px;${S.signupAvatar ? '' : 'display:none'}">Remove photo</button>
+            </div>
+          </div>
+          <label class="field"><span>Full name</span><input name="full_name" type="text" required maxlength="80" placeholder="Your full name" autocomplete="name"></label>
+        ` : ''}
         <label class="field"><span>Email</span><input name="email" type="email" required placeholder="you@example.com" autocomplete="email"></label>
-        ${S.authTab === 'password' ? `<label class="field"><span>Password</span><input name="password" type="password" required placeholder="••••••••" autocomplete="current-password"></label>` : ''}
-        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${S.authTab === 'password' ? 'Sign in' : 'Send magic link'}</button>
+        ${!isMagic ? `<label class="field"><span>Password</span><input name="password" type="password" required minlength="6" placeholder="${isSignup ? 'Create password (6+ chars)' : '••••••••'}" autocomplete="${isSignup ? 'new-password' : 'current-password'}"></label>` : ''}
+        ${isSignup ? `
+          <div class="field">
+            <span>Primary goal</span>
+            <div class="goal-pills" role="group" aria-label="Primary fitness goal">
+              ${goals.map(([k, lbl]) => `<button type="button" class="goal-pill" data-act="signup-goal" data-v="${k}" aria-pressed="${S.signupGoal === k}">${lbl}</button>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${isSignup ? 'Create Free Account' : isMagic ? 'Send Magic Link' : 'Sign In'}</button>
+        ${isSignup ? `<div style="text-align:center;font-size:11.5px;color:var(--text-3);margin-top:8px">Free Explorer access · No credit card required</div>` : ''}
       </form>
       <div class="auth-msg ${S.authTone}">${esc(S.authMsg)}</div>
+      ${S.signupDoneEmail ? `<button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" data-act="demo-explorer">Launch Interactive Tour Now →</button>` : ''}
       <div class="auth-foot">
-        <span>Just exploring?</span>
-        <button type="button" class="btn btn-secondary btn-sm" data-act="demo">Preview Demo</button>
+        <span>${isSignup ? 'Already coaching with Kyle?' : 'Want an instant look inside?'}</span>
+        ${isSignup
+          ? `<button type="button" class="btn btn-secondary btn-sm" data-act="auth-tab" data-v="password">Sign In</button>`
+          : `<button type="button" class="btn btn-secondary btn-sm" data-act="demo">Preview Demo</button>`}
       </div>
+    </div>
+  </div>`;
+}
+
+function renderExplorerTourBanner() {
+  if (!isExplorerAccount()) return '';
+  const c = S.client || {};
+  const native = isNativeApp();
+  const first = String(c.full_name || '').trim().split(/\s+/)[0] || '';
+  const qs = new URLSearchParams();
+  if (first && first.toLowerCase() !== 'explorer') qs.set('first_name', first);
+  if (c.email) qs.set('email', c.email);
+  const qsStr = qs.toString() ? `?${qs.toString()}` : '';
+  const applyHref = `apply.html${qsStr}`;
+  const auditHref = `expo.html${qsStr}`;
+
+  const step1 = Object.values(S.setsMap).some(r => r.done);
+  const step2 = Object.keys(S.checkins).length > 0;
+  const step3 = !!S.tourVisitedProgress;
+  const step4 = S.messages.some(m => m.sender_role === 'client');
+  const steps = [
+    { done: step1, label: 'Log a sample set & trigger Smart Rest', act: 'tour-step', v: 'train' },
+    { done: step2, label: 'Try a 30-second daily check-in', act: 'tour-step', v: 'checkin' },
+    { done: step3, label: 'Preview 8-week e1RM strength trajectory', act: 'tour-step', v: 'progress' },
+    { done: step4, label: 'Message Coach Kyle directly in Chat', act: 'tour-step', v: 'chat' },
+  ];
+  const doneCnt = steps.filter(s => s.done).length;
+
+  if (S.tourCollapsed) {
+    return `<div class="explorer-tour is-collapsed">
+      <div class="explorer-tour-top">
+        <span class="explorer-badge">${ic('spark')}Explorer Tour · <span class="num">${doneCnt}/4</span></span>
+        <button type="button" class="link-btn" style="font-size:12px" data-act="toggle-tour">Expand tour</button>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="explorer-tour">
+    <div class="explorer-tour-top">
+      <span class="explorer-badge">${ic('spark')}Explorer Tour · <span class="num">${doneCnt} of 4 explored</span></span>
+      <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="toggle-tour">Minimize</button>
+    </div>
+    <div class="explorer-title">Test-drive CLF Protocol before coaching</div>
+    <p class="explorer-sub">Tap any step below to experience how 1-on-1 clients train, check in, and track every PR with Coach Kyle.</p>
+    <div class="explorer-steps">
+      ${steps.map((st, idx) => `<button type="button" class="explorer-step ${st.done ? 'is-done' : ''}" data-act="${st.act}" data-v="${st.v}">
+        <span class="explorer-chk">${st.done ? ic('tick') : (idx + 1)}</span>
+        <span>${st.label}</span>
+        <span class="explorer-go">${ic('right')}</span>
+      </button>`).join('')}
+    </div>
+    <div class="explorer-ctas">
+      ${native
+        ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1 1 100%;justify-content:center" data-act="tour-ask-coach">Message Kyle for Custom 8-Week Split</button>`
+        : `<a class="btn btn-primary btn-sm" style="flex:1 1 180px;text-decoration:none;justify-content:center" href="${esc(applyHref)}">Apply for 1-on-1 Coaching →</a>
+           <a class="btn btn-secondary btn-sm" style="flex:1 1 160px;text-decoration:none;justify-content:center" href="${esc(auditHref)}">Free 60s Macro Audit</a>`}
     </div>
   </div>`;
 }
@@ -2257,13 +2559,15 @@ function viewTrain() {
     </div>
     <p class="lede">${exs.length} exercises${extras.length ? ` + ${extras.length} extra` : ''} · ${totalSets + extraTotalSets} sets</p>
 
+    ${renderExplorerTourBanner()}
+
     ${futureWk ? `<div class="future-banner" role="status">
       <span><b>Previewing Week ${S.week}</b> · Current is Week ${curWk}</span>
       <button type="button" class="future-jump" data-act="wk-cur">Go to Wk ${curWk}</button>
     </div>` : ''}
 
     ${renderDueSuppStrip()}
-    ${curWk >= (c.weeks || 8) - 1 ? renderPhaseGateCard() : ''}
+    ${!isExplorerAccount() && curWk >= (c.weeks || 8) - 1 ? renderPhaseGateCard() : ''}
 
     ${pinned ? `<div class="coach-note">
       <div class="coach-note-head">COACH NOTE <span>${new Date(pinned.created_at).toLocaleDateString('en-US', { month:'short', day:'numeric' })}</span></div>
@@ -2632,12 +2936,28 @@ function renderSettingsSheet() {
   const c = S.client;
   const ref = buildClientReferralLinks();
   const endpoint = `${SUPABASE_URL}/rest/v1/rpc/sync_apple_health`;
-  const payload = JSON.stringify({ p_token: c?.health_sync_token || '', p_date: ymd(new Date()), p_weight: 190.5, p_steps: 10000, p_sleep: 7.5, p_active_cal: 550 }, null, 2);
   return `<dialog class="sheet" id="settings-sheet">
     <div class="sheet-inner">
       <div class="grabber"></div>
-      <div class="sheet-head"><h2>Settings &amp; Apple Health</h2><button class="icon-btn" data-act="close-sheet">${ic('x')}</button></div>
-      <p style="font-size:13px;color:var(--text-2);margin:10px 0 14px;line-height:1.5">
+      <div class="sheet-head"><h2>Profile &amp; Settings</h2><button class="icon-btn" data-act="close-sheet">${ic('x')}</button></div>
+      <div class="profile-photo-card">
+        <div class="profile-photo-av" id="settings-avatar-preview">
+          ${c?.avatar_url
+            ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'Profile')}">`
+            : `<span>${initials(c?.full_name)}</span>`}
+        </div>
+        <div style="min-width:0;flex:1">
+          <div style="font-size:14px;font-weight:600;color:var(--text)">${esc(c?.full_name || 'Member')}</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${isExplorerAccount() ? 'Explorer Free Account' : esc(c?.phase || '1-on-1 Coaching')}</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer" for="profile-avatar-input">${ic('camera')}${c?.avatar_url ? 'Change Photo' : 'Add Photo'}<input type="file" id="profile-avatar-input" accept="image/*" hidden></label>
+            ${c?.avatar_url ? `<button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="clear-profile-avatar">Remove</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="sheet-divider"></div>
+      <div style="font-size:13px;font-weight:600;color:var(--text)">Apple Health Shortcut</div>
+      <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 12px;line-height:1.5">
         Auto-sync <b>Bodyweight, Steps, Sleep &amp; Active Calories</b> from your iPhone using a 1-tap Apple Shortcut.
       </p>
       <div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px">1. Endpoint URL (POST)</div>
@@ -2725,7 +3045,9 @@ function render(isTabSwitch = false) {
     root.innerHTML = viewAuth();
     return;
   }
+  if (S.tab === 'progress') S.tourVisitedProgress = true;
   const c = S.client;
+  const subLabel = isExplorerAccount() ? `Explorer Tour · ${c.split || 'Sample Split'}` : `${c.phase} · Week ${S.week} of ${c.weeks || 8}`;
   const mainHtml = S.tab === 'train' ? viewTrain() : S.tab === 'checkin' ? viewCheckin() : S.tab === 'chat' ? viewChat() : viewProgress();
   const existingMain = document.getElementById('main-slot');
   if (existingMain && root.dataset.cid === String(c.id)) {
@@ -2734,17 +3056,19 @@ function render(isTabSwitch = false) {
     if (isTabSwitch) existingMain.firstElementChild?.classList.add('view-enter');
     document.querySelectorAll('[data-act="tab"]').forEach(b => b.setAttribute('aria-current', b.dataset.v === S.tab ? 'page' : 'false'));
     const sub = document.getElementById('hdr-sub');
-    if (sub) sub.textContent = `${c.phase} · Week ${S.week} of ${c.weeks || 8}`;
+    if (sub) sub.textContent = subLabel;
     updateChip();
   } else {
     root.dataset.cid = String(c.id);
     root.innerHTML = `
       <header class="top">
         <div class="brand">
-          <img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">
+          ${c.avatar_url
+            ? `<button type="button" class="hdr-avatar-btn" data-act="open-sheet" aria-label="Open profile settings"><img class="mark avatar-mark" src="${esc(c.avatar_url)}" alt="${esc(c.full_name)}" width="42" height="42"></button>`
+            : `<img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">`}
           <div style="min-width:0">
             <div class="brand-name">${esc(c.full_name)}</div>
-            <div class="brand-sub" id="hdr-sub">${esc(c.phase)} · Week ${S.week} of ${c.weeks || 8}</div>
+            <div class="brand-sub" id="hdr-sub">${esc(subLabel)}</div>
           </div>
         </div>
         <nav class="top-nav" aria-label="Primary">
@@ -2821,19 +3145,59 @@ document.addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act, v = btn.dataset.v;
-  if (act === 'auth-tab') { S.authTab = v; S.authMsg = ''; render(); }
+  if (act === 'auth-tab') { S.authTab = v; S.authMsg = ''; S.signupDoneEmail = ''; render(); }
+  else if (act === 'signup-goal') {
+    S.signupGoal = v || 'recomp';
+    document.querySelectorAll('[data-act="signup-goal"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.signupGoal ? 'true' : 'false'));
+  }
+  else if (act === 'clear-signup-avatar') {
+    S.signupAvatar = null;
+    const prev = document.getElementById('signup-avatar-preview');
+    if (prev) prev.innerHTML = `<span class="avatar-picker-empty">${ic('camera')}</span>`;
+    const cb = document.getElementById('clear-signup-avatar-btn');
+    if (cb) cb.style.display = 'none';
+    const inp = document.getElementById('signup-avatar-input');
+    if (inp) inp.value = '';
+  }
+  else if (act === 'demo-explorer') {
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem('clf_pending_signup') || 'null'); } catch {}
+    startExplorerDemo({
+      full_name: p?.full_name || 'Explorer Guest',
+      email: S.signupDoneEmail || p?.email || '',
+      goal: p?.goal || S.signupGoal || 'recomp',
+      avatar_url: p?.avatar || S.signupAvatar || null,
+    });
+  }
+  else if (act === 'toggle-tour') {
+    S.tourCollapsed = !S.tourCollapsed;
+    render();
+  }
+  else if (act === 'tour-step') {
+    S.tab = v || 'train';
+    if (S.tab === 'train' && S.exercises.length) S.openEx = S.exercises[0].name;
+    if (S.tab === 'progress') S.tourVisitedProgress = true;
+    render(true);
+    window.scrollTo(0, 0);
+  }
+  else if (act === 'tour-ask-coach') {
+    S.tab = 'chat';
+    render(true);
+    await sendChat('Hey Kyle! I am exploring CLF Protocol and want to learn about a custom 8-week split and macros.');
+  }
   else if (act === 'demo') {
     const d = makeDemoState();
-    S.mode = 'demo'; S.client = d.client; S.exercises = d.exercises; S.setsMap = {};
+    S.mode = 'demo'; S.explorerPreview = false; S.client = d.client; S.exercises = d.exercises; S.setsMap = {};
     d.sets.forEach(r => { S.setsMap[setKey(r.week, r.day_name, r.exercise_name, r.set_num)] = r; });
     S.checkins = d.checkins; S.measurements = d.measurements; S.notes = d.notes;
     S.supplements = d.supplements; S.suppLogs = d.suppLogs; S.showSuppForm = false; S.suppOverlay = true;
     S.confirmedFutureWeeks = {}; S.pendingFutureFn = null; S.pendingFutureCancel = null;
     S.showExtraForm = false; S.bonusDrafts = {}; S.requestedExtras = {};
     S.week = 3; S.day = 'Full Body A'; S.openEx = d.exercises[0].name;
+    document.getElementById('root').dataset.cid = '';
     render();
   }
-  else if (act === 'tab') { S.tab = v; render(true); window.scrollTo(0, 0); }
+  else if (act === 'tab') { if (v === 'progress') S.tourVisitedProgress = true; S.tab = v; render(true); window.scrollTo(0, 0); }
   else if (act === 'day') { S.day = v; S.openEx = null; S.showExtraForm = false; render(true); }
   else if (act === 'wk-prev') { S.week = Math.max(1, S.week - 1); S.showExtraForm = false; render(true); }
   else if (act === 'wk-next') { S.week = Math.min(S.client.weeks || 8, S.week + 1); S.showExtraForm = false; render(true); }
@@ -3091,6 +3455,9 @@ document.addEventListener('click', async e => {
     const ok = await copyTextWithFallback(ref.shareMsg);
     toast(ok ? 'Invite message copied to clipboard' : 'Copy failed');
   }
+  else if (act === 'clear-profile-avatar') {
+    await saveMyProfileAvatar('__CLEAR__');
+  }
   else if (act === 'delete-acct') {
     if (!confirm('Permanently delete your CLF Protocol account and all logged workout/check-in data? This cannot be undone.')) return;
     document.getElementById('settings-sheet')?.close();
@@ -3105,7 +3472,7 @@ document.addEventListener('click', async e => {
   else if (act === 'signout') {
     document.getElementById('settings-sheet')?.close();
     if (S.mode !== 'demo' && sb) await sb.auth.signOut();
-    S.mode = 'auth'; S.user = null; S.isCoach = false; S.client = null; S.confirmedFutureWeeks = {}; S.authMsg = '';
+    S.mode = 'auth'; S.user = null; S.isCoach = false; S.explorerPreview = false; S.client = null; S.confirmedFutureWeeks = {}; S.authMsg = '';
     document.getElementById('root').dataset.cid = '';
     render();
   }
@@ -3119,6 +3486,28 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'lift-jump') {
     S.liftSel = e.target.value;
     render();
+  }
+  if (e.target.id === 'signup-avatar-input' && e.target.files?.[0]) {
+    try {
+      const dataUrl = await cropAvatarDataUrl(e.target.files[0]);
+      S.signupAvatar = dataUrl;
+      const prev = document.getElementById('signup-avatar-preview');
+      if (prev) prev.innerHTML = `<img src="${esc(dataUrl)}" alt="Profile preview">`;
+      const cb = document.getElementById('clear-signup-avatar-btn');
+      if (cb) cb.style.display = '';
+    } catch (err) {
+      toast(err.message || 'Could not load photo');
+    }
+    e.target.value = '';
+  }
+  if (e.target.id === 'profile-avatar-input' && e.target.files?.[0]) {
+    try {
+      const dataUrl = await cropAvatarDataUrl(e.target.files[0]);
+      await saveMyProfileAvatar(dataUrl);
+    } catch (err) {
+      toast(err.message || 'Could not load photo');
+    }
+    e.target.value = '';
   }
   if (e.target.id === 'photo-pose') { S.photoPose = e.target.value; }
   if (e.target.id === 'photo-file' && e.target.files?.[0]) {
@@ -3170,7 +3559,53 @@ document.addEventListener('submit', async e => {
     e.preventDefault();
     const email = e.target.elements.email.value.trim();
     const password = e.target.elements.password?.value;
-    S.authMsg = 'Signing in…'; S.authTone = ''; render();
+    if (S.authTab === 'signup') {
+      const fullName = String(e.target.elements.full_name?.value || '').trim().slice(0, 80);
+      if (!fullName) { S.authMsg = 'Please enter your name.'; S.authTone = 'bad'; render(); return; }
+      if (!password || password.length < 6) { S.authMsg = 'Password must be at least 6 characters.'; S.authTone = 'bad'; render(); return; }
+      const first = fullName.split(/\s+/)[0] || fullName;
+      try {
+        localStorage.setItem('clf_pending_signup', JSON.stringify({
+          email: email.toLowerCase(),
+          full_name: fullName,
+          goal: S.signupGoal || 'recomp',
+          avatar: S.signupAvatar || null,
+          ts: Date.now(),
+        }));
+      } catch {}
+      S.authMsg = 'Creating your CLF Protocol account…'; S.authTone = ''; S.signupDoneEmail = ''; render();
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName, goal: S.signupGoal || 'recomp' },
+          emailRedirectTo: location.href,
+        },
+      });
+      if (error) {
+        S.authMsg = error.message;
+        S.authTone = 'bad';
+        render();
+        return;
+      }
+      // Capture into CLF Dispatch / funnel immediately (idempotent RPC)
+      sb.rpc('subscribe_newsletter', {
+        p_email: email,
+        p_first_name: first,
+        p_goal: S.signupGoal || 'recomp',
+        p_source: 'app_signup',
+      }).catch(() => {});
+      if (data?.session?.user) {
+        await onSignedIn(data.session.user);
+      } else {
+        S.signupDoneEmail = email;
+        S.authTone = 'ok';
+        S.authMsg = `Account created! Check ${email} and tap the confirmation link to activate sync, or launch the interactive tour right now below.`;
+        render();
+      }
+      return;
+    }
+    S.authMsg = S.authTab === 'magic' ? 'Sending magic link…' : 'Signing in…'; S.authTone = ''; S.signupDoneEmail = ''; render();
     if (S.authTab === 'password') {
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) { S.authMsg = error.message; S.authTone = 'bad'; render(); }
