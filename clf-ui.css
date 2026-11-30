@@ -15,6 +15,7 @@
 
 /* 2. Viewport, Overscroll & Horizontal Overflow Lockdown */
 html {
+  position: relative;
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
@@ -24,10 +25,11 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: pan-y;
 }
 
 body {
+  position: relative;
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
@@ -35,7 +37,7 @@ body {
   overscroll-behavior-x: none;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: pan-y;
   text-rendering: optimizeLegibility;
 }
 
@@ -45,7 +47,12 @@ body {
 .landing,
 .site,
 .page,
-.bio-shell {
+.bio-shell,
+.clf-doc,
+main,
+footer,
+section,
+.bf-bar {
   max-width: 100%;
   overflow-x: clip;
 }
@@ -61,22 +68,12 @@ dialog,
   touch-action: pan-y;
 }
 
-/* Smooth horizontal strip scrolling without dragging the root viewport */
-.lift-pills,
-.tabs,
-.coach-bar,
-.table-wrap {
-  touch-action: pan-x pan-y;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-/* 3. Zero 300ms Delay, Zero Double-Tap Zoom & Zero Tap Flash */
+/* 3. Zero 300ms Delay, Zero Double-Tap Zoom, Zero Horizontal Pan & Zero Tap Flash */
 a,
 button,
 summary,
 label,
-input,
+input:not([type="range"]),
 select,
 textarea,
 [role="button"],
@@ -94,8 +91,31 @@ textarea,
 .ex-head,
 .supp-toggle,
 .lift {
-  touch-action: manipulation;
+  touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth horizontal strip scrolling without dragging the root viewport */
+.lift-pills,
+.lift-pills *,
+.tabs,
+.tabs *,
+.roster-tabs,
+.roster-tabs *,
+.coach-bar,
+.coach-bar *,
+.table-wrap,
+.table-wrap * {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+input[type="range"] {
+  touch-action: pan-x;
+}
+video {
+  touch-action: manipulation;
 }
 
 /* 4. Native Text-Selection Discipline (UI Chrome Locked, Copy & Inputs Selectable) */
