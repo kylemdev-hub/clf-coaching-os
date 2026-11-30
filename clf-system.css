@@ -635,3 +635,177 @@ html:has(> body.coach) { background: #08090A; }
   .coach .head-actions .btn-ghost { grid-column: 1 / -1; order: 3; justify-content: flex-start; padding-left: 0; }
   .coach .head-actions .btn-ghost:hover { background: transparent; border-color: transparent; }
 }
+
+/* 13. Client App v2: tactile gym instrument ---------------------------- */
+/* Scoped to .app only. Preserves all viewport, safe-area, 16px input, and touch-action rules. */
+
+/* 13a. Stepped dark-mode surfaces (unified product family with Coach Console v2) */
+html:has(.app), body:has(> .app) { background: #08090A; }
+.app {
+  --surface-canvas: #08090A;
+  --surface-bar: #0D0F12;
+  --surface-well: #0B0D10;
+  --surface-card: #111317;
+  --surface-hover: #181B21;
+  --surface-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --text-hi: #F0F2F5;
+  --motion: 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  --bg: var(--surface-canvas);
+  --surface: var(--surface-card);
+  --surface-2: #15181E;
+  --surface-3: var(--surface-hover);
+  --text: var(--text-hi);
+  background: var(--surface-canvas);
+}
+.app .top { background: rgba(13, 15, 18, 0.90); box-shadow: none; }
+.app .tabbar { background: rgba(13, 15, 18, 0.92); box-shadow: var(--surface-hi); }
+.app .coach-bar { background: var(--surface-bar); }
+
+.app .card, .app .ex, .app .auth-card, .app .verdict,
+.app .extra-card, .app .supp-rec-card {
+  background: var(--surface-card);
+  box-shadow: var(--surface-hi);
+}
+.app .coach-note {
+  background: var(--surface-card);
+  border-color: var(--line-2);
+  box-shadow: inset 2px 0 0 var(--accent), var(--surface-hi);
+}
+.app .ex.is-open {
+  background: #14171D;
+  border-color: rgba(45, 212, 191, 0.28);
+  box-shadow: var(--surface-hi);
+}
+.app .cue { background: var(--surface-well); }
+.app .supp-row { background: var(--surface-well); }
+.app .supp-row.is-taken { background: rgba(45, 212, 191, 0.07); }
+.app .dock-card, .app .sheet-inner, .app dialog.confirm-modal {
+  background: var(--surface-hover);
+}
+
+/* Segmented controls & recessed input wells */
+.app .seg, .app .auth-tabs, .app .top-nav, .app .stepper, .app .mode-switch {
+  background: var(--surface-well);
+}
+.app .seg-btn[aria-selected="true"], .app .auth-tabs button[aria-selected="true"],
+.app .top-nav button[aria-current="page"], .app .mode-switch button[aria-pressed="true"] {
+  background: var(--surface-hover);
+  color: var(--text-hi);
+  box-shadow: var(--surface-hi);
+}
+.app .num-input, .app .text-input, .app .field input, .app .chat-form input,
+.app .extra-field input, .app .extra-field select, .app .lift-jump, .app .supp-time-in,
+.app .qadd-custom input, .app .photo-upload-row select {
+  background: var(--surface-well);
+}
+.app .num-input:focus, .app .text-input:focus, .app .field input:focus,
+.app .chat-form input:focus, .app .extra-field input:focus, .app .extra-field select:focus,
+.app .lift-jump:focus, .app .supp-time-in:focus {
+  background: #0E1115;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.12);
+}
+.app .set.is-done .num-input {
+  background: rgba(74, 222, 128, 0.04);
+  border-color: rgba(74, 222, 128, 0.20);
+}
+
+/* Glare-free off-white primary headings and hero readouts */
+.app h1, .app .auth-title, .app .brand-name, .app .ex-name,
+.app .card-title, .app .stat-big, .app .dock-time:not(.done),
+.app .supp-name, .app .lift:not(.is-sel) .lift-name, .app .verdict b {
+  color: var(--text-hi);
+}
+
+/* 13b. Typography polish: geometric sans tabular on hero numbers, mono on small data */
+.app .stat-big, .app .dock-time {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.app .stat-big small { font-family: var(--font); }
+
+/* 13c. Telemetry details: exercise partial-progress hairline, Today jump, PR lift chevrons */
+.app .ex-head { position: relative; }
+.app .ex-prog {
+  position: absolute; left: 15px; right: 15px; bottom: 0; height: 2px;
+  border-radius: 2px; background: rgba(255, 255, 255, 0.06); overflow: hidden;
+  pointer-events: none;
+}
+.app .ex.is-open .ex-prog { display: none; }
+.app .ex-prog i {
+  display: block; height: 100%; border-radius: inherit;
+  background: rgba(45, 212, 191, 0.72);
+  transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.app .today-jump {
+  height: 24px; padding: 0 9px; border-radius: 6px;
+  border: 1px solid var(--accent-line); background: var(--accent-tint);
+  color: var(--accent-text); font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap;
+  transition: background-color var(--motion), border-color var(--motion), transform var(--motion);
+}
+.app .today-jump:active { transform: scale(0.96); }
+.app .lift-right { display: inline-flex; align-items: center; gap: 8px; }
+.app .lift-chev { display: inline-flex; align-items: center; color: var(--text-3); opacity: 0.55; transition: transform var(--motion), color var(--motion), opacity var(--motion); }
+.app .lift-chev svg.i { width: 15px; height: 15px; }
+.app .lift.can-chart:hover { background: var(--surface-hover); }
+.app .lift.can-chart:hover .lift-chev, .app .lift.is-sel .lift-chev { color: var(--text-hi); opacity: 1; transform: translateX(2px); }
+
+/* 13d. Unified 150ms motion & 120ms view glide */
+.app .btn, .app .chip, .app .seg-btn, .app .stepper-btn, .app .step,
+.app .qadd, .app .scale button, .app .lift-pill, .app .lift, .app .tab,
+.app .top-nav button, .app .ex-head, .app .set-check, .app .mini-act {
+  transition: background-color var(--motion), color var(--motion), border-color var(--motion), box-shadow var(--motion), transform var(--motion);
+}
+.app .btn-secondary:hover, .app .chip:hover, .app .step:hover,
+.app .mini-act:not(.accent):not(.danger):hover {
+  background: var(--surface-hover);
+}
+.app .view.view-enter {
+  animation: clf-view-in 120ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* 13e. Sync shimmer skeletons: zero layout jump */
+.app main.is-refreshing .ex-main,
+.app main.is-refreshing .ex-target,
+.app main.is-refreshing .card .stat-row,
+.app main.is-refreshing .card .metric-ctl,
+.app main.is-refreshing .verdict {
+  position: relative;
+}
+.app main.is-refreshing .ex-main > *,
+.app main.is-refreshing .ex-target,
+.app main.is-refreshing .card .stat-row > *,
+.app main.is-refreshing .card .metric-ctl > *,
+.app main.is-refreshing .verdict > * {
+  visibility: hidden;
+}
+.app main.is-refreshing .ex-main::after,
+.app main.is-refreshing .card .stat-row::after,
+.app main.is-refreshing .card .metric-ctl::after,
+.app main.is-refreshing .verdict::after {
+  content: "";
+  position: absolute; inset: 2px 0; border-radius: 6px;
+  background: linear-gradient(90deg, #15181D 0%, #15181D 35%, #1F242D 50%, #15181D 65%, #15181D 100%);
+  background-size: 200% 100%;
+  animation: clf-shimmer 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app .view.view-enter { animation: none; }
+  .app main.is-refreshing .ex-main::after,
+  .app main.is-refreshing .card .stat-row::after,
+  .app main.is-refreshing .card .metric-ctl::after,
+  .app main.is-refreshing .verdict::after { animation: none; }
+  .app .lift.can-chart:hover .lift-chev, .app .lift.is-sel .lift-chev { transform: none; }
+}
+
+/* Lift toast cleanly above active rest-timer dock so PR alerts never overlap +15s / Done */
+.app:has(.dock) .toast { bottom: calc(162px + env(safe-area-inset-bottom)); }
+@media (min-width: 700px), (orientation: landscape) and (min-width: 560px) {
+  .app:has(.dock) .toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
+}
