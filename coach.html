@@ -72,6 +72,7 @@ svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .client-name{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .client-sub{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .side-foot{margin-top:auto;padding:12px 10px 0;font-size:12px;color:var(--text-3);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.sr-file-in{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0;pointer-events:none}
 
 /* Main */
 .main{padding:32px 38px calc(72px + env(safe-area-inset-bottom));max-width:1320px;width:100%;min-width:0}
@@ -255,34 +256,63 @@ const renderAvatar = (c, lg = false) => c?.avatar_url
   ? `<img class="avatar${lg ? ' lg' : ''} avatar-img" src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'Client')}">`
   : `<span class="avatar${lg ? ' lg' : ''}"${lg ? ' style="background:var(--accent-tint);color:var(--accent)"' : ''}>${initials(c?.full_name)}</span>`;
 
-function cropAvatarFile(file) {
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || '').split(',');
+  if (parts.length < 2) throw new Error('Invalid image data.');
+  const mime = (parts[0].match(/data:([^;]+)/i) || [])[1] || 'image/jpeg';
+  const bin = atob(parts[1]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function drawSquareCanvas(src, w, h) {
+  const sz = 256, cv = document.createElement('canvas');
+  cv.width = sz; cv.height = sz;
+  const ctx = cv.getContext('2d');
+  const side = Math.min(w, h);
+  const sx = Math.floor((w - side) / 2), sy = Math.floor((h - side) / 2);
+  ctx.drawImage(src, sx, sy, side, side, 0, 0, sz, sz);
+  return cv.toDataURL('image/jpeg', 0.84);
+}
+
+async function cropAvatarFile(file) {
+  if (!file) throw new Error('Please choose an image file.');
+  const looksLikeImg = /^image\//i.test(file.type || '') || !file.type || /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(file.name || '');
+  if (!looksLikeImg) throw new Error('Please choose an image file (JPG, PNG, WebP, or HEIC).');
+
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file);
+      const out = drawSquareCanvas(bmp, bmp.width, bmp.height);
+      if (bmp.close) bmp.close();
+      return out;
+    } catch {}
+  }
+
   return new Promise((resolve, reject) => {
-    if (!file || !/^image\//i.test(file.type)) return reject(new Error('Please choose an image file.'));
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read image.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image format.'));
-      img.onload = () => {
-        const sz = 256, cv = document.createElement('canvas');
-        cv.width = sz; cv.height = sz;
-        const ctx = cv.getContext('2d');
-        const side = Math.min(img.width, img.height);
-        const sx = Math.floor((img.width - side) / 2), sy = Math.floor((img.height - side) / 2);
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, sz, sz);
-        resolve(cv.toDataURL('image/jpeg', 0.84));
-      };
-      img.src = reader.result;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try { resolve(drawSquareCanvas(img, img.naturalWidth || img.width, img.naturalHeight || img.height)); }
+      catch (err) { reject(err); }
+      finally { URL.revokeObjectURL(objUrl); }
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('Invalid image format. Try JPG or PNG.'));
+    };
+    img.src = objUrl;
   });
 }
-async function resolveAvatarUpload(dataUrl, keyPrefix) {
+
+async function resolveAvatarUpload(dataUrl, keyTag) {
   if (!dataUrl || !dataUrl.startsWith('data:image/') || !sb || S.mode === 'demo') return dataUrl || null;
   try {
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    const path = `${keyPrefix}/${Date.now()}.jpg`;
+    const blob = dataUrlToBlob(dataUrl);
+    const ownerDir = S.user?.id || 'coach';
+    const safeTag = String(keyTag || 'avatar').replace(/[^a-zA-Z0-9_-]/g, '');
+    const path = `${ownerDir}/${safeTag}_${Date.now()}.jpg`;
     const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
     if (!error) {
       const { data } = sb.storage.from('avatars').getPublicUrl(path);
@@ -290,6 +320,15 @@ async function resolveAvatarUpload(dataUrl, keyPrefix) {
     }
   } catch {}
   return dataUrl;
+}
+
+function getCoachSelfAvatar() {
+  if (S?.user?.user_metadata?.coach_avatar_url) return S.user.user_metadata.coach_avatar_url;
+  try {
+    const c = localStorage.getItem('clf_coach_avatar_url');
+    if (c) return c;
+  } catch {}
+  return 'kyle-coach.jpg';
 }
 
 /* Roster telemetry: human dates ("Today", "Yesterday", "Nov 28") with exact timestamp tooltip */
@@ -1632,7 +1671,7 @@ function renderClientModal() {
         <div class="modal-avatar-row">
           <div id="coach-avatar-preview">${avUrl ? `<img class="avatar lg avatar-img" src="${esc(avUrl)}" alt="Avatar preview">` : `<span class="avatar lg" style="background:var(--accent-tint);color:var(--accent)">${initials(c.full_name || 'CL')}</span>`}</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <label class="btn btn-sm" style="cursor:pointer">${ic('camera')}Upload photo<input type="file" id="coach-avatar-input" accept="image/*" hidden></label>
+            <label class="btn btn-sm" style="cursor:pointer;position:relative" for="coach-avatar-input">${ic('camera')}Upload photo<input type="file" id="coach-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*"></label>
             <button type="button" id="clear-modal-avatar-btn" class="btn btn-ghost btn-sm" data-act="clear-modal-avatar" style="${avUrl ? '' : 'display:none'}">Remove photo</button>
             <span style="font-size:11.5px;color:var(--text-3)">Auto-cropped to 256×256</span>
           </div>
@@ -2037,7 +2076,13 @@ function render() {
         <div style="min-width:0"><div class="client-name">${esc(c.full_name)}</div><div class="client-sub">Wk ${currentWeek(c)} of ${c.weeks}</div></div>
       </button>`).join('')}
       <div class="side-foot">
-        <span>${S.mode === 'demo' ? 'Demo mode' : esc(S.user?.email || '')}</span>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <label for="coach-self-avatar-input" title="Tap to change your Coach Kyle profile photo" style="position:relative;cursor:pointer;display:inline-flex;flex:none">
+            <img class="avatar avatar-img" src="${esc(getCoachSelfAvatar())}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'">
+            <input type="file" id="coach-self-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*">
+          </label>
+          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${S.mode === 'demo' ? 'Demo mode' : esc(S.user?.email || 'Coach Kyle')}</div>
+        </div>
         <button class="btn btn-sm" data-act="signout">${S.mode === 'demo' ? 'Exit demo' : 'Sign out'}</button>
       </div>
     </aside>
@@ -2451,6 +2496,24 @@ document.addEventListener('change', async e => {
     } catch (err) {
       toast(err.message || 'Could not load photo');
     }
+    e.target.value = '';
+  }
+  if (e.target.id === 'coach-self-avatar-input' && e.target.files?.[0]) {
+    try {
+      const dataUrl = await cropAvatarFile(e.target.files[0]);
+      const finalUrl = await resolveAvatarUpload(dataUrl, 'coach_kyle');
+      if (S.mode !== 'demo' && sb?.auth) {
+        const { data, error } = await sb.auth.updateUser({ data: { coach_avatar_url: finalUrl || '' } });
+        if (error) throw error;
+        if (data?.user) S.user = data.user;
+      }
+      try { if (finalUrl) localStorage.setItem('clf_coach_avatar_url', finalUrl); } catch {}
+      render();
+      toast('Coach profile photo saved!');
+    } catch (err) {
+      toast('Coach photo failed: ' + (err?.message || 'Try JPG or PNG'));
+    }
+    e.target.value = '';
   }
 });
 
