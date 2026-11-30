@@ -327,10 +327,19 @@ textarea.text-input{height:auto;min-height:80px;padding:10px 12px;resize:vertica
   padding:6px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
   background:rgba(7,10,11,.92);-webkit-backdrop-filter:saturate(160%) blur(20px);backdrop-filter:saturate(160%) blur(20px);border-top:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
 .chat-list{display:flex;flex-direction:column;gap:10px;min-height:240px;max-height:58dvh;overflow-y:auto;padding:4px 2px 12px}
-.msg{max-width:82%;padding:11px 14px;border-radius:14px;font-size:14px;line-height:1.48;word-break:break-word}
-.msg.coach{align-self:flex-start;background:var(--surface-2);border:1px solid var(--line-2);border-bottom-left-radius:4px}
-.msg.client{align-self:flex-end;background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--text);border-bottom-right-radius:4px}
+.msg-row{display:flex;align-items:flex-end;gap:8px;max-width:100%}
+.msg-row.coach{justify-content:flex-start}
+.msg-row.client{justify-content:flex-end}
+.msg-av{width:28px;height:28px;border-radius:50%;flex:none;overflow:hidden;display:grid;place-items:center;background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent);font:600 10.5px/1 var(--mono)}
+.msg-av img{width:100%;height:100%;object-fit:cover;display:block}
+.msg{max-width:80%;padding:11px 14px;border-radius:14px;font-size:14px;line-height:1.48;word-break:break-word}
+.msg.coach{background:var(--surface-2);border:1px solid var(--line-2);border-bottom-left-radius:4px}
+.msg.client{background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--text);border-bottom-right-radius:4px}
 .msg-meta{font-size:11px;color:var(--text-3);margin-top:4px}
+.sr-file-in{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0;pointer-events:none}
+.avatar-status{font-size:11.5px;margin-top:6px;line-height:1.35;color:var(--text-3)}
+.avatar-status.ok{color:var(--ok)}
+.avatar-status.bad{color:var(--bad)}
 .chat-form{display:flex;align-items:center;gap:8px;margin-top:12px;width:100%;min-width:0}
 .chat-form input{flex:1 1 0%;min-width:0;width:0;height:44px;border-radius:11px;border:1px solid var(--line-2);background:var(--bg);padding:0 13px;font-size:16px;outline:none}
 .chat-form input:focus{border-color:var(--accent-line)}
@@ -500,42 +509,115 @@ const ICONS = {
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 
-function cropAvatarDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    if (!file || !/^image\//i.test(file.type)) return reject(new Error('Please choose an image file.'));
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read photo.'));
-    reader.onload = () => {
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || '').split(',');
+  if (parts.length < 2) throw new Error('Invalid image data.');
+  const mime = (parts[0].match(/data:([^;]+)/i) || [])[1] || 'image/jpeg';
+  const bin = atob(parts[1]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function drawSquareAvatarCanvas(source, w, h) {
+  const sz = 256, cv = document.createElement('canvas');
+  cv.width = sz; cv.height = sz;
+  const ctx = cv.getContext('2d');
+  const side = Math.min(w, h);
+  const sx = Math.floor((w - side) / 2), sy = Math.floor((h - side) / 2);
+  ctx.drawImage(source, sx, sy, side, side, 0, 0, sz, sz);
+  const dataUrl = cv.toDataURL('image/jpeg', 0.84);
+  return { dataUrl, previewUrl: dataUrl, blob: dataUrlToBlob(dataUrl), ext: 'jpg', contentType: 'image/jpeg' };
+}
+
+async function prepareAvatarUpload(file) {
+  if (!file) throw new Error('Please choose a photo.');
+  const looksLikeImg = /^image\//i.test(file.type || '') || !file.type || /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(file.name || '');
+  if (!looksLikeImg) throw new Error('Please choose an image file (JPG, PNG, WebP, or HEIC).');
+
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file);
+      const out = drawSquareAvatarCanvas(bmp, bmp.width, bmp.height);
+      if (bmp.close) bmp.close();
+      return out;
+    } catch {}
+  }
+
+  try {
+    const out = await new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file.'));
       img.onload = () => {
-        const sz = 256, cv = document.createElement('canvas');
-        cv.width = sz; cv.height = sz;
-        const ctx = cv.getContext('2d');
-        const side = Math.min(img.width, img.height);
-        const sx = Math.floor((img.width - side) / 2), sy = Math.floor((img.height - side) / 2);
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, sz, sz);
-        resolve(cv.toDataURL('image/jpeg', 0.84));
+        try {
+          resolve(drawSquareAvatarCanvas(img, img.naturalWidth || img.width, img.naturalHeight || img.height));
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(objUrl);
+        }
       };
-      img.src = reader.result;
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('Decode failed'));
+      };
+      img.src = objUrl;
+    });
+    return out;
+  } catch {}
+
+  if (file.size <= 2 * 1024 * 1024) {
+    const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    return {
+      dataUrl: null,
+      previewUrl: URL.createObjectURL(file),
+      blob: file,
+      ext,
+      contentType: file.type || 'image/jpeg',
     };
+  }
+  throw new Error('Photo format unsupported or over 2 MB. Try choosing a JPEG or PNG photo.');
+}
+
+async function cropAvatarDataUrl(file) {
+  const prep = await prepareAvatarUpload(file);
+  if (prep.dataUrl) return prep.dataUrl;
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read photo.'));
     reader.readAsDataURL(file);
   });
 }
 
-async function uploadClientAvatar(dataUrl, uid) {
-  if (!dataUrl || !dataUrl.startsWith('data:image/') || !sb || !uid) return dataUrl || null;
+async function uploadClientAvatar(input, uid, keyPrefix = 'avatar') {
+  if (!input) return null;
+  const isObj = typeof input === 'object' && input !== null;
+  const dataUrl = isObj ? input.dataUrl : (typeof input === 'string' ? input : null);
+  if (!sb || !uid) return dataUrl || null;
   try {
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    const path = `${uid}/avatar_${Date.now()}.jpg`;
-    const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+    const blob = isObj && input.blob ? input.blob : (dataUrl && dataUrl.startsWith('data:image/') ? dataUrlToBlob(dataUrl) : null);
+    if (!blob) return dataUrl || null;
+    const ext = (isObj && input.ext) || 'jpg';
+    const contentType = (isObj && input.contentType) || blob.type || 'image/jpeg';
+    const safePrefix = String(keyPrefix || 'avatar').replace(/[^a-zA-Z0-9_-]/g, '');
+    const path = `${uid}/${safePrefix}_${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType });
     if (!error) {
       const { data } = sb.storage.from('avatars').getPublicUrl(path);
       if (data?.publicUrl) return data.publicUrl;
     }
   } catch {}
-  return dataUrl;
+  return dataUrl || null;
+}
+
+function getCoachAvatarUrl() {
+  if (S?.user?.user_metadata?.coach_avatar_url) return S.user.user_metadata.coach_avatar_url;
+  try {
+    const cached = localStorage.getItem('clf_coach_avatar_url');
+    if (cached) return cached;
+  } catch {}
+  return 'kyle-coach.jpg';
 }
 
 function relDay(s) {
@@ -1564,38 +1646,154 @@ function isExplorerAccount() {
   return S.client?.account_tier === 'explorer' || S.client?.billing_status === 'explorer' || !!S.explorerPreview;
 }
 
-async function saveMyProfileAvatar(dataUrlOrClear) {
+function setSheetAvatarStatus(elId, msg, tone = '') {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'avatar-status' + (tone ? ' ' + tone : '');
+}
+
+async function saveMyProfileAvatar(payloadOrClear) {
   if (!S.client) return;
-  const isClear = dataUrlOrClear === '__CLEAR__';
+  const isClear = payloadOrClear === '__CLEAR__';
   const wasSheetOpen = !!document.getElementById('settings-sheet')?.open;
+  const previewUrl = isClear ? null : (typeof payloadOrClear === 'object' ? (payloadOrClear.previewUrl || payloadOrClear.dataUrl) : payloadOrClear);
+
   if (S.mode === 'demo') {
-    S.client.avatar_url = isClear ? null : dataUrlOrClear;
+    S.client.avatar_url = previewUrl;
     document.getElementById('root').dataset.cid = '';
     render();
-    if (wasSheetOpen) document.getElementById('settings-sheet')?.showModal();
+    if (wasSheetOpen) {
+      document.getElementById('settings-sheet')?.showModal();
+      setSheetAvatarStatus('profile-avatar-status', isClear ? 'Photo removed (demo).' : 'Photo updated (demo)!', 'ok');
+    }
     toast(isClear ? 'Profile photo removed (demo)' : 'Profile photo updated (demo)');
     return;
   }
+
   S.syncState = 'syncing'; updateChip();
-  const finalUrl = isClear ? '__CLEAR__' : await uploadClientAvatar(dataUrlOrClear, S.user?.id || S.client.id);
-  let savedRow = null, rpcErr = null;
-  const { data, error } = await sb.rpc('update_my_profile', { p_full_name: null, p_avatar_url: finalUrl });
-  rpcErr = error;
-  savedRow = data;
-  if (rpcErr && /update_my_profile|PGRST202/i.test(rpcErr.message || '') && S.isCoach) {
-    const { error: e2 } = await sb.from('clients').update({ avatar_url: isClear ? null : finalUrl }).eq('id', S.client.id);
-    rpcErr = e2;
-  }
-  S.syncState = rpcErr ? 'error' : 'ok'; updateChip();
-  if (rpcErr) {
-    toast('Photo save failed: ' + rpcErr.message);
+  setSheetAvatarStatus('profile-avatar-status', isClear ? 'Removing photo…' : 'Uploading & saving photo…');
+
+  const finalUrl = isClear
+    ? '__CLEAR__'
+    : await uploadClientAvatar(payloadOrClear, S.user?.id || S.client.id, S.isCoach ? ('client_' + S.client.id) : 'avatar');
+
+  if (!isClear && !finalUrl) {
+    S.syncState = 'ok'; updateChip();
+    setSheetAvatarStatus('profile-avatar-status', 'Could not upload photo. Try a JPG or PNG image.', 'bad');
+    toast('Could not upload photo');
     return;
   }
-  S.client.avatar_url = savedRow?.avatar_url ?? (isClear ? null : finalUrl);
+
+  let savedAvatar = isClear ? null : finalUrl;
+  let saveErr = null;
+
+  if (S.isCoach) {
+    const { data: cRow, error: cErr } = await sb
+      .from('clients')
+      .update({ avatar_url: isClear ? null : finalUrl })
+      .eq('id', S.client.id)
+      .select()
+      .maybeSingle();
+    saveErr = cRow ? cErr : (cErr || new Error('Could not update client profile.'));
+    if (cRow) savedAvatar = cRow.avatar_url ?? null;
+  } else {
+    const { data, error } = await sb.rpc('update_my_profile', { p_full_name: null, p_avatar_url: finalUrl });
+    if (!error && data) {
+      savedAvatar = data.avatar_url ?? (isClear ? null : finalUrl);
+    } else {
+      saveErr = error;
+      /* Auto-link auth_user_id if row was matched by email or created before linking */
+      const { data: ensData, error: ensErr } = await sb.rpc('ensure_client_account', {
+        p_full_name: S.client.full_name || null,
+        p_goal: S.client.signup_goal || null,
+        p_avatar_url: isClear ? null : finalUrl,
+      });
+      if (!ensErr && ensData?.id) {
+        if (isClear) {
+          const { data: clrData, error: clrErr } = await sb.rpc('update_my_profile', { p_full_name: null, p_avatar_url: '__CLEAR__' });
+          saveErr = clrErr;
+          savedAvatar = clrData ? (clrData.avatar_url ?? null) : null;
+        } else {
+          saveErr = null;
+          savedAvatar = ensData.avatar_url || finalUrl;
+        }
+      } else {
+        const { data: dRow, error: dErr } = await sb
+          .from('clients')
+          .update({ avatar_url: isClear ? null : finalUrl })
+          .eq('id', S.client.id)
+          .select()
+          .maybeSingle();
+        if (!dErr && dRow) {
+          saveErr = null;
+          savedAvatar = dRow.avatar_url ?? null;
+        }
+      }
+    }
+  }
+
+  if (saveErr) {
+    S.syncState = 'error'; updateChip();
+    const msg = 'Save failed: ' + (saveErr.message || 'Check connection and try again.');
+    setSheetAvatarStatus('profile-avatar-status', msg, 'bad');
+    toast(msg);
+    return;
+  }
+
+  S.syncState = 'ok'; updateChip();
+  S.client.avatar_url = savedAvatar;
+  if (Array.isArray(S.allClients)) {
+    const match = S.allClients.find(x => x.id === S.client.id);
+    if (match) match.avatar_url = savedAvatar;
+  }
   document.getElementById('root').dataset.cid = '';
   render();
-  if (wasSheetOpen) document.getElementById('settings-sheet')?.showModal();
+  if (wasSheetOpen) {
+    document.getElementById('settings-sheet')?.showModal();
+    setSheetAvatarStatus('profile-avatar-status', isClear ? 'Profile photo removed.' : 'Profile photo saved!', 'ok');
+  }
   toast(isClear ? 'Profile photo removed' : 'Profile photo saved!');
+}
+
+async function saveCoachOwnAvatar(payloadOrClear) {
+  if (!S.isCoach) return;
+  const isClear = payloadOrClear === '__CLEAR__';
+  const wasSheetOpen = !!document.getElementById('settings-sheet')?.open;
+  S.syncState = 'syncing'; updateChip();
+  setSheetAvatarStatus('coach-avatar-status', isClear ? 'Resetting coach photo…' : 'Uploading coach photo…');
+
+  let finalUrl = null;
+  if (!isClear) {
+    finalUrl = await uploadClientAvatar(payloadOrClear, S.user?.id || 'coach', 'coach_kyle');
+  }
+
+  let authErr = null;
+  if (S.mode !== 'demo' && sb?.auth) {
+    const { data, error } = await sb.auth.updateUser({ data: { coach_avatar_url: isClear ? '' : (finalUrl || '') } });
+    authErr = error;
+    if (data?.user) S.user = data.user;
+  }
+  try {
+    if (isClear || !finalUrl) localStorage.removeItem('clf_coach_avatar_url');
+    else localStorage.setItem('clf_coach_avatar_url', finalUrl);
+  } catch {}
+
+  if (authErr) {
+    S.syncState = 'error'; updateChip();
+    setSheetAvatarStatus('coach-avatar-status', 'Save failed: ' + authErr.message, 'bad');
+    toast('Coach photo save failed: ' + authErr.message);
+    return;
+  }
+
+  S.syncState = 'ok'; updateChip();
+  document.getElementById('root').dataset.cid = '';
+  render();
+  if (wasSheetOpen) {
+    document.getElementById('settings-sheet')?.showModal();
+    setSheetAvatarStatus('coach-avatar-status', isClear ? 'Reset to default Coach Kyle photo.' : 'Coach profile photo saved!', 'ok');
+  }
+  toast(isClear ? 'Reset to default coach photo' : 'Coach profile photo saved!');
 }
 
 async function initAuth() {
@@ -2427,11 +2625,11 @@ function viewAuth() {
       <form id="auth-form">
         ${isSignup ? `
           <div class="signup-photo-row">
-            <label class="avatar-picker" for="signup-avatar-input" title="Add profile photo">
+            <label class="avatar-picker" for="signup-avatar-input" title="Add profile photo" style="position:relative">
               <span id="signup-avatar-preview">${S.signupAvatar
                 ? `<img src="${esc(S.signupAvatar)}" alt="Profile preview">`
                 : `<span class="avatar-picker-empty">${ic('camera')}</span>`}</span>
-              <input type="file" id="signup-avatar-input" accept="image/*" hidden>
+              <input type="file" id="signup-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*">
             </label>
             <div style="min-width:0">
               <div style="font-size:13px;font-weight:600;color:var(--text)">Profile photo <span style="font-weight:400;color:var(--text-3)">(optional)</span></div>
@@ -2913,16 +3111,28 @@ function viewProgress() {
 }
 
 function viewChat() {
+  const c = S.client;
+  const coachAv = getCoachAvatarUrl();
+  const clientAvHtml = c?.avatar_url
+    ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'You')}">`
+    : `<span>${initials(c?.full_name)}</span>`;
   return `<div class="view">
     <div class="eyebrow">Direct 1-on-1 Coaching</div>
     <h1>Coach Chat</h1>
     <p class="lede">Message Kyle directly about form, swaps, soreness, or nutrition.</p>
     <div class="card" style="margin-top:16px">
       <div class="chat-list" id="chat-list">
-        ${S.messages.length ? S.messages.map(m => `<div class="msg ${m.sender_role === 'coach' ? 'coach' : 'client'}">
-          <div>${esc(m.body)}</div>
-          <div class="msg-meta">${m.sender_role === 'coach' ? 'Coach Kyle' : 'You'} · ${new Date(m.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })}</div>
-        </div>`).join('') : '<div class="empty">No messages yet. Say hey to Kyle below!</div>'}
+        ${S.messages.length ? S.messages.map(m => {
+          const isC = m.sender_role === 'coach';
+          return `<div class="msg-row ${isC ? 'coach' : 'client'}">
+            ${isC ? `<span class="msg-av"><img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'"></span>` : ''}
+            <div class="msg ${isC ? 'coach' : 'client'}">
+              <div>${esc(m.body)}</div>
+              <div class="msg-meta">${isC ? 'Coach Kyle' : 'You'} · ${new Date(m.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })}</div>
+            </div>
+            ${!isC ? `<span class="msg-av">${clientAvHtml}</span>` : ''}
+          </div>`;
+        }).join('') : '<div class="empty">No messages yet. Say hey to Kyle below!</div>'}
       </div>
       <form class="chat-form" id="chat-form">
         <input name="body" required placeholder="Type a message to your coach…" autocomplete="off">
@@ -2936,6 +3146,8 @@ function renderSettingsSheet() {
   const c = S.client;
   const ref = buildClientReferralLinks();
   const endpoint = `${SUPABASE_URL}/rest/v1/rpc/sync_apple_health`;
+  const coachAv = getCoachAvatarUrl();
+  const hasCustomCoachAv = coachAv && coachAv !== 'kyle-coach.jpg';
   return `<dialog class="sheet" id="settings-sheet">
     <div class="sheet-inner">
       <div class="grabber"></div>
@@ -2948,13 +3160,28 @@ function renderSettingsSheet() {
         </div>
         <div style="min-width:0;flex:1">
           <div style="font-size:14px;font-weight:600;color:var(--text)">${esc(c?.full_name || 'Member')}</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${isExplorerAccount() ? 'Explorer Free Account' : esc(c?.phase || '1-on-1 Coaching')}</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${S.isCoach ? 'Selected Client Profile Photo' : (isExplorerAccount() ? 'Explorer Free Account' : esc(c?.phase || '1-on-1 Coaching'))}</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <label class="btn btn-secondary btn-sm" style="cursor:pointer" for="profile-avatar-input">${ic('camera')}${c?.avatar_url ? 'Change Photo' : 'Add Photo'}<input type="file" id="profile-avatar-input" accept="image/*" hidden></label>
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;position:relative" for="profile-avatar-input">${ic('camera')}${c?.avatar_url ? 'Change Photo' : 'Add Photo'}<input type="file" id="profile-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*"></label>
             ${c?.avatar_url ? `<button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="clear-profile-avatar">Remove</button>` : ''}
           </div>
+          <div id="profile-avatar-status" class="avatar-status"></div>
         </div>
       </div>
+      ${S.isCoach ? `<div class="profile-photo-card" style="margin-top:10px">
+        <div class="profile-photo-av" id="coach-own-avatar-preview">
+          <img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'">
+        </div>
+        <div style="min-width:0;flex:1">
+          <div style="font-size:14px;font-weight:600;color:var(--text)">Coach Kyle</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">Your Coach Profile Photo</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;position:relative" for="coach-own-avatar-input">${ic('camera')}Change Coach Photo<input type="file" id="coach-own-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*"></label>
+            ${hasCustomCoachAv ? `<button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="clear-coach-own-avatar">Reset default</button>` : ''}
+          </div>
+          <div id="coach-avatar-status" class="avatar-status"></div>
+        </div>
+      </div>` : ''}
       <div class="sheet-divider"></div>
       <div style="font-size:13px;font-weight:600;color:var(--text)">Apple Health Shortcut</div>
       <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 12px;line-height:1.5">
@@ -3063,9 +3290,11 @@ function render(isTabSwitch = false) {
     root.innerHTML = `
       <header class="top">
         <div class="brand">
-          ${c.avatar_url
-            ? `<button type="button" class="hdr-avatar-btn" data-act="open-sheet" aria-label="Open profile settings"><img class="mark avatar-mark" src="${esc(c.avatar_url)}" alt="${esc(c.full_name)}" width="42" height="42"></button>`
-            : `<img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">`}
+          <button type="button" class="hdr-avatar-btn" data-act="open-sheet" aria-label="Open profile settings">
+            ${c.avatar_url
+              ? `<img class="mark avatar-mark" src="${esc(c.avatar_url)}" alt="${esc(c.full_name)}" width="42" height="42">`
+              : `<img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">`}
+          </button>
           <div style="min-width:0">
             <div class="brand-name">${esc(c.full_name)}</div>
             <div class="brand-sub" id="hdr-sub">${esc(subLabel)}</div>
@@ -3077,11 +3306,11 @@ function render(isTabSwitch = false) {
           <button data-act="tab" data-v="progress" aria-current="${S.tab === 'progress' ? 'page' : 'false'}">${ic('prog')}Progress</button>
           <button data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat</button>
         </nav>
-        <button class="chip" id="sync-chip" data-act="open-sheet" data-state="${S.mode === 'demo' ? 'pending' : S.syncState}">
-          <span class="dot"></span><span>${S.mode === 'demo' ? 'Demo' : S.syncState === 'syncing' ? 'Saving…' : 'Synced'}</span>
+        <button class="chip" id="sync-chip" data-act="sync-or-sheet" data-state="${S.mode === 'demo' ? 'pending' : S.syncState}">
+          <span class="dot"></span><span>${S.mode === 'demo' ? 'Demo' : S.syncState === 'syncing' ? 'Saving…' : S.syncState === 'error' ? 'Retry' : 'Synced'}</span>
         </button>
       </header>
-      ${S.isCoach && S.allClients.length > 1 ? `<div class="coach-bar">
+      ${S.isCoach && S.allClients.length >= 1 ? `<div class="coach-bar">
         <span>Viewing:</span>
         <select id="coach-switch">${S.allClients.map(cl => `<option value="${cl.id}" ${cl.id === c.id ? 'selected' : ''}>${esc(cl.full_name)}</option>`).join('')}</select>
         <a href="coach.html">Coach Dashboard →</a>
@@ -3435,6 +3664,23 @@ document.addEventListener('click', async e => {
   else if (act === 'lmode') { S.liftMode = v; render(); }
   else if (act === 'pose') { S.photoPose = v; render(); }
   else if (act === 'open-sheet') { document.getElementById('settings-sheet')?.showModal(); }
+  else if (act === 'sync-or-sheet') {
+    if (S.syncState === 'error' && S.mode !== 'demo' && S.client && !S.refreshing) {
+      S.syncState = 'syncing';
+      setClientRefreshing(true);
+      try {
+        await loadClientBundle(S.client);
+        S.syncState = 'ok';
+        toast('Re-synced with server');
+      } catch {
+        S.syncState = 'error';
+      } finally {
+        setClientRefreshing(false);
+      }
+    } else {
+      document.getElementById('settings-sheet')?.showModal();
+    }
+  }
   else if (act === 'close-sheet') { document.getElementById('settings-sheet')?.close(); }
   else if (act === 'copy-val') {
     const ok = await copyTextWithFallback(v);
@@ -3457,6 +3703,9 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'clear-profile-avatar') {
     await saveMyProfileAvatar('__CLEAR__');
+  }
+  else if (act === 'clear-coach-own-avatar') {
+    await saveCoachOwnAvatar('__CLEAR__');
   }
   else if (act === 'delete-acct') {
     if (!confirm('Permanently delete your CLF Protocol account and all logged workout/check-in data? This cannot be undone.')) return;
@@ -3502,10 +3751,25 @@ document.addEventListener('change', async e => {
   }
   if (e.target.id === 'profile-avatar-input' && e.target.files?.[0]) {
     try {
-      const dataUrl = await cropAvatarDataUrl(e.target.files[0]);
-      await saveMyProfileAvatar(dataUrl);
+      setSheetAvatarStatus('profile-avatar-status', 'Processing photo…');
+      const prep = await prepareAvatarUpload(e.target.files[0]);
+      await saveMyProfileAvatar(prep);
     } catch (err) {
-      toast(err.message || 'Could not load photo');
+      const msg = err?.message || 'Could not load photo';
+      setSheetAvatarStatus('profile-avatar-status', msg, 'bad');
+      toast(msg);
+    }
+    e.target.value = '';
+  }
+  if (e.target.id === 'coach-own-avatar-input' && e.target.files?.[0]) {
+    try {
+      setSheetAvatarStatus('coach-avatar-status', 'Processing photo…');
+      const prep = await prepareAvatarUpload(e.target.files[0]);
+      await saveCoachOwnAvatar(prep);
+    } catch (err) {
+      const msg = err?.message || 'Could not load photo';
+      setSheetAvatarStatus('coach-avatar-status', msg, 'bad');
+      toast(msg);
     }
     e.target.value = '';
   }
