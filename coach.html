@@ -245,8 +245,52 @@ const ICONS = {
   bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><line x1="5.7" y1="5.7" x2="18.3" y2="18.3"/>',
+  archive: '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/>',
+  ucheck: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const renderAvatar = (c, lg = false) => c?.avatar_url
+  ? `<img class="avatar${lg ? ' lg' : ''} avatar-img" src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'Client')}">`
+  : `<span class="avatar${lg ? ' lg' : ''}"${lg ? ' style="background:var(--accent-tint);color:var(--accent)"' : ''}>${initials(c?.full_name)}</span>`;
+
+function cropAvatarFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//i.test(file.type)) return reject(new Error('Please choose an image file.'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image format.'));
+      img.onload = () => {
+        const sz = 256, cv = document.createElement('canvas');
+        cv.width = sz; cv.height = sz;
+        const ctx = cv.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - side) / 2), sy = Math.floor((img.height - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, sz, sz);
+        resolve(cv.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+async function resolveAvatarUpload(dataUrl, keyPrefix) {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || !sb || S.mode === 'demo') return dataUrl || null;
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const path = `${keyPrefix}/${Date.now()}.jpg`;
+    const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+    if (!error) {
+      const { data } = sb.storage.from('avatars').getPublicUrl(path);
+      if (data?.publicUrl) return data.publicUrl;
+    }
+  } catch {}
+  return dataUrl;
+}
 
 /* Roster telemetry: human dates ("Today", "Yesterday", "Nov 28") with exact timestamp tooltip */
 function relDay(s) {
@@ -438,7 +482,14 @@ const S = {
   mode: 'loading', // 'auth' | 'app' | 'demo'
   authMsg: '', authTone: '',
   user: null,
+  allRoster: [],
   clients: [],
+  explorers: [],
+  archived: [],
+  rosterFilter: 'active', // 'active' | 'explorers' | 'archived'
+  bulkMode: false,
+  bulkIds: {},
+  manageAction: null, // { action: 'delete'|'ban'|'archive'|'restore'|'promote', ids: [], names: [] }
   intakes: [],
   expoLeads: [],
   testimonials: [],
@@ -454,8 +505,79 @@ const S = {
   tab: 'overview', // overview | program | training | nutrition | supplements | measurements | messages
   liftSel: 'all',
   editClient: null,
+  modalAvatar: undefined,
   editVideoId: null,
 };
+
+function isExplorerRow(c) {
+  return c?.account_tier === 'explorer' || c?.billing_status === 'explorer';
+}
+function isArchivedOrBannedRow(c) {
+  return !!c?.banned || c?.billing_status === 'banned' || c?.billing_status === 'archived' || (c?.active === false && !isExplorerRow(c));
+}
+function syncRosterBuckets(list) {
+  S.allRoster = list || [];
+  S.clients = S.allRoster.filter(c => !isExplorerRow(c) && !isArchivedOrBannedRow(c) && c.active !== false);
+  S.explorers = S.allRoster.filter(c => isExplorerRow(c) && !c.banned && c.billing_status !== 'banned');
+  S.archived = S.allRoster.filter(c => isArchivedOrBannedRow(c));
+  const validIds = new Set(S.allRoster.map(c => c.id));
+  Object.keys(S.bulkIds).forEach(id => { if (!validIds.has(id)) delete S.bulkIds[id]; });
+}
+
+async function runSingleManage(clientId, action, reason = '') {
+  if (S.mode === 'demo') {
+    const idx = S.allRoster.findIndex(c => c.id === clientId);
+    if (idx < 0) return { ok: true };
+    const row = S.allRoster[idx];
+    if (action === 'delete') {
+      S.allRoster.splice(idx, 1);
+      delete S.data[clientId];
+    } else if (action === 'archive') {
+      row.active = false; row.billing_status = 'archived';
+    } else if (action === 'ban') {
+      row.active = false; row.banned = true; row.banned_reason = reason || 'Suspended by coach'; row.billing_status = 'banned';
+    } else if (action === 'restore') {
+      row.banned = false; row.banned_reason = null;
+      row.active = !isExplorerRow(row);
+      row.billing_status = isExplorerRow(row) ? 'explorer' : 'active';
+    } else if (action === 'promote') {
+      row.active = true; row.banned = false; row.account_tier = 'coaching'; row.billing_status = 'active';
+      if (row.phase === 'Explorer Preview') row.phase = 'Phase 1';
+    }
+    syncRosterBuckets(S.allRoster);
+    return { ok: true };
+  }
+  const { error } = await sb.rpc('coach_manage_client', { p_client_id: clientId, p_action: action, p_reason: reason || null });
+  if (!error) return { ok: true };
+  /* Fallback if SQL migration has not been run yet */
+  if (/coach_manage_client|PGRST202/i.test(error.message || '')) {
+    if (action === 'archive') {
+      const { error: e2 } = await sb.from('clients').update({ active: false, billing_status: 'archived' }).eq('id', clientId);
+      return e2 ? { ok: false, error: e2.message } : { ok: true, fallback: true };
+    }
+    if (action === 'restore' || action === 'promote') {
+      const { error: e2 } = await sb.from('clients').update({ active: true, billing_status: 'active' }).eq('id', clientId);
+      return e2 ? { ok: false, error: e2.message } : { ok: true, fallback: true };
+    }
+    if (action === 'delete') {
+      await Promise.all([
+        sb.from('supplement_logs').delete().eq('client_id', clientId),
+        sb.from('client_supplements').delete().eq('client_id', clientId),
+        sb.from('workout_sets').delete().eq('client_id', clientId),
+        sb.from('program_exercises').delete().eq('client_id', clientId),
+        sb.from('checkins').delete().eq('client_id', clientId),
+        sb.from('measurements').delete().eq('client_id', clientId),
+        sb.from('coach_notes').delete().eq('client_id', clientId),
+        sb.from('messages').delete().eq('client_id', clientId),
+        sb.from('progress_photos').delete().eq('client_id', clientId),
+        sb.from('intake_submissions').update({ onboarded_client_id: null }).eq('onboarded_client_id', clientId),
+      ]);
+      const { error: e2 } = await sb.from('clients').delete().eq('id', clientId);
+      return e2 ? { ok: false, error: e2.message } : { ok: true, fallback: true };
+    }
+  }
+  return { ok: false, error: error.message };
+}
 
 async function sendCoachAutomation(payload, fallbackHref) {
   if (S.mode === 'demo') {
@@ -660,6 +782,21 @@ function loadDemo() {
       supplements, suppLogs,
     };
   });
+  const expDemo = {
+    id: 'd-alex', slug: 'alex-exp', full_name: 'Alex Rivera', email: 'alex@example.com',
+    active: false, account_tier: 'explorer', billing_status: 'explorer', signup_goal: 'recomp',
+    phase: 'Explorer Preview', split: 'Upper / Lower Sample', start_date: ymd(today), weeks: 8,
+    targets: { weight: 185, calories: 2350, protein: 180, water: 100, steps: 9500, sleep: 7.5 },
+    program_notes: 'Free CLF Protocol app signup (Goal: recomp).', created_at: new Date(today - 7200000).toISOString()
+  };
+  S.data[expDemo.id] = {
+    exercises: [{ id: 'ex1-alex', day_name: 'Upper', day_order: 1, exercise_order: 1, name: 'Incline DB Bench Press', sets: 3, target_reps: 10, rep_label: '8-10', rest_sec: 90, is_bodyweight: false, cue: 'Control a 2-second lowering.', video_url: '' }],
+    sets: [], checkins: [], measurements: [], notes: [],
+    messages: [{ id: 'm-alex', sender_role: 'client', body: 'Hey Kyle! Just made a free account to test the workout logger.', created_at: new Date(today - 3600000).toISOString() }],
+    photos: [], supplements: [], suppLogs: {}
+  };
+  syncRosterBuckets([...S.clients, expDemo]);
+  S.rosterFilter = 'active'; S.bulkMode = false; S.bulkIds = {};
   S.view = 'overview'; S.selId = null; S.editVideoId = null;
   render();
 }
@@ -681,7 +818,7 @@ const COACH_EX_SUGGESTIONS = [
 async function fetchAll() {
   if (S.mode === 'demo') return;
   const [{ data: clients, error }, intakeRes, tplRes, expoRes, testRes, logRes] = await Promise.all([
-    sb.from('clients').select('*').eq('coach_id', S.user.id).eq('active', true).order('created_at'),
+    sb.from('clients').select('*').eq('coach_id', S.user.id).order('created_at'),
     sb.from('intake_submissions').select('*').order('created_at', { ascending: false }),
     sb.from('program_templates').select('*').eq('coach_id', S.user.id).order('created_at', { ascending: false }),
     sb.from('expo_leads').select('*').order('created_at', { ascending: false }).limit(60),
@@ -689,13 +826,13 @@ async function fetchAll() {
     sb.from('automation_logs').select('*').order('created_at', { ascending: false }).limit(30),
   ]);
   if (error) { toast('Load error: ' + error.message); return; }
-  S.clients = clients || [];
+  syncRosterBuckets(clients || []);
   S.intakes = intakeRes.error ? [] : (intakeRes.data || []);
   S.templates = tplRes.error ? [] : (tplRes.data || []);
   S.expoLeads = expoRes.error ? [] : (expoRes.data || []);
   S.testimonials = testRes.error ? [] : (testRes.data || []);
   S.autoLogs = logRes.error ? [] : (logRes.data || []);
-  const ids = S.clients.map(c => c.id);
+  const ids = S.allRoster.map(c => c.id);
   if (!ids.length) { S.data = {}; render(); return; }
   const [exRes, setRes, chkRes, measRes, noteRes, msgRes, phRes, suppRes, slogRes] = await Promise.all([
     sb.from('program_exercises').select('*').in('client_id', ids).order('day_order').order('exercise_order'),
@@ -1000,12 +1137,18 @@ function viewOverview() {
     chkDays += new Set((a.d.checkins || []).filter(x => x.date && parseYmd(x.date) >= from && parseYmd(x.date) <= t0).map(x => x.date)).size;
   });
   const chkRate = possibleDays ? Math.round(chkDays / possibleDays * 100) : null;
+  const visList = S.rosterFilter === 'explorers' ? S.explorers : S.rosterFilter === 'archived' ? S.archived : S.clients;
+  const visRows = visList.map(c => ({ c, a: clientAnalytics(c) }));
+  const selIds = visList.filter(c => S.bulkIds[c.id]).map(c => c.id);
+  const allVisChecked = visList.length > 0 && selIds.length === visList.length;
+  const goalLabels = { cut: 'Fat Loss', recomp: 'Muscle & Recomp', bulk: 'Lean Bulk', bjj: 'Joint-Safe / BJJ' };
+
   return `<div class="view">
     <div class="page-head">
       <div>
         <div class="crumb">${new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' })}</div>
         <h1>Clients</h1>
-        <div class="meta">${S.clients.length} active · ${S.mode === 'demo' ? 'Demo preview' : 'Live Supabase Postgres'}</div>
+        <div class="meta">${S.clients.length} active${S.explorers.length ? ` · ${S.explorers.length} free app signup${S.explorers.length === 1 ? '' : 's'}` : ''} · ${S.mode === 'demo' ? 'Demo preview' : 'Live Supabase Postgres'}</div>
       </div>
       <div class="actions head-actions">
         <a class="btn btn-ghost" href="client.html">${ic('ext')}Open client app</a>
@@ -1020,25 +1163,57 @@ function viewOverview() {
       <div class="card card-pad"><div class="stat-label">Check-in rate · 7 days</div><div class="stat-value n">${chkRate != null ? chkRate : '—'}<small>%</small></div><div class="stat-foot">${chkDays} of ${possibleDays} possible days</div></div>
     </div>
     <div class="card roster" style="margin-top:20px">
-      <div class="card-head"><span class="card-title">Roster</span><span class="card-sub">Click a client to edit program, pin coach notes, or inspect trends</span></div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Client</th><th>Program &amp; split</th><th>Week</th><th>Last check-in</th><th class="r">Bodyweight</th><th class="r">Strength</th><th class="r">Status</th><th class="chev" aria-hidden="true"></th></tr></thead>
+      <div class="card-head roster-head">
+        <div class="roster-tabs" role="tablist" aria-label="Roster filter">
+          <button type="button" class="roster-pill" data-act="roster-filter" data-v="active" aria-selected="${S.rosterFilter === 'active'}">Active <span class="n">${S.clients.length}</span></button>
+          <button type="button" class="roster-pill" data-act="roster-filter" data-v="explorers" aria-selected="${S.rosterFilter === 'explorers'}">App Signups <span class="n">${S.explorers.length}</span></button>
+          <button type="button" class="roster-pill" data-act="roster-filter" data-v="archived" aria-selected="${S.rosterFilter === 'archived'}">Archived / Banned <span class="n">${S.archived.length}</span></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="card-sub">${S.rosterFilter === 'explorers' ? 'Self-serve free accounts exploring CLF Protocol' : S.rosterFilter === 'archived' ? 'Hidden from active KPIs and email nudges' : 'Click a client to edit program or use Select to clean up test rows'}</span>
+          ${visList.length ? `<button type="button" class="btn btn-sm ${S.bulkMode ? 'btn-accent' : ''}" data-act="toggle-bulk">${S.bulkMode ? 'Done selecting' : 'Select'}</button>` : ''}
+        </div>
+      </div>
+      ${S.bulkMode && visList.length ? `<div class="bulk-bar">
+        <label class="bulk-all"><input type="checkbox" data-act="bulk-all" ${allVisChecked ? 'checked' : ''}><span>${selIds.length ? `${selIds.length} selected` : 'Select all in view'}</span></label>
+        <div class="bulk-actions">
+          ${S.rosterFilter === 'archived'
+            ? `<button type="button" class="btn btn-sm" data-act="bulk-manage" data-m="restore" ${!selIds.length ? 'disabled' : ''}>Restore</button>`
+            : `<button type="button" class="btn btn-sm" data-act="bulk-manage" data-m="archive" ${!selIds.length ? 'disabled' : ''}>${ic('archive')}Archive</button>`}
+          ${S.rosterFilter === 'explorers'
+            ? `<button type="button" class="btn btn-sm btn-accent" data-act="bulk-manage" data-m="promote" ${!selIds.length ? 'disabled' : ''}>${ic('ucheck')}Promote to Client</button>`
+            : ''}
+          <button type="button" class="btn btn-sm" data-act="bulk-manage" data-m="ban" ${!selIds.length ? 'disabled' : ''}>${ic('ban')}Ban</button>
+          <button type="button" class="btn btn-sm danger" data-act="bulk-manage" data-m="delete" ${!selIds.length ? 'disabled' : ''}>${ic('trash')}Delete${selIds.length ? ` (${selIds.length})` : ''}</button>
+        </div>
+      </div>` : ''}
+      ${!visRows.length ? `<div style="padding:28px 20px;color:var(--text-3);font-size:13px">${S.rosterFilter === 'explorers' ? 'No free Explorer app signups yet. Anyone who creates an account on client.html before purchasing lands right here.' : S.rosterFilter === 'archived' ? 'No archived or banned accounts.' : 'No active coaching clients yet.'}</div>` : `<div class="table-wrap"><table>
+        <thead><tr>${S.bulkMode ? '<th style="width:36px;padding-right:4px"></th>' : ''}<th>Client</th><th>${S.rosterFilter === 'explorers' ? 'Goal &amp; sample split' : 'Program &amp; split'}</th><th>${S.rosterFilter === 'explorers' ? 'Joined' : 'Week'}</th><th>Last check-in</th><th class="r">Bodyweight</th><th class="r">Strength</th><th class="r">Status</th><th class="chev" aria-hidden="true"></th></tr></thead>
         <tbody>
-          ${rows.map(({ c, a }) => {
+          ${visRows.map(({ c, a }) => {
             const wkPct = c.weeks ? Math.max(0, Math.min(100, Math.round(a.wk / c.weeks * 100))) : 0;
-            return `<tr class="link" data-act="select" data-id="${c.id}">
-            <td><div style="display:flex;align-items:center;gap:10px"><span class="avatar">${initials(c.full_name)}</span><div style="min-width:0"><div class="client-row-name">${esc(c.full_name)}${c.email ? '' : '<span class="no-email" role="img" aria-label="No email linked" title="No email linked yet. Add one so this client can sign in to the app."></span>'}</div>${c.email ? `<div class="client-sub">${esc(c.email)}</div>` : ''}</div></div></td>
-            <td style="color:var(--text-2)">${esc(c.phase)} <span style="color:var(--text-3)">· ${esc(c.split)}</span></td>
-            <td><div class="wk-read n">${a.wk} / ${c.weeks}</div><div class="wk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.weeks}" aria-valuenow="${a.wk}" aria-label="Block progress"><i style="width:${wkPct}%"></i></div></td>
+            const checked = !!S.bulkIds[c.id];
+            const statusCell = c.banned
+              ? '<span class="tag bad">Banned</span>'
+              : isExplorerRow(c)
+                ? `<button type="button" class="btn btn-sm btn-accent" data-act="quick-promote" data-id="${c.id}" title="Promote to active 1-on-1 client">Promote</button>`
+                : isArchivedOrBannedRow(c)
+                  ? `<button type="button" class="btn btn-sm" data-act="quick-restore" data-id="${c.id}">Restore</button>`
+                  : (a.flags.length ? `<span class="tag ${a.flags.some(f => f.bad) ? 'bad' : 'warn'}">${a.flags.length} flag</span>` : '<span class="tag ok">On track</span>');
+            return `<tr class="link ${checked ? 'is-checked' : ''}" data-act="${S.bulkMode ? 'bulk-row' : 'select'}" data-id="${c.id}">
+            ${S.bulkMode ? `<td style="padding-right:4px"><input type="checkbox" class="row-chk" data-act="bulk-chk" data-id="${c.id}" ${checked ? 'checked' : ''} aria-label="Select ${esc(c.full_name)}"></td>` : ''}
+            <td><div style="display:flex;align-items:center;gap:10px">${renderAvatar(c)}<div style="min-width:0"><div class="client-row-name">${esc(c.full_name)}${c.email ? '' : '<span class="no-email" role="img" aria-label="No email linked" title="No email linked yet. Add one so this client can sign in to the app."></span>'}</div>${c.email ? `<div class="client-sub">${esc(c.email)}</div>` : ''}</div></div></td>
+            <td style="color:var(--text-2)">${isExplorerRow(c) ? `<span class="tag accent" style="margin-right:6px">${esc(goalLabels[c.signup_goal] || 'Explorer')}</span>` : `${esc(c.phase)} `}<span style="color:var(--text-3)">· ${esc(c.split)}</span></td>
+            <td>${isExplorerRow(c) ? `<span style="color:var(--text-2)">${c.created_at ? relDay(c.created_at.slice(0, 10)) : 'Today'}</span>` : `<div class="wk-read n">${a.wk} / ${c.weeks}</div><div class="wk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.weeks}" aria-valuenow="${a.wk}" aria-label="Block progress"><i style="width:${wkPct}%"></i></div>`}</td>
             <td style="color:var(--text-2)">${a.lastChk ? `<time datetime="${esc(a.lastChk.date)}" title="${esc(exactStamp(a.lastChk))}">${relDay(a.lastChk.date)}</time>${a.lastChk.source !== 'manual' ? ' <span class="tag accent">Health</span>' : ''}` : '—'}</td>
             <td class="r n">${a.latestWt ? fmt(a.latestWt, 1) + ' lb' : '—'}</td>
             <td class="r n ${a.strPct >= 0 ? 'up' : ''}">${a.strPct != null ? (a.strPct >= 0 ? '+' : '') + fmt(a.strPct, 1) + '%' : '—'}</td>
-            <td class="r">${a.flags.length ? `<span class="tag ${a.flags.some(f => f.bad) ? 'bad' : 'warn'}">${a.flags.length} flag</span>` : '<span class="tag ok">On track</span>'}</td>
+            <td class="r">${statusCell}</td>
             <td class="chev">${ic('chev')}</td>
           </tr>`;
           }).join('')}
         </tbody>
-      </table></div>
+      </table></div>`}
     </div>
   </div>`;
 }
@@ -1396,34 +1571,47 @@ function viewClient(c) {
     </div>
   </div>` : '';
 
-  const billTag = c.billing_status === 'past_due'
-    ? '<span class="tag bad">Stripe Past Due</span>'
-    : c.billing_status === 'canceled'
-      ? '<span class="tag bad">Subscription Canceled</span>'
-      : '';
+  const isExp = isExplorerRow(c);
+  const isArch = isArchivedOrBannedRow(c);
+  const billTag = c.banned
+    ? `<span class="tag bad" title="${esc(c.banned_reason || 'Suspended by coach')}">Banned</span>`
+    : isArch
+      ? '<span class="tag">Archived</span>'
+      : isExp
+        ? '<span class="tag accent">Explorer · Free Signup</span>'
+        : c.billing_status === 'past_due'
+          ? '<span class="tag bad">Stripe Past Due</span>'
+          : c.billing_status === 'canceled'
+            ? '<span class="tag bad">Subscription Canceled</span>'
+            : '';
 
   return `<div class="view">
     <div class="page-head">
       <div class="who">
-        <span class="avatar lg" style="background:var(--accent-tint);color:var(--accent)">${initials(c.full_name)}</span>
+        ${renderAvatar(c, true)}
         <div>
           <div class="crumb"><button data-act="overview">Clients</button> / ${esc(c.full_name)}</div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <h1>${esc(c.full_name)}</h1>
-            <span class="tag ${isMo ? 'accent' : ''}">${isMo ? 'Monthly · $50/mo' : '8-Week · $100'}</span>
+            ${!isExp ? `<span class="tag ${isMo ? 'accent' : ''}">${isMo ? 'Monthly · $50/mo' : '8-Week · $100'}</span>` : ''}
             ${billTag}
-            ${dLeft != null ? `<span class="tag ${dLeft <= 0 ? 'bad' : dLeft <= 14 ? 'warn' : ''}">${dLeft <= 0 ? 'Cycle ended' : dLeft + 'd left'}</span>` : ''}
+            ${!isExp && !isArch && dLeft != null ? `<span class="tag ${dLeft <= 0 ? 'bad' : dLeft <= 14 ? 'warn' : ''}">${dLeft <= 0 ? 'Cycle ended' : dLeft + 'd left'}</span>` : ''}
           </div>
-          <div class="meta">${esc(c.phase)} · Week ${a.wk} of ${c.weeks} · ${esc(c.split)} ${c.email ? `· ${esc(c.email)}` : ''}</div>
+          <div class="meta">${esc(c.phase)} · ${isExp ? 'Sample Tour' : `Week ${a.wk} of ${c.weeks}`} · ${esc(c.split)} ${c.email ? `· ${esc(c.email)}` : ''}</div>
         </div>
       </div>
       <div class="actions">
-        ${c.email ? `<button class="btn" data-act="send-auto-email" data-tpl="app_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildInviteMailto(c.full_name, c.email))}">${ic('mail')}Send App Invite</button>` : ''}
+        ${isExp ? `<button class="btn btn-accent" data-act="open-manage" data-m="promote" data-id="${c.id}">${ic('ucheck')}Promote to 1-on-1 Client</button>` : ''}
+        ${isArch ? `<button class="btn" data-act="open-manage" data-m="restore" data-id="${c.id}">Restore</button>` : ''}
+        ${c.email && !c.banned ? `<button class="btn" data-act="send-auto-email" data-tpl="app_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildInviteMailto(c.full_name, c.email))}">${ic('mail')}Send App Invite</button>` : ''}
         <button class="btn" data-act="edit-client" data-id="${c.id}">${ic('edit')}Edit profile</button>
-        <a class="btn btn-accent" href="client.html?client=${esc(c.slug)}">${ic('ext')}Open as client</a>
+        ${!isArch && !isExp ? `<button class="btn" data-act="open-manage" data-m="archive" data-id="${c.id}" title="Hide from active KPIs and automated nudges">${ic('archive')}Archive</button>` : ''}
+        ${!c.banned ? `<button class="btn" data-act="open-manage" data-m="ban" data-id="${c.id}" title="Suspend login and block email">${ic('ban')}Ban</button>` : ''}
+        <button class="btn danger" data-act="open-manage" data-m="delete" data-id="${c.id}" title="Permanently delete client and login account">${ic('trash')}Delete</button>
+        <a class="btn ${isExp ? '' : 'btn-accent'}" href="client.html?client=${esc(c.slug)}">${ic('ext')}Open as client</a>
       </div>
     </div>
-    ${cycleBanner}
+    ${!isExp && !isArch ? cycleBanner : ''}
     <div class="tabs">
       ${[['overview','Overview'],['program',`Program Builder${a.extraLogged.length ? ` (+${a.extraLogged.length} extra)` : ''}`],['training','Training Log'],['nutrition','Nutrition & Health'],['supplements',`Supplements${(d.supplements?.length || 0) ? ` (${d.supplements.length})` : ''}`],['measurements','Measurements & Photos'],['messages',`Messages${(d.messages?.length || 0) ? ` (${d.messages.length})` : ''}`]].map(([k, l]) =>
         `<button class="tab" data-act="tab" data-v="${k}" aria-selected="${S.tab === k}">${l}</button>`).join('')}
@@ -1435,11 +1623,20 @@ function viewClient(c) {
 function renderClientModal() {
   const c = S.editClient || { full_name:'', email:'', plan_type:'8_week', phase:'Phase 1', split:'Push / Pull / Legs', start_date: ymd(new Date()), weeks: 8, joint_label:'Joint comfort', targets:{ weight:180, calories:2500, protein:180, water:100, steps:10000, sleep:7.5 }, program_notes:'' };
   const T = c.targets || {};
+  const avUrl = S.modalAvatar !== undefined ? S.modalAvatar : (c.avatar_url || '');
   return `<dialog class="modal" id="client-modal">
     <form id="client-form">
       <div class="modal-body">
         <h2>${c.id ? 'Edit client' : 'Add new client'}</h2>
-        <p style="font-size:13px;color:var(--text-2);margin:0 0 10px">Once you enter their email, they can sign into the Client App and their profile links automatically.</p>
+        <p style="font-size:13px;color:var(--text-2);margin:0 0 12px">Once you enter their email, they can sign into the Client App and their profile links automatically.</p>
+        <div class="modal-avatar-row">
+          <div id="coach-avatar-preview">${avUrl ? `<img class="avatar lg avatar-img" src="${esc(avUrl)}" alt="Avatar preview">` : `<span class="avatar lg" style="background:var(--accent-tint);color:var(--accent)">${initials(c.full_name || 'CL')}</span>`}</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <label class="btn btn-sm" style="cursor:pointer">${ic('camera')}Upload photo<input type="file" id="coach-avatar-input" accept="image/*" hidden></label>
+            <button type="button" id="clear-modal-avatar-btn" class="btn btn-ghost btn-sm" data-act="clear-modal-avatar" style="${avUrl ? '' : 'display:none'}">Remove photo</button>
+            <span style="font-size:11.5px;color:var(--text-3)">Auto-cropped to 256×256</span>
+          </div>
+        </div>
         <div class="modal-grid">
           <label class="field"><span>Full name</span><input name="full_name" required value="${esc(c.full_name)}" placeholder="e.g. Jordan Lee"></label>
           <label class="field"><span>Client email (for login)</span><input name="email" type="email" value="${esc(c.email || '')}" placeholder="client@example.com"></label>
@@ -1457,9 +1654,69 @@ function renderClientModal() {
         </div>
         <label class="field"><span>Program notes</span><textarea name="program_notes">${esc(c.program_notes || '')}</textarea></label>
       </div>
+      <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${c.id ? `<button type="button" class="btn btn-sm" data-act="modal-to-manage" data-m="archive" data-id="${c.id}">${ic('archive')}Archive</button>
+          <button type="button" class="btn btn-sm" data-act="modal-to-manage" data-m="ban" data-id="${c.id}">${ic('ban')}Ban</button>
+          <button type="button" class="btn btn-sm danger" data-act="modal-to-manage" data-m="delete" data-id="${c.id}">${ic('trash')}Delete</button>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;margin-left:auto">
+          <button type="button" class="btn" data-act="close-modal">Cancel</button>
+          <button type="submit" class="btn btn-accent">Save client</button>
+        </div>
+      </div>
+    </form>
+  </dialog>`;
+}
+
+function renderManageModal() {
+  const m = S.manageAction;
+  if (!m || !m.ids?.length) return '<dialog class="modal" id="manage-modal"></dialog>';
+  const cnt = m.ids.length;
+  const who = cnt === 1 ? esc(m.names?.[0] || 'this account') : `${cnt} selected accounts (${esc((m.names || []).slice(0, 3).join(', '))}${cnt > 3 ? ` +${cnt - 3} more` : ''})`;
+  const copyMap = {
+    delete: {
+      title: `Permanently delete ${cnt === 1 ? 'account' : cnt + ' accounts'}?`,
+      desc: `This permanently removes <b>${who}</b>, all logged workouts, check-ins, measurements, notes, chat messages, and their Supabase Auth login so you never have to sign in as test clients individually.`,
+      cta: `Delete permanently${cnt > 1 ? ` (${cnt})` : ''}`,
+      cls: 'danger',
+    },
+    ban: {
+      title: `Ban & block ${cnt === 1 ? 'account' : cnt + ' accounts'}?`,
+      desc: `Suspends active login sessions for <b>${who}</b> immediately, moves the profile to Archived / Banned, and blocks their email address from creating a new CLF Protocol account.`,
+      cta: `Ban account${cnt > 1 ? `s (${cnt})` : ''}`,
+      cls: 'danger',
+    },
+    archive: {
+      title: `Archive ${cnt === 1 ? 'client' : cnt + ' clients'}?`,
+      desc: `Moves <b>${who}</b> out of Active Clients KPIs and pauses automated check-in / digest emails while preserving all historical PRs and check-ins.`,
+      cta: `Archive${cnt > 1 ? ` (${cnt})` : ''}`,
+      cls: '',
+    },
+    restore: {
+      title: `Restore ${cnt === 1 ? 'account' : cnt + ' accounts'}?`,
+      desc: `Restores <b>${who}</b>, clears any ban block on their email address, and returns them to active status.`,
+      cta: `Restore${cnt > 1 ? ` (${cnt})` : ''}`,
+      cls: 'btn-accent',
+    },
+    promote: {
+      title: `Promote to Active 1-on-1 Client?`,
+      desc: `Upgrades <b>${who}</b> from free Explorer mode into your Active 1-on-1 Roster (Phase 1), unlocking full coaching KPIs and weekly check-in tracking while keeping their login and chat history.`,
+      cta: `Promote to Client${cnt > 1 ? ` (${cnt})` : ''}`,
+      cls: 'btn-accent',
+    },
+  };
+  const cfg = copyMap[m.action] || copyMap.archive;
+  return `<dialog class="modal" id="manage-modal">
+    <form id="manage-form">
+      <div class="modal-body">
+        <h2>${cfg.title}</h2>
+        <p style="font-size:13.5px;color:var(--text-2);line-height:1.55;margin:6px 0 0">${cfg.desc}</p>
+        ${m.action === 'ban' ? `<label class="field" style="margin-top:14px"><span>Reason (optional internal note)</span><input name="ban_reason" placeholder="e.g. Spam signup / chargeback / test cleanup"></label>` : ''}
+      </div>
       <div class="modal-foot">
-        <button type="button" class="btn" data-act="close-modal">Cancel</button>
-        <button type="submit" class="btn btn-accent">Save client</button>
+        <button type="button" class="btn" data-act="close-manage">Cancel</button>
+        <button type="submit" class="btn ${cfg.cls}">${cfg.cta}</button>
       </div>
     </form>
   </dialog>`;
@@ -1765,7 +2022,7 @@ function render() {
     </div>`;
     return;
   }
-  const sel = S.view === 'client' ? S.clients.find(c => c.id === S.selId) : null;
+  const sel = S.view === 'client' ? S.allRoster.find(c => c.id === S.selId) : null;
   const pendingCount = S.intakes.filter(x => x.status === 'pending' || x.status === 'needs_clearance').length;
   const openLeads = S.expoLeads.filter(x => !x.converted).length;
   root.innerHTML = `<div class="shell">
@@ -1776,7 +2033,7 @@ function render() {
       <button class="nav-btn" data-act="automations" aria-current="${S.view === 'automations'}">${ic('bolt')}<span>Automations</span>${openLeads ? `<span class="tag" style="margin-left:auto;height:20px">${openLeads}</span>` : ''}</button>
       <div class="side-label"><span>Clients</span><button class="mini-btn" data-act="add-client" title="Add client">${ic('plus')}</button></div>
       ${S.clients.map(c => `<button class="client-btn" data-act="select" data-id="${c.id}" aria-current="${S.view === 'client' && c.id === S.selId}">
-        <span class="avatar">${initials(c.full_name)}</span>
+        ${renderAvatar(c)}
         <div style="min-width:0"><div class="client-name">${esc(c.full_name)}</div><div class="client-sub">Wk ${currentWeek(c)} of ${c.weeks}</div></div>
       </button>`).join('')}
       <div class="side-foot">
@@ -1785,7 +2042,7 @@ function render() {
       </div>
     </aside>
     <main class="main${S.refreshing ? ' is-refreshing' : ''}" aria-busy="${S.refreshing ? 'true' : 'false'}">${S.view === 'intake' ? viewIntake() : S.view === 'automations' ? viewAutomations() : sel ? viewClient(sel) : viewOverview()}</main>
-  </div>${renderClientModal()}`;
+  </div>${renderClientModal()}${renderManageModal()}`;
   /* Glide only on real navigation (view, client, or tab change), never on in-place re-renders */
   const viewKey = `${S.view}|${sel ? sel.id : ''}|${sel ? S.tab : ''}`;
   if (viewKey !== S._viewKey) {
@@ -1809,6 +2066,66 @@ document.addEventListener('click', async e => {
   else if (act === 'overview') { S.view = 'overview'; S.selId = null; S.editVideoId = null; render(); }
   else if (act === 'intake') { S.view = 'intake'; S.selId = null; S.editVideoId = null; render(); }
   else if (act === 'automations') { S.view = 'automations'; S.selId = null; S.editVideoId = null; render(); }
+  else if (act === 'roster-filter') {
+    S.rosterFilter = btn.dataset.v || 'active';
+    S.bulkIds = {};
+    render();
+  }
+  else if (act === 'toggle-bulk') {
+    S.bulkMode = !S.bulkMode;
+    S.bulkIds = {};
+    render();
+  }
+  else if (act === 'bulk-chk') {
+    const id = btn.dataset.id;
+    if (btn.checked) S.bulkIds[id] = true; else delete S.bulkIds[id];
+    render();
+  }
+  else if (act === 'bulk-row') {
+    const id = btn.dataset.id;
+    if (S.bulkIds[id]) delete S.bulkIds[id]; else S.bulkIds[id] = true;
+    render();
+  }
+  else if (act === 'bulk-all') {
+    const visList = S.rosterFilter === 'explorers' ? S.explorers : S.rosterFilter === 'archived' ? S.archived : S.clients;
+    const next = !!btn.checked;
+    visList.forEach(c => { if (next) S.bulkIds[c.id] = true; else delete S.bulkIds[c.id]; });
+    render();
+  }
+  else if (act === 'open-manage' || act === 'modal-to-manage' || act === 'bulk-manage') {
+    if (act === 'modal-to-manage') document.getElementById('client-modal')?.close();
+    const ids = act === 'bulk-manage'
+      ? Object.keys(S.bulkIds).filter(id => S.bulkIds[id])
+      : [btn.dataset.id].filter(Boolean);
+    if (!ids.length) return;
+    const names = ids.map(id => S.allRoster.find(c => c.id === id)?.full_name || 'Account');
+    S.manageAction = { action: btn.dataset.m, ids, names };
+    render();
+    document.getElementById('manage-modal')?.showModal();
+  }
+  else if (act === 'close-manage') {
+    document.getElementById('manage-modal')?.close();
+    S.manageAction = null;
+  }
+  else if (act === 'quick-promote' || act === 'quick-restore') {
+    const action = act === 'quick-promote' ? 'promote' : 'restore';
+    const id = btn.dataset.id;
+    const c = S.allRoster.find(x => x.id === id);
+    const out = await runSingleManage(id, action, '');
+    if (!out.ok) { toast('Action failed: ' + out.error); return; }
+    if (S.mode !== 'demo') await fetchAll(); else render();
+    toast(`${c?.full_name || 'Account'} ${action === 'promote' ? 'promoted to Active 1-on-1 Client' : 'restored'}`);
+  }
+  else if (act === 'clear-modal-avatar') {
+    S.modalAvatar = null;
+    const nm = document.querySelector('#client-form input[name="full_name"]')?.value || 'CL';
+    const p = document.getElementById('coach-avatar-preview');
+    if (p) p.innerHTML = `<span class="avatar lg" style="background:var(--accent-tint);color:var(--accent)">${initials(nm)}</span>`;
+    const cb = document.getElementById('clear-modal-avatar-btn');
+    if (cb) cb.style.display = 'none';
+    const inp = document.getElementById('coach-avatar-input');
+    if (inp) inp.value = '';
+  }
   else if (act === 'send-auto-email') {
     await sendCoachAutomation({
       action: 'coach_send_email',
@@ -1904,6 +2221,7 @@ document.addEventListener('click', async e => {
       targets: { weight: row.goal_weight || null, calories: 2200, protein: 160, water: 100, steps: 10000, sleep: 7.5 },
       program_notes: notes,
     };
+    const existing = row.email ? S.allRoster.find(x => String(x.email || '').toLowerCase() === String(row.email).trim().toLowerCase()) : null;
     const buildSeedSupps = cid => inSupps.map((spName, idx) => {
       const preset = COACH_SUPP_PRESETS.find(p => spName.toLowerCase().includes(p.name.split(/\s+/)[0].toLowerCase()));
       return {
@@ -1921,25 +2239,46 @@ document.addEventListener('click', async e => {
       };
     });
     if (S.mode === 'demo') {
-      const id = 'd-' + Date.now();
-      S.clients.push({ id, health_sync_token: 'demo_tok', ...payload });
-      const seeded = buildSeedSupps(id).map((s, idx) => ({ id: 'ds-' + id + '-' + idx, ...s }));
-      S.data[id] = { exercises: [], sets: [], checkins: [], measurements: [], notes: [], messages: [], photos: [], supplements: seeded, suppLogs: {} };
-      row.status = 'approved'; S.view = 'client'; S.selId = id; S.tab = 'program';
+      let targetId;
+      if (existing) {
+        Object.assign(existing, payload, { active: true, banned: false, account_tier: 'coaching', billing_status: 'active' });
+        targetId = existing.id;
+      } else {
+        targetId = 'd-' + Date.now();
+        S.allRoster.push({ id: targetId, active: true, account_tier: 'coaching', health_sync_token: 'demo_tok', ...payload });
+      }
+      syncRosterBuckets(S.allRoster);
+      const seeded = buildSeedSupps(targetId).map((s, idx) => ({ id: 'ds-' + targetId + '-' + idx, ...s }));
+      S.data[targetId] = S.data[targetId] || { exercises: [], sets: [], checkins: [], measurements: [], notes: [], messages: [], photos: [], supplements: seeded, suppLogs: {} };
+      row.status = 'approved'; S.view = 'client'; S.selId = targetId; S.tab = 'program';
       toast(`${fullName} onboarded${seeded.length ? ` (+${seeded.length} supplements)` : ''} (demo)`); render(); return;
     }
-    const { data: created, error } = await sb.from('clients').insert(payload).select().single();
+    let created = null, error = null;
+    if (existing) {
+      const upFields = {
+        active: true, banned: false, account_tier: 'coaching', billing_status: 'active',
+        full_name: fullName, plan_type: payload.plan_type, phase: 'Phase 1', split: splitGuess,
+        start_date: todayStr, weeks: 8, targets: payload.targets, program_notes: notes,
+      };
+      ({ data: created, error } = await sb.from('clients').update(upFields).eq('id', existing.id).select().single());
+      if (error && /account_tier|banned/i.test(error.message || '')) {
+        const { account_tier, banned, ...legacyFields } = upFields;
+        ({ data: created, error } = await sb.from('clients').update(legacyFields).eq('id', existing.id).select().single());
+      }
+    } else {
+      ({ data: created, error } = await sb.from('clients').insert(payload).select().single());
+    }
     if (error) { toast('Onboard failed: ' + error.message); return; }
     await sb.from('intake_submissions').update({ status: 'approved', onboarded_client_id: created.id }).eq('id', row.id);
     if (inSupps.length && S.suppTableReady) {
       await sb.from('client_supplements').insert(buildSeedSupps(created.id));
     }
-    toast(`${fullName} added to roster!`);
+    toast(`${fullName} ${existing ? 'promoted to 1-on-1 roster!' : 'added to roster!'}`);
     await fetchAll();
     S.view = 'client'; S.selId = created.id; S.tab = 'program'; render();
   }
   else if (act === 'next-phase') {
-    const c = S.clients.find(x => x.id === btn.dataset.id);
+    const c = S.allRoster.find(x => x.id === btn.dataset.id);
     if (!c) return;
     const nextPhase = nextPhaseLabel(c.phase);
     const todayStr = ymd(new Date());
@@ -1959,8 +2298,8 @@ document.addEventListener('click', async e => {
     const r = S.intakes.find(x => x.id === id); if (r) r.status = 'declined';
     toast('Application marked declined'); render();
   }
-  else if (act === 'add-client') { S.editClient = null; render(); document.getElementById('client-modal')?.showModal(); }
-  else if (act === 'edit-client') { S.editClient = S.clients.find(c => c.id === btn.dataset.id); render(); document.getElementById('client-modal')?.showModal(); }
+  else if (act === 'add-client') { S.editClient = null; S.modalAvatar = undefined; render(); document.getElementById('client-modal')?.showModal(); }
+  else if (act === 'edit-client') { S.editClient = S.allRoster.find(c => c.id === btn.dataset.id); S.modalAvatar = undefined; render(); document.getElementById('client-modal')?.showModal(); }
   else if (act === 'close-modal') { document.getElementById('client-modal')?.close(); }
   else if (act === 'copy-health') {
     const info = `Endpoint: ${SUPABASE_URL}/rest/v1/rpc/sync_apple_health\nAPI Key: ${SUPABASE_KEY}\nToken: ${btn.dataset.token}`;
@@ -2052,7 +2391,7 @@ document.addEventListener('click', async e => {
     toast('Note removed'); render();
   }
   else if (act === 'save-tpl') {
-    const c = S.clients.find(x => x.id === S.selId);
+    const c = S.allRoster.find(x => x.id === S.selId);
     const exs = S.data[S.selId]?.exercises || [];
     if (!c || !exs.length) return;
     const name = prompt('Template name:', `${c.phase} — ${c.split}`);
@@ -2094,10 +2433,24 @@ document.addEventListener('click', async e => {
   }
 });
 
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   if (e.target.id === 'coach-lift-jump') {
     S.liftSel = e.target.value;
     render();
+  }
+  if (e.target.id === 'coach-avatar-input') {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await cropAvatarFile(file);
+      S.modalAvatar = dataUrl;
+      const p = document.getElementById('coach-avatar-preview');
+      if (p) p.innerHTML = `<img class="avatar lg avatar-img" src="${esc(dataUrl)}" alt="Avatar preview">`;
+      const cb = document.getElementById('clear-modal-avatar-btn');
+      if (cb) cb.style.display = '';
+    } catch (err) {
+      toast(err.message || 'Could not load photo');
+    }
   }
 });
 
@@ -2148,7 +2501,7 @@ document.addEventListener('submit', async e => {
     e.preventDefault();
     const message = e.target.elements.message.value.trim();
     const alsoEmail = Boolean(e.target.elements.send_email?.checked);
-    const curClient = S.clients.find(x => x.id === S.selId);
+    const curClient = S.allRoster.find(x => x.id === S.selId);
     if (!message || !S.selId) return;
     if (S.mode === 'demo') {
       S.data[S.selId].notes.forEach(n => n.pinned = false);
@@ -2234,6 +2587,26 @@ document.addEventListener('submit', async e => {
       await fetchAll();
     }
   }
+  if (e.target.id === 'manage-form') {
+    e.preventDefault();
+    const m = S.manageAction;
+    if (!m || !m.ids?.length) return;
+    const reason = e.target.elements.ban_reason?.value?.trim() || '';
+    document.getElementById('manage-modal')?.close();
+    const results = await Promise.all(m.ids.map(id => runSingleManage(id, m.action, reason)));
+    const failed = results.find(r => !r.ok);
+    m.ids.forEach(id => delete S.bulkIds[id]);
+    if (!Object.keys(S.bulkIds).length) S.bulkMode = false;
+    if (S.selId && m.ids.includes(S.selId) && (m.action === 'delete' || m.action === 'archive' || m.action === 'ban')) {
+      if (m.action === 'delete') { S.view = 'overview'; S.selId = null; }
+    }
+    const cnt = m.ids.length;
+    const verb = { delete: 'Deleted', ban: 'Banned', archive: 'Archived', restore: 'Restored', promote: 'Promoted' }[m.action] || 'Updated';
+    S.manageAction = null;
+    if (S.mode !== 'demo') await fetchAll(); else render();
+    if (failed) toast('Action error: ' + failed.error);
+    else toast(`${verb} ${cnt === 1 ? (m.names?.[0] || 'account') : cnt + ' accounts'}${results.some(r => r.fallback) ? ' (run SQL migration to sync Auth)' : ''}`);
+  }
   if (e.target.id === 'client-form') {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -2246,15 +2619,35 @@ document.addEventListener('submit', async e => {
       targets: { weight: Number(f.weight) || null, calories: Number(f.calories) || null, protein: Number(f.protein) || null, water: Number(f.water) || null, steps: Number(f.steps) || null, sleep: Number(f.sleep) || null },
       program_notes: f.program_notes.trim(),
     };
+    if (S.modalAvatar !== undefined) {
+      payload.avatar_url = S.modalAvatar ? await resolveAvatarUpload(S.modalAvatar, 'coach/' + (S.editClient?.id || slug)) : null;
+    }
     document.getElementById('client-modal')?.close();
+    S.modalAvatar = undefined;
     if (S.mode === 'demo') {
       if (S.editClient?.id) Object.assign(S.editClient, payload);
-      else { const id = 'd-' + Date.now(); S.clients.push({ id, slug, health_sync_token: 'demo_tok', ...payload }); S.data[id] = { exercises: [], sets: [], checkins: [], measurements: [], notes: [], supplements: [], suppLogs: {} }; }
+      else {
+        const id = 'd-' + Date.now();
+        S.allRoster.push({ id, slug, active: true, account_tier: 'coaching', health_sync_token: 'demo_tok', ...payload });
+        S.data[id] = { exercises: [], sets: [], checkins: [], measurements: [], notes: [], messages: [], photos: [], supplements: [], suppLogs: {} };
+      }
+      syncRosterBuckets(S.allRoster);
       toast('Saved (demo)'); render(); return;
     }
     let error;
-    if (S.editClient?.id) ({ error } = await sb.from('clients').update(payload).eq('id', S.editClient.id));
-    else ({ error } = await sb.from('clients').insert({ coach_id: S.user.id, slug, ...payload }));
+    if (S.editClient?.id) {
+      ({ error } = await sb.from('clients').update(payload).eq('id', S.editClient.id));
+      if (error && /avatar_url/i.test(error.message || '')) {
+        const { avatar_url, ...rest } = payload;
+        ({ error } = await sb.from('clients').update(rest).eq('id', S.editClient.id));
+      }
+    } else {
+      ({ error } = await sb.from('clients').insert({ coach_id: S.user.id, slug, ...payload }));
+      if (error && /avatar_url/i.test(error.message || '')) {
+        const { avatar_url, ...rest } = payload;
+        ({ error } = await sb.from('clients').insert({ coach_id: S.user.id, slug, ...rest }));
+      }
+    }
     if (error) toast('Save failed: ' + error.message);
     else { toast(S.editClient?.id ? 'Client updated' : 'Client added'); await fetchAll(); }
   }
