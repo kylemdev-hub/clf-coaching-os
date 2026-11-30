@@ -809,3 +809,316 @@ html:has(.app), body:has(> .app) { background: #08090A; }
 @media (min-width: 700px), (orientation: landscape) and (min-width: 560px) {
   .app:has(.dock) .toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
 }
+
+/* ==========================================================================
+   14. ROSTER GOVERNANCE, PROFILE AVATARS & EXPLORER FUNNEL TOUR
+   ========================================================================== */
+
+/* 14a. Coach Console: Avatars, Roster Filter Tabs, Bulk Cleanup Bar & Danger Controls */
+.avatar-img {
+  object-fit: cover;
+  display: block;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--surface-canvas, #08090A);
+}
+.roster-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.roster-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-canvas, #08090A);
+  border: 1px solid var(--line);
+  max-width: 100%;
+  overflow-x: auto;
+}
+.roster-pill {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion), color var(--motion), box-shadow var(--motion);
+}
+.roster-pill:hover { color: var(--text-hi, #F0F2F5); }
+.roster-pill[aria-selected="true"] {
+  background: var(--surface-hover, #181B21);
+  color: var(--text-hi, #F0F2F5);
+  box-shadow: var(--surface-hi);
+}
+.roster-pill .n {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-2);
+}
+.roster-pill[aria-selected="true"] .n {
+  background: var(--accent-tint);
+  color: var(--accent-text, #5EEAD4);
+}
+.bulk-bar {
+  margin: 12px 20px 4px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-canvas, #08090A);
+  border: 1px solid var(--line-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bulk-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.bulk-all input[type="checkbox"],
+.row-chk {
+  width: 16px;
+  height: 16px;
+  accent-color: #2DD4BF;
+  cursor: pointer;
+}
+.shell tr.is-checked td {
+  background: rgba(45, 212, 191, 0.05);
+}
+.shell .btn:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+.shell .btn.danger:hover:not(:disabled) {
+  background: rgba(242, 112, 106, 0.12);
+  border-color: rgba(242, 112, 106, 0.36);
+  color: #FCA5A5;
+}
+.modal-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-canvas, #08090A);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+
+/* 14b. Client App: 3-Tab Auth, Avatar Picker, Header Avatar & Explorer Tour */
+.app .auth-tabs-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.app .auth-tabs-3 button {
+  font-size: 12.5px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.app .signup-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-well);
+  border: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.app .avatar-picker {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--line-2);
+  background: var(--surface-card);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  flex: none;
+  transition: border-color var(--motion), transform var(--motion);
+}
+.app .avatar-picker:hover { border-color: var(--accent-line); }
+.app .avatar-picker:active { transform: scale(0.96); }
+.app .avatar-picker > span { width: 100%; height: 100%; display: grid; place-items: center; }
+.app .avatar-picker img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.app .avatar-picker-empty { color: var(--accent); display: grid; place-items: center; }
+.app .avatar-picker-empty svg.i { width: 20px; height: 20px; }
+
+.app .goal-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.app .goal-pill {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-well);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background-color var(--motion), border-color var(--motion), color var(--motion);
+}
+.app .goal-pill:hover { background: var(--surface-hover); color: var(--text-hi); }
+.app .goal-pill[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+  color: var(--text-hi);
+  box-shadow: var(--surface-hi);
+}
+
+.app .hdr-avatar-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 50%;
+  display: inline-flex;
+  flex: none;
+  cursor: pointer;
+}
+.app .avatar-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(45, 212, 191, 0.45);
+}
+.app .profile-photo-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-well);
+  border: 1px solid var(--line);
+}
+.app .profile-photo-av {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex: none;
+}
+.app .profile-photo-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.app .explorer-tour {
+  margin-top: 16px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--surface-card);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: var(--surface-hi), 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+.app .explorer-tour.is-collapsed {
+  padding: 10px 14px;
+}
+.app .explorer-tour-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.app .explorer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.app .explorer-badge svg.i { width: 14px; height: 14px; }
+.app .explorer-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-hi);
+  margin-top: 8px;
+}
+.app .explorer-sub {
+  font-size: 13px;
+  color: var(--text-2);
+  margin: 4px 0 0;
+  line-height: 1.48;
+}
+.app .explorer-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.app .explorer-step {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface-well);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color var(--motion), border-color var(--motion);
+}
+.app .explorer-step:hover { background: var(--surface-hover); }
+.app .explorer-step.is-done { color: var(--text-2); }
+.app .explorer-chk {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--surface-card);
+  border: 1px solid var(--line-2);
+  font: 600 11px/1 var(--mono);
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+}
+.app .explorer-step.is-done .explorer-chk {
+  background: var(--ok);
+  border-color: transparent;
+  color: #041A0C;
+}
+.app .explorer-chk svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
+.app .explorer-go { color: var(--text-3); display: inline-flex; align-items: center; }
+.app .explorer-go svg.i { width: 14px; height: 14px; }
+.app .explorer-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
