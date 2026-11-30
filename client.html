@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#050707">
+<meta name="theme-color" content="#08090A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -493,8 +493,22 @@ const ICONS = {
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+
+function relDay(s) {
+  if (!s) return '—';
+  const d = parseYmd(s), t = new Date();
+  const diff = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - d) / DAY_MS);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  if (diff === -1) return 'Tomorrow';
+  return d.toLocaleDateString('en-US', d.getFullYear() === t.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function fullDay(s) {
+  return s ? parseYmd(s).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : '';
+}
 
 let toastTimer;
 function toast(msg) {
@@ -1605,6 +1619,11 @@ async function saveMeasurement(form) {
 function updateChip() {
   const el = document.getElementById('sync-chip');
   if (!el) return;
+  if (S.refreshing) {
+    el.dataset.state = 'syncing';
+    el.querySelector('span:last-child').textContent = 'Syncing…';
+    return;
+  }
   el.dataset.state = S.mode === 'demo' ? 'pending' : S.syncState;
   el.querySelector('span:last-child').textContent = S.mode === 'demo' ? 'Demo' : S.syncState === 'syncing' ? 'Saving…' : S.syncState === 'error' ? 'Retry' : 'Synced';
 }
@@ -2269,6 +2288,7 @@ function viewTrain() {
         const rows = Array.from({ length: ex.sets }, (_, i) => getSet(S.week, S.day, ex.name, i + 1));
         const doneCount = rows.filter(r => r.done).length;
         const isDone = doneCount === ex.sets && ex.sets > 0;
+        const exPct = ex.sets ? Math.round((doneCount / ex.sets) * 100) : 0;
         const hasPR = rows.some(r => isPR(ex, r));
         const hint = nextTargetHint(ex, S.week);
         const isOpen = S.openEx === ex.name;
@@ -2287,6 +2307,7 @@ function viewTrain() {
             </span>
             <span class="ex-target num">${ex.is_extra ? `${ex.sets} sets` : `${ex.sets} × ${esc(ex.rep_label)}`}</span>
             <span class="ex-chev">${ic('chev')}</span>
+            ${doneCount > 0 && !isDone ? `<span class="ex-prog" aria-hidden="true"><i style="width:${exPct}%"></i></span>` : ''}
           </button>
           ${isOpen ? `<div class="ex-body">
             ${ex.cue || vidUrl ? `<div class="cue">
@@ -2392,8 +2413,13 @@ function viewCheckin() {
     </div>`;
   };
 
+  const todayStr = ymd(new Date());
+  const isToday = d === todayStr;
   return `<div class="view">
-    <div class="eyebrow">Daily Check-In ${row.source === 'apple_health' || row.source === 'mixed' ? '· Synced from Apple Health' : ''}</div>
+    <div class="eyebrow" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <span>Daily Check-In · ${relDay(d)}${row.source === 'apple_health' || row.source === 'mixed' ? ' · Apple Health' : ''}</span>
+      ${!isToday ? `<button type="button" class="today-jump" data-act="date-today">Back to Today</button>` : ''}
+    </div>
     <div class="date-nav">
       <button class="stepper-btn" data-act="date-prev">${ic('left')}</button>
       <div style="text-align:center">
@@ -2446,7 +2472,7 @@ function viewCheckin() {
         </div>
         <input class="text-input" name="notes" placeholder="Measurement notes…" value="${esc(curMeas.notes || '')}">
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:12px">Save measurements</button>
-      </form>` : `<div class="card-meta">${S.measurements.length ? `Last logged ${S.measurements[S.measurements.length - 1].date} · Waist ${S.measurements[S.measurements.length - 1].waist_in ?? '—'}"` : 'Track weekly waist, chest, hips, arms & private check-in photos.'}</div>`}
+      </form>` : `<div class="card-meta">${S.measurements.length ? `Last logged <time datetime="${esc(S.measurements[S.measurements.length - 1].date)}" title="${esc(fullDay(S.measurements[S.measurements.length - 1].date))}">${relDay(S.measurements[S.measurements.length - 1].date)}</time> · Waist ${S.measurements[S.measurements.length - 1].waist_in ?? '—'}"` : 'Track weekly waist, chest, hips, arms & private check-in photos.'}</div>`}
       <div class="photo-upload-row">
         <select id="photo-pose" aria-label="Photo pose">
           <option value="Front" ${S.photoPose === 'Front' ? 'selected' : ''}>Front pose</option>
@@ -2523,14 +2549,17 @@ function viewProgress() {
       ${prRows.map(r => {
         const delta = !r.isBw && r.firstE1 && r.bestE1 ? +(r.bestE1 - r.firstE1).toFixed(1) : null;
         const canChart = !r.isBw && allLifts.includes(r.name);
-        return `<button type="button" class="lift ${!isAll && S.liftSel === r.name ? 'is-sel' : ''}" ${canChart ? `data-act="pick-lift" data-v="${esc(r.name)}"` : 'style="cursor:default"'}>
+        return `<button type="button" class="lift ${canChart ? 'can-chart' : ''} ${!isAll && S.liftSel === r.name ? 'is-sel' : ''}" ${canChart ? `data-act="pick-lift" data-v="${esc(r.name)}"` : 'style="cursor:default"'}>
           <div style="min-width:0">
             <div class="lift-name" style="display:flex;align-items:center;gap:6px">${esc(r.name)}${r.isExtra ? '<span class="extra-badge">EXTRA</span>' : ''}</div>
             <div class="lift-sub">${r.bestSet ? (r.isBw ? `Best set: ${r.bestSet.reps} reps (W${r.bestSet.week})` : `Best set: ${r.bestSet.weight} lb × ${r.bestSet.reps} (W${r.bestSet.week})`) : ''} · ${r.sessions.size} session${r.sessions.size === 1 ? '' : 's'}</div>
           </div>
-          <div class="lift-e1rm num">
-            <div>${r.isBw ? `${r.bestSet?.reps ?? 0} reps` : `${fmt(r.bestE1, 0)} lb e1RM`}</div>
-            ${delta != null && delta > 0 ? `<div class="lift-sub delta-up">+${fmt(delta, 1)} lb PR</div>` : (canChart ? `<div class="lift-sub">Tap to chart</div>` : '')}
+          <div class="lift-right">
+            <div class="lift-e1rm num">
+              <div>${r.isBw ? `${r.bestSet?.reps ?? 0} reps` : `${fmt(r.bestE1, 0)} lb e1RM`}</div>
+              ${delta != null && delta > 0 ? `<div class="lift-sub delta-up">+${fmt(delta, 1)} lb PR</div>` : ''}
+            </div>
+            ${canChart ? `<span class="lift-chev" aria-hidden="true">${ic('right')}</span>` : ''}
           </div>
         </button>`;
       }).join('')}
@@ -2553,11 +2582,11 @@ function viewProgress() {
       ${firstPh ? `<div class="photo-compare">
         <div class="photo-slot">
           ${S.photoUrls[firstPh.id] ? `<img src="${esc(S.photoUrls[firstPh.id])}" alt="Baseline ${esc(S.photoPose)}">` : '<div class="empty">Loading…</div>'}
-          <div class="photo-cap"><span>Baseline · <span class="num">${esc(firstPh.date)}</span></span></div>
+          <div class="photo-cap"><span>Baseline · <span class="num">${esc(relDay(firstPh.date))}</span></span></div>
         </div>
         <div class="photo-slot">
           ${lastPh && S.photoUrls[lastPh.id] ? `<img src="${esc(S.photoUrls[lastPh.id])}" alt="Latest ${esc(S.photoPose)}">` : '<div class="empty" style="padding:60px 12px">Upload another photo in Check-in to compare side-by-side</div>'}
-          <div class="photo-cap"><span>Latest · <span class="num">${lastPh ? esc(lastPh.date) : '—'}</span></span></div>
+          <div class="photo-cap"><span>Latest · <span class="num">${lastPh ? esc(relDay(lastPh.date)) : '—'}</span></span></div>
         </div>
       </div>` : `<div class="empty">No ${esc(S.photoPose)} photos uploaded yet.</div>`}
     </div>` : ''}
@@ -2566,7 +2595,7 @@ function viewProgress() {
     <div class="card">
       ${S.measurements.slice(-4).reverse().map(m => `<div class="lift" style="cursor:default">
         <div>
-          <div class="lift-name">${esc(m.date)} ${m.photo_url ? `· <a href="${esc(m.photo_url)}" target="_blank" style="color:var(--accent);font-size:12px">Photos</a>` : ''}</div>
+          <div class="lift-name"><time datetime="${esc(m.date)}" title="${esc(fullDay(m.date))}">${esc(relDay(m.date))}</time> ${m.photo_url ? `· <a href="${esc(m.photo_url)}" target="_blank" style="color:var(--accent);font-size:12px">Photos</a>` : ''}</div>
           <div class="lift-sub">${m.notes ? esc(m.notes) : 'Body measurements'}</div>
         </div>
         <div class="lift-e1rm num" style="font-size:12.5px;color:var(--text-2)">W ${m.waist_in ?? '—'}" · C ${m.chest_in ?? '—'}" · A ${m.arms_in ?? '—'}"</div>
@@ -2631,6 +2660,10 @@ function renderSettingsSheet() {
           <button type="button" class="btn btn-primary btn-sm" data-act="share-ref">Share</button>
         </div>
       </div>
+      <div class="sheet-row" style="margin-bottom:12px">
+        <span style="font-size:12.5px;color:var(--text-2)">Program &amp; check-in sync</span>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="refresh-client">${ic('refresh')}Sync latest</button>
+      </div>
       <div class="sheet-row">
         <span style="font-size:12.5px;color:var(--text-3)">${S.mode === 'demo' ? 'Demo mode' : esc(S.user?.email || '')}</span>
         <div style="display:flex;gap:14px;align-items:center">
@@ -2675,6 +2708,13 @@ function renderFutureWeekModal() {
   </dialog>`;
 }
 
+function setClientRefreshing(on) {
+  S.refreshing = on;
+  const m = document.getElementById('main-slot');
+  if (m) { m.classList.toggle('is-refreshing', on); m.setAttribute('aria-busy', on ? 'true' : 'false'); }
+  updateChip();
+}
+
 function render(isTabSwitch = false) {
   const root = document.getElementById('root');
   if (S.mode === 'loading' || (S.mode !== 'auth' && !S.client)) {
@@ -2690,6 +2730,7 @@ function render(isTabSwitch = false) {
   const existingMain = document.getElementById('main-slot');
   if (existingMain && root.dataset.cid === String(c.id)) {
     existingMain.innerHTML = mainHtml;
+    existingMain.classList.toggle('is-refreshing', !!S.refreshing);
     if (isTabSwitch) existingMain.firstElementChild?.classList.add('view-enter');
     document.querySelectorAll('[data-act="tab"]').forEach(b => b.setAttribute('aria-current', b.dataset.v === S.tab ? 'page' : 'false'));
     const sub = document.getElementById('hdr-sub');
@@ -2721,7 +2762,7 @@ function render(isTabSwitch = false) {
         <select id="coach-switch">${S.allClients.map(cl => `<option value="${cl.id}" ${cl.id === c.id ? 'selected' : ''}>${esc(cl.full_name)}</option>`).join('')}</select>
         <a href="coach.html">Coach Dashboard →</a>
       </div>` : ''}
-      <main id="main-slot">${mainHtml}</main>
+      <main id="main-slot"${S.refreshing ? ' class="is-refreshing" aria-busy="true"' : ''}>${mainHtml}</main>
       <div id="dock-host"></div>
       <nav class="tabbar">
         <button class="tab" data-act="tab" data-v="train" aria-current="${S.tab === 'train' ? 'page' : 'false'}">${ic('train')}Train</button>
@@ -2793,10 +2834,10 @@ document.addEventListener('click', async e => {
     render();
   }
   else if (act === 'tab') { S.tab = v; render(true); window.scrollTo(0, 0); }
-  else if (act === 'day') { S.day = v; S.openEx = null; S.showExtraForm = false; render(); }
-  else if (act === 'wk-prev') { S.week = Math.max(1, S.week - 1); S.showExtraForm = false; render(); }
-  else if (act === 'wk-next') { S.week = Math.min(S.client.weeks || 8, S.week + 1); S.showExtraForm = false; render(); }
-  else if (act === 'wk-cur') { S.week = currentWeek(S.client); S.showExtraForm = false; render(); }
+  else if (act === 'day') { S.day = v; S.openEx = null; S.showExtraForm = false; render(true); }
+  else if (act === 'wk-prev') { S.week = Math.max(1, S.week - 1); S.showExtraForm = false; render(true); }
+  else if (act === 'wk-next') { S.week = Math.min(S.client.weeks || 8, S.week + 1); S.showExtraForm = false; render(true); }
+  else if (act === 'wk-cur') { S.week = currentWeek(S.client); S.showExtraForm = false; render(true); }
   else if (act === 'fw-confirm') {
     S.confirmedFutureWeeks[S.week] = true;
     document.getElementById('future-wk-modal')?.close();
@@ -2934,8 +2975,25 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'rest-add') { addRestSeconds(15); }
   else if (act === 'rest-close') { S.rest = null; clearInterval(restInt); restInt = null; renderDock(); }
-  else if (act === 'date-prev') { S.checkDate = ymd(new Date(parseYmd(S.checkDate).getTime() - DAY_MS)); render(); }
-  else if (act === 'date-next') { S.checkDate = ymd(new Date(parseYmd(S.checkDate).getTime() + DAY_MS)); render(); }
+  else if (act === 'date-prev') { S.checkDate = ymd(new Date(parseYmd(S.checkDate).getTime() - DAY_MS)); render(true); }
+  else if (act === 'date-next') { S.checkDate = ymd(new Date(parseYmd(S.checkDate).getTime() + DAY_MS)); render(true); }
+  else if (act === 'date-today') { S.checkDate = ymd(new Date()); render(true); }
+  else if (act === 'refresh-client') {
+    if (S.refreshing) return;
+    document.getElementById('settings-sheet')?.close();
+    const prevSync = S.syncState;
+    S.syncState = 'syncing';
+    const t0 = performance.now();
+    setClientRefreshing(true);
+    try {
+      if (S.mode !== 'demo' && S.client) await loadClientBundle(S.client);
+    } finally {
+      await new Promise(r => setTimeout(r, Math.max(0, 450 - (performance.now() - t0))));
+      S.syncState = S.mode === 'demo' ? prevSync : 'ok';
+      setClientRefreshing(false);
+    }
+    toast(S.mode === 'demo' ? 'Demo protocol synced' : 'Synced latest from coach');
+  }
   else if (act === 'step') {
     const k = btn.dataset.k, delta = Number(btn.dataset.d);
     const rule = NUM_RULES['chk_' + k];
