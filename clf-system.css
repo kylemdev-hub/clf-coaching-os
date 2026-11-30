@@ -1122,3 +1122,530 @@ html:has(.app), body:has(> .app) { background: #08090A; }
   margin-top: 12px;
 }
 
+
+/* ==========================================================================
+   15. Mobile Website App-Grade Lockdown, Tactile Surface Parity & Scaling
+   Brings native iOS TestFlight stability (zero horizontal/diagonal swipe
+   wobble, zero pinch-zoom drift, zero overflow) and flagship v2 surfaces +
+   mobile proportions to all 10 public website pages.
+   ========================================================================== */
+
+/* 15a. Authoritative Post-Inline <style> Touch-Axis & Viewport Clipping */
+html,
+body {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip !important;
+  overscroll-behavior-x: none !important;
+  touch-action: pan-y !important;
+}
+
+body.landing,
+body.site,
+body.page,
+body.clf-doc,
+.page,
+.bio-shell,
+main,
+footer,
+section,
+.bf-bar {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+header,
+main,
+footer,
+section,
+article,
+nav,
+form,
+div,
+p,
+ul,
+ol,
+li,
+h1,
+h2,
+h3,
+h4,
+img,
+svg {
+  touch-action: pan-y;
+}
+
+a,
+button,
+summary,
+label,
+input:not([type="range"]),
+select,
+textarea,
+[role="button"],
+[role="tab"] {
+  touch-action: pan-y !important;
+}
+
+/* Preserve smooth horizontal touch scrolling ONLY on intentional strips */
+.lift-pills,
+.lift-pills *,
+.tabs,
+.tabs *,
+.roster-tabs,
+.roster-tabs *,
+.coach-bar,
+.coach-bar *,
+.table-wrap,
+.table-wrap * {
+  touch-action: pan-x pan-y !important;
+  overscroll-behavior-x: contain;
+}
+@media (max-width: 820px) {
+  .coach .side,
+  .coach .side * {
+    touch-action: pan-x pan-y !important;
+  }
+}
+input[type="range"] {
+  touch-action: pan-x !important;
+}
+video {
+  touch-action: manipulation !important;
+}
+
+/* 15b. Intrinsic Flex/Grid Overflow Safeguards Across All Website Pages */
+.hero > *,
+.bento > *,
+.steps > *,
+.pricing > *,
+.coach-band > *,
+.nl-band > *,
+.nl-form > *,
+.foot-grid > *,
+.t-feature > *,
+.t-grid > *,
+.p-grid > *,
+.about-hero > *,
+.pillars > *,
+.who-grid > *,
+.contact-grid > *,
+.quick-strip > *,
+.field-row > *,
+.grid-2 > *,
+.grid-3 > *,
+.grid-4 > *,
+.plan-pick > *,
+.prize-grid > *,
+.partner-grid > *,
+.stack,
+.card,
+.plan,
+.tile,
+.p-card,
+.t-card,
+.email-bar {
+  min-width: 0;
+}
+
+.landing .plan-top {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.landing .pc-row {
+  gap: 12px;
+  align-items: baseline;
+}
+.landing .pc-row span {
+  min-width: 0;
+}
+.landing .pc-row b {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.clf-doc p,
+.clf-doc li,
+.clf-doc a,
+.faq-body,
+.legal-box {
+  overflow-wrap: anywhere;
+}
+
+/* 15c. Tactile Performance Surface Hierarchy & Sans Hero Metrics on Website */
+.landing,
+.site,
+.page,
+.bio-shell,
+.clf-doc {
+  --bg: #08090A;
+  --surface: #111317;
+  --surface-2: #181B21;
+  --surface-3: #1E222A;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.12);
+  --text: #F0F2F5;
+  --text-2: #9AA4B2;
+  --text-3: #697384;
+}
+
+body.landing,
+body.site,
+body.page,
+body.clf-doc,
+.landing,
+.site,
+.page,
+.bio-shell,
+.clf-doc {
+  background: #08090A;
+  color: #F0F2F5;
+}
+
+.landing .nav,
+.site .nav {
+  background: rgba(13, 15, 18, 0.88);
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+.landing .mob-nav,
+.site .mob-nav {
+  background: #0D0F12;
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+.landing .preview-card,
+.landing .tile,
+.landing .plan,
+.landing .plan.featured,
+.landing .coach-band,
+.landing .nl-band,
+.landing .t-feature,
+.landing .t-card,
+.landing .p-card,
+.site .photo-card,
+.site .pillar,
+.site .who-card,
+.site .cta-band,
+.site .nl-band,
+.site .card,
+.site .form-card,
+.site .q-card,
+.page .card,
+.bio-shell .link-card:not(.primary),
+.bio-shell .nl-card,
+.bio-shell .p-tile,
+.clf-doc .card,
+body.clf-doc-card .wrap {
+  background: #111317;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.landing .plan.featured {
+  border-color: rgba(45, 212, 191, 0.28);
+  box-shadow: inset 0 2px 0 var(--clf-accent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.landing .nl-form input,
+.site .nl-form input,
+.site input:not([type="checkbox"]):not([type="radio"]),
+.site select,
+.site textarea,
+.site .email-bar,
+.page .field input,
+.page .field select,
+.page .field textarea,
+.page .legal-box,
+.page .clk-box,
+.bio-shell .nl-row input {
+  background: #050608;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.landing h1,
+.landing h2,
+.landing h3,
+.site h1,
+.site h2,
+.site h3,
+.page h1,
+.page h2,
+.bio-shell h1,
+.clf-doc h1,
+.clf-doc h2 {
+  color: #F0F2F5;
+}
+
+/* Geometric sans-serif hero readouts on website (matches App v2 & Coach v2) */
+.landing .stat b,
+.landing .pc-big strong,
+.landing .plan-price strong,
+.landing .bf-strike,
+.page .stat-v,
+.page .plan-opt-price,
+.page .plan-opt-price *,
+.page .clk-num {
+  font-family: var(--clf-font);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.03em;
+  color: #F0F2F5;
+}
+.landing .bf-strike,
+.page .plan-opt-price s,
+.page .plan-opt-price span {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.page .stat-tile.hi .stat-v,
+.page .plan-opt-price {
+  color: var(--clf-accent-text);
+}
+
+/* 15d. Native-App Mobile Website Scaling & Proportions (iPhone / Android) */
+@media (max-width: 600px) {
+  /* Compact native 56px top navigation bar */
+  .landing .nav-in,
+  .site .nav-in {
+    height: 56px;
+    gap: 10px;
+  }
+  .landing .mark,
+  .site .mark,
+  .page .mark,
+  .clf-doc .mark,
+  .clf-doc .brand img {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+  .landing .brand,
+  .site .brand,
+  .page .brand {
+    gap: 9px;
+    min-width: 0;
+  }
+  .landing .brand-name,
+  .site .brand-name,
+  .page .brand-name {
+    font-size: 14.5px;
+    white-space: nowrap;
+  }
+  .landing .brand-sub,
+  .site .brand-sub,
+  .page .brand-sub {
+    font-size: 11px;
+  }
+  .landing .nav-act .btn,
+  .site .nav-act .btn {
+    height: 36px;
+    padding: 0 13px;
+    font-size: 13px;
+  }
+  .landing .menu-btn,
+  .site .menu-btn {
+    width: 36px;
+    height: 36px;
+    flex: none;
+  }
+  .landing .bf-bar {
+    padding: calc(8px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 8px calc(14px + env(safe-area-inset-left));
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  /* Tight app-grade hero & section cadence */
+  .landing .hero {
+    padding: 26px 0 30px;
+    gap: 24px;
+  }
+  .landing .eyebrow {
+    margin-bottom: 12px;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+  }
+  .landing .hero h1 {
+    font-size: clamp(27px, 7.4vw, 32px);
+    line-height: 1.06;
+    letter-spacing: -0.032em;
+    font-weight: 600;
+  }
+  .landing .hero-copy {
+    font-size: 15px;
+    line-height: 1.55;
+    margin: 12px 0 20px;
+  }
+  .landing .hero-cta,
+  .site .cta-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .landing .hero-cta .btn,
+  .site .cta-row .btn {
+    width: 100%;
+    height: 46px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+  .landing .stats {
+    margin-top: 24px;
+    padding-top: 18px;
+  }
+  .landing .stat {
+    padding: 0 10px;
+  }
+  .landing .stat:first-child {
+    padding-left: 0;
+  }
+  .landing .stat b {
+    font-size: 18px;
+  }
+  .landing .stat span {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+
+  /* Preview card & section cards scaled to match Client App v2 */
+  .landing .preview-card {
+    padding: 18px 16px;
+  }
+  .landing .pc-top {
+    gap: 8px;
+    flex-wrap: nowrap;
+    margin-bottom: 12px;
+  }
+  .landing .pc-title {
+    font-size: 12.5px;
+    min-width: 0;
+  }
+  .landing .pc-row {
+    font-size: 12px;
+  }
+  .landing .pc-big strong {
+    font-size: 28px;
+  }
+  .landing .sec {
+    padding-top: 48px !important;
+  }
+  .landing .sec-head,
+  .site .sec-head {
+    margin-bottom: 20px;
+  }
+  .landing .sec h2,
+  .site .sec h2 {
+    font-size: clamp(23px, 6.4vw, 28px);
+    line-height: 1.12;
+  }
+  .landing .bento .tile,
+  .landing .bento .tile:first-child,
+  .landing .plan,
+  .landing .coach-band,
+  .landing .nl-band,
+  .landing .t-feature,
+  .landing .t-card,
+  .landing .p-card,
+  .site .pillar,
+  .site .who-card,
+  .site .cta-band,
+  .site .nl-band,
+  .site .card,
+  .site .form-card,
+  .page .card {
+    padding: 18px 16px;
+  }
+  .landing .plan-price strong {
+    font-size: 34px;
+  }
+  .landing footer,
+  .site footer {
+    margin-top: 40px;
+    padding-top: 32px;
+  }
+
+  /* About & Contact mobile scaling */
+  .site .about-hero {
+    padding: 24px 0 24px;
+    gap: 22px;
+  }
+  .site h1 {
+    font-size: clamp(28px, 7.6vw, 34px);
+  }
+  .site .lead {
+    font-size: 15.5px;
+  }
+  .site .story p {
+    font-size: 14.5px;
+    line-height: 1.6;
+  }
+  .site .sec {
+    padding: 34px 0;
+  }
+  .site .page-head {
+    padding: 24px 0 18px;
+  }
+  .site .page-head p {
+    font-size: 14.5px;
+    line-height: 1.55;
+  }
+
+  /* Funnel pages (expo, giveaway, apply) native app framing */
+  .page,
+  body.page {
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(44px + env(safe-area-inset-bottom));
+  }
+  .page h1 {
+    font-size: clamp(22px, 6.2vw, 26px);
+    line-height: 1.14;
+  }
+  .page .timer-strip {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .page .clock-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .page .clk-box {
+    min-width: 0;
+    padding: 7px 6px;
+  }
+  .page .days-grid {
+    gap: 4px;
+  }
+  .page .days-grid .pill {
+    height: 38px;
+    font-size: 12px;
+  }
+
+  /* Bio hub (links.html) single-row social strip */
+  .bio-shell {
+    padding-top: calc(16px + env(safe-area-inset-top));
+  }
+  .bio-shell .socials {
+    gap: 6px;
+  }
+  .bio-shell .soc-btn {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (max-width: 359px) {
+  .landing .hero-cta,
+  .site .cta-row {
+    grid-template-columns: 1fr;
+  }
+  .bio-shell .soc-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+
