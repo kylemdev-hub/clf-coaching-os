@@ -1764,8 +1764,9 @@ function renderManageModal() {
 function buildInviteMailto(name, email) {
   const first = String(name || 'there').split(/\s+/)[0];
   const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html');
+  const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
   const subj = 'Your CLF Protocol Training App is Live';
-  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. Open this link on your phone: ${appUrl}\n2. Tap "Email Magic Link", enter this email (${email}), and tap the link in your inbox.\n3. Pin it to your Home Screen (iPhone Safari: Share -> Add to Home Screen).\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad: Download CLF Protocol on the Apple App Store: ${iosUrl}\n2. Android or Web: Open ${appUrl}\n3. Tap "Magic Link" (or Sign In), enter ${email}, and open your dashboard.\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 }
 
