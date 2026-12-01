@@ -673,7 +673,7 @@ async function copyTextWithFallback(txt) {
  * Curated Variation-Accurate Form Demo Videos (Replaces YT Search)
  * ------------------------------------------------------------------ */
 const CURATED_VIDEOS = {
-  // Core 16 Exercises (Scott / Pat PPL Protocol)
+  // Core 16 Exercises (PPL Hypertrophy Protocol)
   'flat bench press': 'https://www.youtube.com/watch?v=BbvyOxXFFHE',
   'incline db press': 'https://www.youtube.com/watch?v=xBj33JqHOPI',
   'db lateral raises': 'https://www.youtube.com/watch?v=-hyAJdSFzT4',
@@ -895,7 +895,7 @@ function makeDemoState() {
   const today = new Date();
   const start = new Date(today.getTime() - 14 * DAY_MS);
   const client = {
-    id: 'demo-charles', slug: 'charles', full_name: 'Charles Bennett',
+    id: 'demo-preview', slug: 'demo', full_name: 'Demo',
     phase: 'Phase 1', split: 'Full Body A / B / C', start_date: ymd(start), weeks: 8,
     joint_label: 'Joint comfort',
     targets: { weight: 180, calories: 2500, protein: 200, water: 100, steps: 10000, sleep: 7.5 },
@@ -999,8 +999,12 @@ function startExplorerDemo(opts = {}) {
 /* App State */
 const S = {
   mode: 'loading', // 'auth' | 'app' | 'demo'
-  authTab: 'password', // 'password' | 'signup' | 'magic'
+  authTab: 'password', // 'password' | 'signup' | 'magic' (Email Code)
   authMsg: '', authTone: '',
+  otpStep: 'request', // 'request' | 'verify'
+  otpEmail: '',
+  forcePasswordSetup: false,
+  pwSavedBanner: false,
   signupAvatar: null,
   signupGoal: 'recomp',
   signupDoneEmail: '',
@@ -1065,6 +1069,13 @@ function isNativeApp() {
   if (!cap) return false;
   if (typeof cap.isNativePlatform === 'function') return !!cap.isNativePlatform();
   return Boolean(cap.platform && cap.platform !== 'web');
+}
+
+function clientDisplayName(c) {
+  if (!c) return 'Demo';
+  if (S.mode === 'demo' && !S.explorerPreview) return 'Demo';
+  if (!S.isCoach && String(S.user?.email || '').toLowerCase() === 'clftest@clashlabfitness.com') return 'Demo';
+  return c.full_name || 'Demo';
 }
 
 function fmtTime12(hhmm) {
@@ -1797,11 +1808,72 @@ async function saveCoachOwnAvatar(payloadOrClear) {
   toast(isClear ? 'Reset to default coach photo' : 'Coach profile photo saved!');
 }
 
+async function requestLoginCode(rawEmail) {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  if (!email) { S.authMsg = 'Enter your email address first.'; S.authTone = 'bad'; render(); return; }
+  S.otpEmail = email;
+  S.authMsg = 'Sending 6-digit sign-in code…';
+  S.authTone = '';
+  S.signupDoneEmail = '';
+  render();
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify({ action: 'request_login_code', email }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 403) {
+      S.authMsg = json.error || 'This account has been suspended.';
+      S.authTone = 'bad';
+      render();
+      return;
+    }
+    if (res.ok && json.ok) {
+      S.otpStep = 'verify';
+      S.authTone = 'ok';
+      S.authMsg = `6-digit code sent to ${email}! Enter it below to sign right in.`;
+      render();
+      return;
+    }
+  } catch (_) {}
+
+  // Fallback if Edge Function has not been redeployed yet
+  const setPwUrl = `${location.origin}${location.pathname}?set_password=1`;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: setPwUrl } });
+  if (error) {
+    S.authMsg = error.message;
+    S.authTone = 'bad';
+  } else {
+    S.otpStep = 'verify';
+    S.authTone = 'ok';
+    S.authMsg = isNativeApp()
+      ? `Email sent to ${email}! Enter your 6-digit code below, or open the email link once in Safari to save a password for this app.`
+      : `Check ${email}: enter your 6-digit code below or tap the email link to sign in and set your password.`;
+  }
+  render();
+}
+
 async function initAuth() {
   try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
+  const rawHash = String(location.hash || '');
   const qs = new URLSearchParams(location.search);
+  if (qs.get('set_password') === '1' || /type=recovery/i.test(rawHash)) {
+    S.forcePasswordSetup = true;
+  }
   if (qs.get('signup') === '1' || qs.get('mode') === 'signup') S.authTab = 'signup';
+  if (qs.get('code_login') === '1') S.authTab = 'magic';
   if (!sb) { S.mode = 'auth'; S.authMsg = 'Supabase SDK failed to load.'; S.authTone = 'bad'; render(); return; }
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      S.forcePasswordSetup = true;
+      if (session?.user) {
+        S.user = session.user;
+        if (S.mode === 'auth') S.mode = 'app';
+        render();
+      }
+    }
+  });
   if (qs.get('tour') === '1') {
     startExplorerDemo({ full_name: 'Explorer Guest', goal: 'recomp' });
     return;
@@ -1825,17 +1897,20 @@ async function onSignedIn(user) {
   S.syncState = 'syncing';
   render();
 
-  // 1. Coach account check (allows viewing active clients or any ?client=slug)
+  // 1. Coach account check (allows Coach Kyle to view active clients or any ?client=slug on Web & Native App)
+  const isCoachEmail = ['kyle@clashlabfitness.com', 'clashlabfitness@gmail.com'].includes(String(user.email || '').toLowerCase());
   const { data: coachClients } = await sb.from('clients').select('*').eq('coach_id', user.id).order('created_at');
-  if (coachClients && coachClients.length > 0) {
-    const qp = new URLSearchParams(location.search).get('client');
-    const activeOnly = coachClients.filter(c => c.active !== false && !c.banned && c.account_tier !== 'explorer');
-    const chosen = coachClients.find(c => c.slug === qp) || activeOnly[0] || coachClients[0];
-    S.isCoach = true;
-    S.explorerPreview = false;
-    S.allClients = chosen && !activeOnly.some(c => c.id === chosen.id) ? [chosen, ...activeOnly] : (activeOnly.length ? activeOnly : coachClients);
-    await loadClientBundle(chosen);
-    return;
+  if ((coachClients && coachClients.length > 0) || isCoachEmail) {
+    if (coachClients && coachClients.length > 0) {
+      const qp = new URLSearchParams(location.search).get('client');
+      const activeOnly = coachClients.filter(c => c.active !== false && !c.banned && c.account_tier !== 'explorer');
+      const chosen = coachClients.find(c => c.slug === qp) || activeOnly[0] || coachClients[0];
+      S.isCoach = true;
+      S.explorerPreview = false;
+      S.allClients = chosen && !activeOnly.some(c => c.id === chosen.id) ? [chosen, ...activeOnly] : (activeOnly.length ? activeOnly : coachClients);
+      await loadClientBundle(chosen);
+      return;
+    }
   }
 
   // 2. Consume any pending self-serve signup metadata / avatar from localStorage
@@ -2600,9 +2675,33 @@ function renderClientWinCard() {
 /* ------------------------------------------------------------------ *
  * Views
  * ------------------------------------------------------------------ */
+function viewSetPassword() {
+  const email = S.user?.email || '';
+  return `<div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">
+        <div><h1 class="auth-title">Set App Password</h1><div class="brand-sub">CLF Protocol · iOS, Android &amp; Web</div></div>
+      </div>
+      <p class="auth-sub">Create a password for <b>${esc(email)}</b> so you can sign directly into the CLF Protocol iPhone &amp; iPad app (with Face ID / Keychain) anytime.</p>
+      <form id="set-pw-form">
+        <label class="field"><span>New password (6+ characters)</span><input name="password" type="password" required minlength="6" placeholder="Create password (6+ chars)" autocomplete="new-password"></label>
+        <label class="field"><span>Confirm password</span><input name="confirm_password" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password"></label>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">Save Password &amp; Continue</button>
+      </form>
+      <div class="auth-msg ${S.authTone}">${esc(S.authMsg)}</div>
+      <div class="auth-foot">
+        <span style="font-size:12px;color:var(--text-3)">Already set your password?</span>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="skip-set-pw">Continue to App</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function viewAuth() {
   const isSignup = S.authTab === 'signup';
   const isMagic = S.authTab === 'magic';
+  const isVerifyOtp = isMagic && S.otpStep === 'verify';
   const goals = [
     ['cut', 'Drop Body Fat'],
     ['recomp', 'Build Lean Muscle'],
@@ -2617,11 +2716,13 @@ function viewAuth() {
       </div>
       <p class="auth-sub">${isSignup
         ? 'Create a free account to tour CLF Protocol, test the workout logger &amp; rest timer, and unlock your custom macro blueprint.'
-        : 'Sign in to log workouts, 30-second daily check-ins, and strength PRs, or create a free Explorer account.'}</p>
+        : isMagic
+          ? 'Get a 6-digit code in your inbox to sign right in without leaving this screen (and optionally save a password for Face ID).'
+          : 'Sign in with your email and password, or tap Email Code if this is your first time opening the app.'}</p>
       <div class="auth-tabs auth-tabs-3" role="tablist">
         <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Sign In</button>
         <button type="button" data-act="auth-tab" data-v="signup" aria-selected="${isSignup}">Create Account</button>
-        <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Magic Link</button>
+        <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Email Code</button>
       </div>
       <form id="auth-form">
         ${isSignup ? `
@@ -2640,8 +2741,19 @@ function viewAuth() {
           </div>
           <label class="field"><span>Full name</span><input name="full_name" type="text" required maxlength="80" placeholder="Your full name" autocomplete="name"></label>
         ` : ''}
-        <label class="field"><span>Email</span><input name="email" type="email" required placeholder="you@example.com" autocomplete="email"></label>
+        <label class="field">
+          <span style="display:flex;justify-content:space-between;align-items:center">
+            <span>Email</span>
+            ${isVerifyOtp ? `<button type="button" class="link-btn" style="font-size:11.5px" data-act="otp-reset">Change email</button>` : ''}
+          </span>
+          <input name="email" id="auth-email-input" type="email" required placeholder="you@example.com" value="${esc(S.otpEmail || '')}" ${isVerifyOtp ? 'readonly style="opacity:.8"' : ''} autocomplete="email">
+        </label>
         ${!isMagic ? `<label class="field"><span>Password</span><input name="password" type="password" required minlength="6" placeholder="${isSignup ? 'Create password (6+ chars)' : '••••••••'}" autocomplete="${isSignup ? 'new-password' : 'current-password'}"></label>` : ''}
+        ${S.authTab === 'password' ? `<div style="display:flex;justify-content:flex-end;margin-top:6px"><button type="button" class="link-btn" style="font-size:12px" data-act="forgot-pw">First time or forgot password? Get 6-digit code &rarr;</button></div>` : ''}
+        ${isVerifyOtp ? `
+          <label class="field"><span>6-Digit Sign-In Code</span><input name="otp_code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="000000" autocomplete="one-time-code" style="letter-spacing:.22em;font-weight:700;font-size:18px;text-align:center"></label>
+          <label class="field"><span>Save a password for next time <span style="font-weight:400;color:var(--text-3)">(optional)</span></span><input name="new_password" type="password" minlength="6" placeholder="Create password (6+ chars) for Face ID" autocomplete="new-password"></label>
+        ` : ''}
         ${isSignup ? `
           <div class="field">
             <span>Primary goal</span>
@@ -2650,7 +2762,9 @@ function viewAuth() {
             </div>
           </div>
         ` : ''}
-        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${isSignup ? 'Create Free Account' : isMagic ? 'Send Magic Link' : 'Sign In'}</button>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${isSignup ? 'Create Free Account' : isVerifyOtp ? 'Verify Code & Sign In' : isMagic ? 'Send 6-Digit Code' : 'Sign In'}</button>
+        ${isMagic && !isVerifyOtp ? `<div style="text-align:center;margin-top:10px"><button type="button" class="link-btn" style="font-size:12px" data-act="otp-have-code">Already have a 6-digit code? Enter it now</button></div>` : ''}
+        ${isVerifyOtp ? `<div style="text-align:center;margin-top:10px"><button type="button" class="link-btn" style="font-size:12px" data-act="otp-resend">Resend 6-digit code</button></div>` : ''}
         ${isSignup ? `<div style="text-align:center;font-size:11.5px;color:var(--text-3);margin-top:8px">Free Explorer access · No credit card required</div>` : ''}
       </form>
       <div class="auth-msg ${S.authTone}">${esc(S.authMsg)}</div>
@@ -3145,6 +3259,7 @@ function viewChat() {
 
 function renderSettingsSheet() {
   const c = S.client;
+  const dispName = clientDisplayName(c);
   const ref = buildClientReferralLinks();
   const endpoint = `${SUPABASE_URL}/rest/v1/rpc/sync_apple_health`;
   const coachAv = getCoachAvatarUrl();
@@ -3156,11 +3271,11 @@ function renderSettingsSheet() {
       <div class="profile-photo-card">
         <div class="profile-photo-av" id="settings-avatar-preview">
           ${c?.avatar_url
-            ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'Profile')}">`
-            : `<span>${initials(c?.full_name)}</span>`}
+            ? `<img src="${esc(c.avatar_url)}" alt="${esc(dispName)}">`
+            : `<span>${initials(dispName)}</span>`}
         </div>
         <div style="min-width:0;flex:1">
-          <div style="font-size:14px;font-weight:600;color:var(--text)">${esc(c?.full_name || 'Member')}</div>
+          <div style="font-size:14px;font-weight:600;color:var(--text)">${esc(dispName)}</div>
           <div style="font-size:12px;color:var(--text-3);margin-top:2px">${S.isCoach ? 'Selected Client Profile Photo' : (isExplorerAccount() ? 'Explorer Free Account' : esc(c?.phase || '1-on-1 Coaching'))}</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
             <label class="btn btn-secondary btn-sm" style="cursor:pointer;position:relative" for="profile-avatar-input">${ic('camera')}${c?.avatar_url ? 'Change Photo' : 'Add Photo'}<input type="file" id="profile-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*"></label>
@@ -3183,6 +3298,14 @@ function renderSettingsSheet() {
           <div id="coach-avatar-status" class="avatar-status"></div>
         </div>
       </div>` : ''}
+      ${S.mode === 'app' ? `<div class="sheet-divider"></div>
+      <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px">App Sign-In Password</div>
+      <p style="font-size:12px;color:var(--text-3);margin:0 0 8px;line-height:1.45">Set or update your password for <b>${esc(S.user?.email || '')}</b> so you can sign right into the iOS &amp; Android app with Face ID.</p>
+      <form id="sheet-pw-form" style="display:flex;gap:8px;align-items:center">
+        <input name="password" type="password" minlength="6" required placeholder="New password (6+ chars)" autocomplete="new-password" style="flex:1;min-width:0;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:0 12px;font-size:13px">
+        <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 14px">Save</button>
+      </form>
+      <div id="sheet-pw-status" class="avatar-status"></div>` : ''}
       <div class="sheet-divider"></div>
       <div style="font-size:13px;font-weight:600;color:var(--text)">Apple Health Shortcut</div>
       <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 12px;line-height:1.5">
@@ -3266,16 +3389,23 @@ function setClientRefreshing(on) {
 
 function render(isTabSwitch = false) {
   const root = document.getElementById('root');
+  if (S.forcePasswordSetup && S.user) {
+    root.dataset.cid = '';
+    root.innerHTML = viewSetPassword();
+    return;
+  }
   if (S.mode === 'loading' || (S.mode !== 'auth' && !S.client)) {
     root.innerHTML = `<div class="auth-wrap" style="text-align:center;color:var(--text-3)">Loading CLF Protocol…</div>`;
     return;
   }
   if (S.mode === 'auth') {
+    root.dataset.cid = '';
     root.innerHTML = viewAuth();
     return;
   }
   if (S.tab === 'progress') S.tourVisitedProgress = true;
   const c = S.client;
+  const dispName = clientDisplayName(c);
   const subLabel = isExplorerAccount() ? `Explorer Tour · ${c.split || 'Sample Split'}` : `${c.phase} · Week ${S.week} of ${c.weeks || 8}`;
   const mainHtml = S.tab === 'train' ? viewTrain() : S.tab === 'checkin' ? viewCheckin() : S.tab === 'chat' ? viewChat() : viewProgress();
   const existingMain = document.getElementById('main-slot');
@@ -3294,11 +3424,11 @@ function render(isTabSwitch = false) {
         <div class="brand">
           <button type="button" class="hdr-avatar-btn" data-act="open-sheet" aria-label="Open profile settings">
             ${c.avatar_url
-              ? `<img class="mark avatar-mark" src="${esc(c.avatar_url)}" alt="${esc(c.full_name)}" width="42" height="42">`
+              ? `<img class="mark avatar-mark" src="${esc(c.avatar_url)}" alt="${esc(dispName)}" width="42" height="42">`
               : `<img class="mark" src="email-logo.png" alt="CLF Protocol" width="44" height="44">`}
           </button>
           <div style="min-width:0">
-            <div class="brand-name">${esc(c.full_name)}</div>
+            <div class="brand-name">${esc(dispName)}</div>
             <div class="brand-sub" id="hdr-sub">${esc(subLabel)}</div>
           </div>
         </div>
@@ -3312,6 +3442,13 @@ function render(isTabSwitch = false) {
           <span class="dot"></span><span>${S.mode === 'demo' ? 'Demo' : S.syncState === 'syncing' ? 'Saving…' : S.syncState === 'error' ? 'Retry' : 'Synced'}</span>
         </button>
       </header>
+      ${S.pwSavedBanner && !isNativeApp() ? `<div style="max-width:740px;margin:12px auto 0;padding:12px 16px;border-radius:12px;background:rgba(37,214,178,.1);border:1px solid rgba(37,214,178,.35);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px">
+        <span style="color:var(--text)"><b>Password saved!</b> You can now sign right into the CLF Protocol iOS app with your email &amp; password.</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <a class="btn btn-primary btn-sm" href="https://apps.apple.com/us/app/clf-protocol/id6840378009" target="_blank" rel="noopener">Open in App Store &rarr;</a>
+          <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="dismiss-pw-banner">Dismiss</button>
+        </div>
+      </div>` : ''}
       ${S.isCoach && S.allClients.length >= 1 ? `<div class="coach-bar">
         <span>Viewing:</span>
         <select id="coach-switch">${S.allClients.map(cl => `<option value="${cl.id}" ${cl.id === c.id ? 'selected' : ''}>${esc(cl.full_name)}</option>`).join('')}</select>
@@ -3376,7 +3513,58 @@ document.addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act, v = btn.dataset.v;
-  if (act === 'auth-tab') { S.authTab = v; S.authMsg = ''; S.signupDoneEmail = ''; render(); }
+  if (act === 'auth-tab') {
+    const curTyped = document.getElementById('auth-email-input')?.value?.trim();
+    if (curTyped) S.otpEmail = curTyped;
+    S.authTab = v; S.otpStep = 'request'; S.authMsg = ''; S.signupDoneEmail = ''; render();
+  }
+  else if (act === 'forgot-pw') {
+    const curTyped = document.getElementById('auth-email-input')?.value?.trim();
+    if (curTyped) S.otpEmail = curTyped;
+    S.authTab = 'magic';
+    S.otpStep = 'request';
+    S.authMsg = '';
+    if (S.otpEmail && S.otpEmail.includes('@')) {
+      await requestLoginCode(S.otpEmail);
+    } else {
+      render();
+      document.getElementById('auth-email-input')?.focus();
+    }
+  }
+  else if (act === 'otp-have-code') {
+    const curTyped = document.getElementById('auth-email-input')?.value?.trim();
+    if (!curTyped || !curTyped.includes('@')) {
+      S.authMsg = 'Enter your email address above first, then tap here to enter your 6-digit code.';
+      S.authTone = 'bad';
+      render();
+      return;
+    }
+    S.otpEmail = curTyped.toLowerCase();
+    S.otpStep = 'verify';
+    S.authMsg = `Enter the 6-digit code sent to ${S.otpEmail}.`;
+    S.authTone = '';
+    render();
+  }
+  else if (act === 'otp-reset') {
+    S.otpStep = 'request';
+    S.authMsg = '';
+    render();
+  }
+  else if (act === 'otp-resend') {
+    await requestLoginCode(S.otpEmail || document.getElementById('auth-email-input')?.value || '');
+  }
+  else if (act === 'skip-set-pw') {
+    S.forcePasswordSetup = false;
+    S.authMsg = '';
+    try { history.replaceState(null, '', location.pathname); } catch (_) {}
+    if (!S.client && S.user) await onSignedIn(S.user);
+    else { document.getElementById('root').dataset.cid = ''; render(); }
+  }
+  else if (act === 'dismiss-pw-banner') {
+    S.pwSavedBanner = false;
+    document.getElementById('root').dataset.cid = '';
+    render();
+  }
   else if (act === 'signup-goal') {
     S.signupGoal = v || 'recomp';
     document.querySelectorAll('[data-act="signup-goal"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.signupGoal ? 'true' : 'false'));
@@ -3723,7 +3911,8 @@ document.addEventListener('click', async e => {
   else if (act === 'signout') {
     document.getElementById('settings-sheet')?.close();
     if (S.mode !== 'demo' && sb) await sb.auth.signOut();
-    S.mode = 'auth'; S.user = null; S.isCoach = false; S.explorerPreview = false; S.client = null; S.confirmedFutureWeeks = {}; S.authMsg = '';
+    S.mode = 'auth'; S.user = null; S.isCoach = false; S.explorerPreview = false; S.client = null;
+    S.otpStep = 'request'; S.forcePasswordSetup = false; S.pwSavedBanner = false; S.confirmedFutureWeeks = {}; S.authMsg = '';
     document.getElementById('root').dataset.cid = '';
     render();
   }
@@ -3821,10 +4010,47 @@ document.addEventListener('change', async e => {
 });
 
 document.addEventListener('submit', async e => {
+  if (e.target.id === 'set-pw-form') {
+    e.preventDefault();
+    const pw = e.target.elements.password?.value || '';
+    const pw2 = e.target.elements.confirm_password?.value || '';
+    if (pw.length < 6) { S.authMsg = 'Password must be at least 6 characters.'; S.authTone = 'bad'; render(); return; }
+    if (pw !== pw2) { S.authMsg = 'Passwords do not match. Please try again.'; S.authTone = 'bad'; render(); return; }
+    S.authMsg = 'Saving your password…'; S.authTone = ''; render();
+    const { data, error } = await sb.auth.updateUser({ password: pw });
+    if (error) { S.authMsg = error.message; S.authTone = 'bad'; render(); return; }
+    if (data?.user) S.user = data.user;
+    S.forcePasswordSetup = false;
+    S.pwSavedBanner = true;
+    S.authMsg = '';
+    try { history.replaceState(null, '', location.pathname); } catch (_) {}
+    toast('Password saved! Ready for iOS & Android sign-in.');
+    if (!S.client && S.user) await onSignedIn(S.user);
+    else { document.getElementById('root').dataset.cid = ''; render(); }
+    return;
+  }
+  if (e.target.id === 'sheet-pw-form') {
+    e.preventDefault();
+    const pw = e.target.elements.password?.value || '';
+    if (pw.length < 6) { setSheetAvatarStatus('sheet-pw-status', 'Password must be at least 6 characters.', 'bad'); return; }
+    setSheetAvatarStatus('sheet-pw-status', 'Saving password…');
+    const { data, error } = await sb.auth.updateUser({ password: pw });
+    if (error) {
+      setSheetAvatarStatus('sheet-pw-status', error.message || 'Could not update password.', 'bad');
+      toast(error.message || 'Password update failed');
+      return;
+    }
+    if (data?.user) S.user = data.user;
+    e.target.reset();
+    setSheetAvatarStatus('sheet-pw-status', 'Password saved! Ready for iOS & Android sign-in.', 'ok');
+    toast('Password saved!');
+    return;
+  }
   if (e.target.id === 'auth-form') {
     e.preventDefault();
     const email = e.target.elements.email.value.trim();
     const password = e.target.elements.password?.value;
+    S.otpEmail = email;
     if (S.authTab === 'signup') {
       const fullName = String(e.target.elements.full_name?.value || '').trim().slice(0, 80);
       if (!fullName) { S.authMsg = 'Please enter your name.'; S.authTone = 'bad'; render(); return; }
@@ -3845,7 +4071,7 @@ document.addEventListener('submit', async e => {
         password,
         options: {
           data: { full_name: fullName, goal: S.signupGoal || 'recomp' },
-          emailRedirectTo: location.href,
+          emailRedirectTo: `${location.origin}${location.pathname}`,
         },
       });
       if (error) {
@@ -3866,22 +4092,53 @@ document.addEventListener('submit', async e => {
       } else {
         S.signupDoneEmail = email;
         S.authTone = 'ok';
-        S.authMsg = `Account created! Check ${email} and tap the confirmation link to activate sync, or launch the interactive tour right now below.`;
+        S.authMsg = `Account created! Check ${email} to confirm, or launch the interactive tour right now below.`;
         render();
       }
       return;
     }
-    S.authMsg = S.authTab === 'magic' ? 'Sending magic link…' : 'Signing in…'; S.authTone = ''; S.signupDoneEmail = ''; render();
     if (S.authTab === 'password') {
+      S.authMsg = 'Signing in…'; S.authTone = ''; S.signupDoneEmail = ''; render();
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) { S.authMsg = error.message; S.authTone = 'bad'; render(); }
       else await onSignedIn(data.user);
-    } else {
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
-      S.authMsg = error ? error.message : 'Magic link sent! Check your email and tap the link to sign in.';
-      S.authTone = error ? 'bad' : 'ok';
-      render();
+      return;
     }
+    // Email Code tab: Step 1 (send 6-digit code) or Step 2 (verify 6-digit code in-app + optional password save)
+    if (S.otpStep !== 'verify') {
+      await requestLoginCode(email);
+      return;
+    }
+    const rawCode = String(e.target.elements.otp_code?.value || '').replace(/\D+/g, '').trim();
+    const newPw = String(e.target.elements.new_password?.value || '');
+    if (rawCode.length !== 6) {
+      S.authMsg = 'Enter the 6-digit numeric code from your email.';
+      S.authTone = 'bad';
+      render();
+      return;
+    }
+    if (newPw && newPw.length < 6) {
+      S.authMsg = 'Optional password must be at least 6 characters (or leave it blank).';
+      S.authTone = 'bad';
+      render();
+      return;
+    }
+    S.authMsg = 'Verifying 6-digit code…'; S.authTone = ''; render();
+    let vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'email' });
+    if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'magiclink' });
+    if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'signup' });
+    if (vRes.error || !vRes.data?.user) {
+      S.authMsg = vRes.error?.message || 'Invalid or expired 6-digit code. Tap Resend below for a fresh code.';
+      S.authTone = 'bad';
+      render();
+      return;
+    }
+    if (newPw.length >= 6) {
+      await sb.auth.updateUser({ password: newPw }).catch(() => {});
+      toast('Signed in & password saved!');
+    }
+    S.otpStep = 'request';
+    await onSignedIn(vRes.data.user);
   }
   if (e.target.id === 'extra-ex-form') {
     e.preventDefault();
