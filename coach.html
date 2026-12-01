@@ -768,33 +768,33 @@ function loadDemo() {
   const today = new Date(), s21 = ymd(new Date(today - 21 * DAY_MS));
   S.mode = 'demo';
   S.clients = [
-    { id:'d-scott', slug:'scott', full_name:'Scott Nassif', email:'', phase:'Phase 3', split:'Push / Pull / Legs', start_date:s21, weeks:8, targets:{ weight:205, calories:3400, protein:200, water:128, steps:10000, sleep:7.5 }, program_notes:'Shoulder-safe compound progression.', health_sync_token:'demo_scott_token' },
-    { id:'d-emily', slug:'emily', full_name:'Emily', email:'', phase:'Lean Hypertrophy', split:'Push / Pull / Legs / Upper / Lower', start_date:s21, weeks:8, targets:{ weight:128, calories:2100, protein:125, water:90, steps:8500, sleep:7.5 }, program_notes:'5-day compound lean hypertrophy split.', health_sync_token:'demo_emily_token' },
-    { id:'d-charles', slug:'charles', full_name:'Charles Bennett', email:'', phase:'Phase 1', split:'Full Body A / B / C', start_date:s21, weeks:8, targets:{ weight:180, calories:2500, protein:200, water:100, steps:10000, sleep:7.5 }, program_notes:'3-day Full Body banded & bodyweight resistance protocol.', health_sync_token:'demo_charles_token' },
+    { id:'d-demo-1', slug:'demo-1', full_name:'Demo Athlete 1', email:'', phase:'Phase 3', split:'Push / Pull / Legs', start_date:s21, weeks:8, targets:{ weight:205, calories:3400, protein:200, water:128, steps:10000, sleep:7.5 }, program_notes:'Shoulder-safe compound progression.', health_sync_token:'demo_1_token' },
+    { id:'d-demo-2', slug:'demo-2', full_name:'Demo Athlete 2', email:'', phase:'Lean Hypertrophy', split:'Push / Pull / Legs / Upper / Lower', start_date:s21, weeks:8, targets:{ weight:128, calories:2100, protein:125, water:90, steps:8500, sleep:7.5 }, program_notes:'5-day compound lean hypertrophy split.', health_sync_token:'demo_2_token' },
+    { id:'d-demo-3', slug:'demo-3', full_name:'Demo Athlete 3', email:'', phase:'Phase 1', split:'Full Body A / B / C', start_date:s21, weeks:8, targets:{ weight:180, calories:2500, protein:200, water:100, steps:10000, sleep:7.5 }, program_notes:'3-day Full Body banded & bodyweight resistance protocol.', health_sync_token:'demo_3_token' },
   ];
   S.intakes = [
-    { id:'d-in1', status:'pending', payment_status:'paid', paid_amount_cents:7500, first_name:'Jordan', last_name:'Lee', email:'jordan@example.com', age:31, height:'5\'10"', current_weight:196, goal_weight:180, injuries:'Mild right knee patellar tendonitis on deep lunges', typical_eating:'3 meals + 1 protein shake, ~80 oz water\n[Supplements: Creatine Monohydrate, Protein Powder]', supplements:['Creatine Monohydrate','Protein Powder'], equipment:['Full Gym','Dumbbells Only'], days_per_week:4, parq_answers:{q1:'no',q2:'no',q3:'no',q4:'no',q5:'no',q6:'no',q7:'no'}, medical_clearance_required:false, parq_signature:'Jordan Lee', waiver_agreed:true, waiver_signature:'Jordan Lee', signed_at:new Date().toISOString(), created_at:new Date().toISOString() },
+    { id:'d-in1', status:'pending', payment_status:'paid', paid_amount_cents:7500, first_name:'Demo', last_name:'Applicant', email:'demo.applicant@example.com', age:31, height:'5\'10"', current_weight:196, goal_weight:180, injuries:'Mild right knee patellar tendonitis on deep lunges', typical_eating:'3 meals + 1 protein shake, ~80 oz water\n[Supplements: Creatine Monohydrate, Protein Powder]', supplements:['Creatine Monohydrate','Protein Powder'], equipment:['Full Gym','Dumbbells Only'], days_per_week:4, parq_answers:{q1:'no',q2:'no',q3:'no',q4:'no',q5:'no',q6:'no',q7:'no'}, medical_clearance_required:false, parq_signature:'Demo Applicant', waiver_agreed:true, waiver_signature:'Demo Applicant', signed_at:new Date().toISOString(), created_at:new Date().toISOString() },
   ];
   S.expoLeads = [
-    { id:'d-ex1', first_name:'Marcus', email:'marcus@example.com', age:29, height_label:'6\'0"', weight_lb:208, goal_weight_lb:190, goal:'cut', days_per_week:4, calories:2290, protein_g:200, carbs_g:220, fats_g:65, water_oz:115, recommended_split:'4-Day Upper / Lower Progressive Overload', source:'booth_kiosk', drip_stage:1, converted:false, created_at:new Date(today - DAY_MS).toISOString() },
+    { id:'d-ex1', first_name:'Demo Lead', email:'demo.lead@example.com', age:29, height_label:'6\'0"', weight_lb:208, goal_weight_lb:190, goal:'cut', days_per_week:4, calories:2290, protein_g:200, carbs_g:220, fats_g:65, water_oz:115, recommended_split:'4-Day Upper / Lower Progressive Overload', source:'booth_kiosk', drip_stage:1, converted:false, created_at:new Date(today - DAY_MS).toISOString() },
   ];
   S.testimonials = [
-    { id:'d-tm1', client_id:'d-charles', quote:'Before talking to Kyle, I hit a plateau and was unable to drop any weight no matter how little I was eating. After working with him I dropped 25lbs in 3 months.', milestone:'-25 lb in 3 months', consent_verified_quote:true, created_at:new Date(today - 2 * DAY_MS).toISOString() },
+    { id:'d-tm1', client_id:'d-demo-3', quote:'Sample verified testimonial preview inside Demo Mode.', milestone:'Sample Milestone', consent_verified_quote:true, created_at:new Date(today - 2 * DAY_MS).toISOString() },
   ];
   S.autoLogs = [
-    { id:'d-al1', event_type:'stripe_paid', recipient_email:'kyle@clashlabfitness.com', subject:'Stripe Paid ($75.00): Jordan Lee', status:'sent', created_at:new Date(today - 3600000).toISOString() },
-    { id:'d-al2', event_type:'expo_blueprint', recipient_email:'marcus@example.com', subject:'Your CLF Custom Macro & Split Blueprint', status:'sent', created_at:new Date(today - DAY_MS).toISOString() },
+    { id:'d-al1', event_type:'stripe_paid', recipient_email:'kyle@clashlabfitness.com', subject:'Stripe Paid ($75.00): Demo Applicant', status:'sent', created_at:new Date(today - 3600000).toISOString() },
+    { id:'d-al2', event_type:'expo_blueprint', recipient_email:'demo.lead@example.com', subject:'Your CLF Custom Macro & Split Blueprint', status:'sent', created_at:new Date(today - DAY_MS).toISOString() },
   ];
   S.clients.forEach(c => {
-    const baseW = c.slug === 'emily' ? 125.2 : c.slug === 'scott' ? 198.4 : 193.5;
+    const baseW = c.slug === 'demo-2' ? 125.2 : c.slug === 'demo-1' ? 198.4 : 193.5;
     const chks = Array.from({ length: 14 }, (_, i) => ({
       date: ymd(new Date(today - (14 - i) * DAY_MS)),
-      weight: +(baseW + (c.slug === 'charles' ? -0.18 : 0.08) * i).toFixed(1),
+      weight: +(baseW + (c.slug === 'demo-3' ? -0.18 : 0.08) * i).toFixed(1),
       calories: c.targets.calories, protein: c.targets.protein, water_oz: c.targets.water, steps: c.targets.steps, sleep_hrs: 7.6, energy: 8, joint_comfort: 9, source: i % 2 ? 'apple_health' : 'manual', notes: ''
     }));
-    const lift = c.slug === 'charles' ? 'Banded Goblet Squats' : 'Barbell Back Squat';
-    const sets = [1, 2, 3].map(w => ({ week: w, day_name: c.slug === 'charles' ? 'Full Body A' : 'Legs', exercise_name: lift, set_num: 1, weight: (c.slug === 'emily' ? 105 : c.slug === 'charles' ? 45 : 185) + w * 5, reps: 8, rpe: 8, done: true }));
-    if (c.slug === 'emily') {
+    const lift = c.slug === 'demo-3' ? 'Banded Goblet Squats' : 'Barbell Back Squat';
+    const sets = [1, 2, 3].map(w => ({ week: w, day_name: c.slug === 'demo-3' ? 'Full Body A' : 'Legs', exercise_name: lift, set_num: 1, weight: (c.slug === 'demo-2' ? 105 : c.slug === 'demo-3' ? 45 : 185) + w * 5, reps: 8, rpe: 8, done: true }));
+    if (c.slug === 'demo-2') {
       [1, 2, 3].forEach(w => {
         for (let s = 1; s <= 3; s++) {
           sets.push({ week: w, day_name: 'Legs', exercise_name: 'Hip Abduction', set_num: s, weight: 85 + w * 5, reps: 15, rpe: 8, done: true, note: 'extra' });
@@ -806,7 +806,7 @@ function loadDemo() {
     const supplements = [
       { id: supId, client_id: c.id, name: 'Creatine Monohydrate', dosage: '5g', frequency: 'daily', timing: 'Morning', status: 'active', added_by: 'coach', coach_note: '5g daily with water for ATP saturation and rep recovery.', reminder_enabled: true, reminder_time: '08:30', started_at: supStart },
     ];
-    if (c.slug === 'emily') {
+    if (c.slug === 'demo-2') {
       supplements.push({ id: 'ds2-' + c.id, client_id: c.id, name: 'Magnesium Glycinate', dosage: '200mg', frequency: 'daily', timing: 'Evening', status: 'recommended', added_by: 'coach', coach_note: 'Take 30 mins before sleep for recovery.', reminder_enabled: true, reminder_time: '21:00', started_at: null });
     }
     const suppLogs = {};
@@ -814,24 +814,24 @@ function loadDemo() {
       if (i !== 6) suppLogs[`${supId}|${ymd(new Date(today - i * DAY_MS))}`] = true;
     }
     S.data[c.id] = {
-      exercises: [{ id: 'ex1-' + c.id, day_name: c.slug === 'charles' ? 'Full Body A' : 'Legs', day_order: 1, exercise_order: 1, name: lift, sets: 4, target_reps: 8, rep_label: '8', rest_sec: 120, is_bodyweight: false, cue: 'Control the descent and brace core.', video_url: '' }],
+      exercises: [{ id: 'ex1-' + c.id, day_name: c.slug === 'demo-3' ? 'Full Body A' : 'Legs', day_order: 1, exercise_order: 1, name: lift, sets: 4, target_reps: 8, rep_label: '8', rest_sec: 120, is_bodyweight: false, cue: 'Control the descent and brace core.', video_url: '' }],
       sets, checkins: chks,
-      measurements: [{ date: ymd(new Date(today - 7 * DAY_MS)), waist_in: c.slug === 'emily' ? 27.2 : 35.8, chest_in: 41.5, hips_in: 39.2, arms_in: 15.1, thighs_in: 23.5, photo_url: '', notes: 'Week 2 check-in' }],
+      measurements: [{ date: ymd(new Date(today - 7 * DAY_MS)), waist_in: c.slug === 'demo-2' ? 27.2 : 35.8, chest_in: 41.5, hips_in: 39.2, arms_in: 15.1, thighs_in: 23.5, photo_url: '', notes: 'Week 2 check-in' }],
       notes: [{ id: 'n-' + c.id, message: 'Strong week · keep tempo crisp on top sets.', pinned: true, created_at: new Date().toISOString() }],
       supplements, suppLogs,
     };
   });
   const expDemo = {
-    id: 'd-alex', slug: 'alex-exp', full_name: 'Alex Rivera', email: 'alex@example.com',
+    id: 'd-demo-exp', slug: 'demo-exp', full_name: 'Demo Explorer', email: 'demo.explorer@example.com',
     active: false, account_tier: 'explorer', billing_status: 'explorer', signup_goal: 'recomp',
     phase: 'Explorer Preview', split: 'Upper / Lower Sample', start_date: ymd(today), weeks: 8,
     targets: { weight: 185, calories: 2350, protein: 180, water: 100, steps: 9500, sleep: 7.5 },
     program_notes: 'Free CLF Protocol app signup (Goal: recomp).', created_at: new Date(today - 7200000).toISOString()
   };
   S.data[expDemo.id] = {
-    exercises: [{ id: 'ex1-alex', day_name: 'Upper', day_order: 1, exercise_order: 1, name: 'Incline DB Bench Press', sets: 3, target_reps: 10, rep_label: '8-10', rest_sec: 90, is_bodyweight: false, cue: 'Control a 2-second lowering.', video_url: '' }],
+    exercises: [{ id: 'ex1-exp', day_name: 'Upper', day_order: 1, exercise_order: 1, name: 'Incline DB Bench Press', sets: 3, target_reps: 10, rep_label: '8-10', rest_sec: 90, is_bodyweight: false, cue: 'Control a 2-second lowering.', video_url: '' }],
     sets: [], checkins: [], measurements: [], notes: [],
-    messages: [{ id: 'm-alex', sender_role: 'client', body: 'Hey Kyle! Just made a free account to test the workout logger.', created_at: new Date(today - 3600000).toISOString() }],
+    messages: [{ id: 'm-exp', sender_role: 'client', body: 'Hey Kyle! Just made a free account to test the workout logger.', created_at: new Date(today - 3600000).toISOString() }],
     photos: [], supplements: [], suppLogs: {}
   };
   syncRosterBuckets([...S.clients, expDemo]);
@@ -1642,7 +1642,8 @@ function viewClient(c) {
       <div class="actions">
         ${isExp ? `<button class="btn btn-accent" data-act="open-manage" data-m="promote" data-id="${c.id}">${ic('ucheck')}Promote to 1-on-1 Client</button>` : ''}
         ${isArch ? `<button class="btn" data-act="open-manage" data-m="restore" data-id="${c.id}">Restore</button>` : ''}
-        ${c.email && !c.banned ? `<button class="btn" data-act="send-auto-email" data-tpl="app_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildInviteMailto(c.full_name, c.email))}">${ic('mail')}Send App Invite</button>` : ''}
+        ${c.email && !c.banned ? `<button class="btn" data-act="send-auto-email" data-tpl="app_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildInviteMailto(c.full_name, c.email))}">${ic('mail')}Send App Invite</button>
+        <button class="btn" data-act="send-auto-email" data-tpl="password_setup" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildPasswordSetupMailto(c.full_name, c.email))}">${ic('bolt')}Send Password Setup</button>` : ''}
         <button class="btn" data-act="edit-client" data-id="${c.id}">${ic('edit')}Edit profile</button>
         ${!isArch && !isExp ? `<button class="btn" data-act="open-manage" data-m="archive" data-id="${c.id}" title="Hide from active KPIs and automated nudges">${ic('archive')}Archive</button>` : ''}
         ${!c.banned ? `<button class="btn" data-act="open-manage" data-m="ban" data-id="${c.id}" title="Suspend login and block email">${ic('ban')}Ban</button>` : ''}
@@ -1677,7 +1678,7 @@ function renderClientModal() {
           </div>
         </div>
         <div class="modal-grid">
-          <label class="field"><span>Full name</span><input name="full_name" required value="${esc(c.full_name)}" placeholder="e.g. Jordan Lee"></label>
+          <label class="field"><span>Full name</span><input name="full_name" required value="${esc(c.full_name)}" placeholder="e.g. Alex Taylor"></label>
           <label class="field"><span>Client email (for login)</span><input name="email" type="email" value="${esc(c.email || '')}" placeholder="client@example.com"></label>
           <label class="field"><span>Plan</span><select name="plan_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);padding:0 10px;font-size:13.5px"><option value="8_week" ${c.plan_type !== 'monthly' ? 'selected' : ''}>8-Week Intensive ($100)</option><option value="monthly" ${c.plan_type === 'monthly' ? 'selected' : ''}>Monthly Membership ($50/mo)</option></select></label>
           <label class="field"><span>Phase / Program</span><input name="phase" value="${esc(c.phase)}"></label>
@@ -1766,7 +1767,16 @@ function buildInviteMailto(name, email) {
   const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html');
   const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
   const subj = 'Your CLF Protocol Training App is Live';
-  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad: Download CLF Protocol on the Apple App Store: ${iosUrl}\n2. Android or Web: Open ${appUrl}\n3. Tap "Magic Link" (or Sign In), enter ${email}, and open your dashboard.\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad: Download CLF Protocol on the Apple App Store: ${iosUrl}\n2. Android or Web: Open ${appUrl}\n3. Tap "Email Code", enter ${email} to get a 6-digit code right inside the app, and save a password for Face ID / instant sign-in.\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+}
+
+function buildPasswordSetupMailto(name, email) {
+  const first = String(name || 'there').split(/\s+/)[0];
+  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html?code_login=1');
+  const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
+  const subj = 'CLF Protocol Is Live on the App Store + Set Your Password';
+  const body = `Hey ${first},\n\nCLF Protocol is officially live on the Apple App Store for iPhone and iPad!\n\n1. Download on the App Store: ${iosUrl}\n2. Open the app, tap the "Email Code" tab, enter ${email} to receive a 6-digit code right in the app, and save your password for Face ID.\n(On Android or computer, open ${appUrl})\n\nCoach Kyle\nClash Lab Fitness LLC`;
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -1912,6 +1922,19 @@ function viewAutomations() {
         <a class="btn btn-sm" href="${esc(expoUrl)}" target="_blank" rel="noopener">${ic('ext')}Macro Calculator</a>
         <a class="btn btn-accent btn-sm" href="${esc(kioskUrl)}" target="_blank" rel="noopener">${ic('bolt')}Booth Kiosk Mode</a>
       </div>
+    </div>
+
+    <div class="card card-pad" style="margin-top:16px;border-color:var(--accent-line);display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="tag accent">Apple App Store Live</span>
+          <strong style="font-size:14.5px;color:var(--text)">Email Active Clients: iOS App + 1-Click Password Setup</strong>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-2);margin-top:5px;line-height:1.5">
+          Sends every active 1-on-1 client (${S.clients.filter(c => c.email && !c.banned).length} with email) the official App Store download link plus a personalized 1-click <b>Set Your App Password</b> button (and instructions for the 6-digit <b>Email Code</b> tab inside the app).
+        </div>
+      </div>
+      <button type="button" class="btn btn-accent" data-act="broadcast-pw-setup">${ic('mail')}Send to All Active Clients (${S.clients.filter(c => c.email && !c.banned).length})</button>
     </div>
 
     <div class="grid g4" style="margin-top:16px">
@@ -2190,6 +2213,15 @@ document.addEventListener('click', async e => {
     await sendCoachAutomation({
       action: btn.dataset.job,
       label: btn.dataset.label || btn.dataset.job,
+    }, '');
+  }
+  else if (act === 'broadcast-pw-setup') {
+    const eligible = S.clients.filter(c => c.email && !c.banned);
+    if (!eligible.length) { toast('No active clients have an email address yet.'); return; }
+    if (!confirm(`Send the official Apple App Store launch + 1-click Set App Password email to ${eligible.length} active client${eligible.length === 1 ? '' : 's'}?\n\nRecipients: ${eligible.map(c => c.full_name).join(', ')}`)) return;
+    await sendCoachAutomation({
+      action: 'broadcast_password_setup',
+      label: `iOS Launch + Password Setup (${eligible.length} active clients)`,
     }, '');
   }
   else if (act === 'copy-testimonial') {
