@@ -768,8 +768,8 @@ function loadDemo() {
   const today = new Date(), s21 = ymd(new Date(today - 21 * DAY_MS));
   S.mode = 'demo';
   S.clients = [
-    { id:'d-demo-1', slug:'demo-1', full_name:'Demo Athlete 1', email:'', phase:'Phase 3', split:'Push / Pull / Legs', start_date:s21, weeks:8, targets:{ weight:205, calories:3400, protein:200, water:128, steps:10000, sleep:7.5 }, program_notes:'Shoulder-safe compound progression.', health_sync_token:'demo_1_token' },
-    { id:'d-demo-2', slug:'demo-2', full_name:'Demo Athlete 2', email:'', phase:'Lean Hypertrophy', split:'Push / Pull / Legs / Upper / Lower', start_date:s21, weeks:8, targets:{ weight:128, calories:2100, protein:125, water:90, steps:8500, sleep:7.5 }, program_notes:'5-day compound lean hypertrophy split.', health_sync_token:'demo_2_token' },
+    { id:'d-demo-1', slug:'demo-1', full_name:'Demo Athlete 1', email:'athlete1@example.com', phase:'Phase 3', split:'Push / Pull / Legs', start_date:s21, weeks:8, targets:{ weight:205, calories:3400, protein:200, water:128, steps:10000, sleep:7.5 }, program_notes:'Shoulder-safe compound progression.', health_sync_token:'demo_1_token' },
+    { id:'d-demo-2', slug:'demo-2', full_name:'Demo Athlete 2', email:'athlete2@example.com', phase:'Lean Hypertrophy', split:'Push / Pull / Legs / Upper / Lower', start_date:s21, weeks:8, targets:{ weight:128, calories:2100, protein:125, water:90, steps:8500, sleep:7.5 }, program_notes:'5-day compound lean hypertrophy split.', health_sync_token:'demo_2_token' },
     { id:'d-demo-3', slug:'demo-3', full_name:'Demo Athlete 3', email:'', phase:'Phase 1', split:'Full Body A / B / C', start_date:s21, weeks:8, targets:{ weight:180, calories:2500, protein:200, water:100, steps:10000, sleep:7.5 }, program_notes:'3-day Full Body banded & bodyweight resistance protocol.', health_sync_token:'demo_3_token' },
   ];
   S.intakes = [
@@ -790,7 +790,13 @@ function loadDemo() {
     const chks = Array.from({ length: 14 }, (_, i) => ({
       date: ymd(new Date(today - (14 - i) * DAY_MS)),
       weight: +(baseW + (c.slug === 'demo-3' ? -0.18 : 0.08) * i).toFixed(1),
-      calories: c.targets.calories, protein: c.targets.protein, water_oz: c.targets.water, steps: c.targets.steps, sleep_hrs: 7.6, energy: 8, joint_comfort: 9, source: i % 2 ? 'apple_health' : 'manual', notes: ''
+      calories: c.targets.calories, protein: c.targets.protein, water_oz: c.targets.water, steps: c.targets.steps,
+      sleep_hrs: +(7.5 + (i % 3) * 0.2).toFixed(1),
+      resting_hr: 54 + (i % 3),
+      hrv_ms: +(68 + (i % 4) * 1.5).toFixed(1),
+      active_kcal: 620 + (i % 4) * 40,
+      energy: 8, joint_comfort: 9,
+      source: i % 2 ? 'apple_health' : (c.slug === 'demo-1' ? 'health_connect' : 'manual'), notes: ''
     }));
     const lift = c.slug === 'demo-3' ? 'Banded Goblet Squats' : 'Barbell Back Squat';
     const sets = [1, 2, 3].map(w => ({ week: w, day_name: c.slug === 'demo-3' ? 'Full Body A' : 'Legs', exercise_name: lift, set_num: 1, weight: (c.slug === 'demo-2' ? 105 : c.slug === 'demo-3' ? 45 : 185) + w * 5, reps: 8, rpe: 8, done: true }));
@@ -818,6 +824,7 @@ function loadDemo() {
       sets, checkins: chks,
       measurements: [{ date: ymd(new Date(today - 7 * DAY_MS)), waist_in: c.slug === 'demo-2' ? 27.2 : 35.8, chest_in: 41.5, hips_in: 39.2, arms_in: 15.1, thighs_in: 23.5, photo_url: '', notes: 'Week 2 check-in' }],
       notes: [{ id: 'n-' + c.id, message: 'Strong week · keep tempo crisp on top sets.', pinned: true, created_at: new Date().toISOString() }],
+      messages: [],
       supplements, suppLogs,
     };
   });
@@ -853,6 +860,108 @@ const COACH_EX_SUGGESTIONS = [
   'Cable Tricep Pushdowns', 'Overhead Cable Tricep Ext.', 'Skull Crushers', 'Tricep Dips',
   'Hanging Knee Raises', 'Cable Crunch',
 ];
+
+function wearableTagLabel(src) {
+  const s = String(src || '').toLowerCase();
+  if (s === 'apple_health') return 'Apple Health';
+  if (s === 'health_connect' || s === 'google_fit') return 'Health Connect';
+  if (s === 'garmin') return 'Garmin';
+  if (s === 'whoop') return 'Whoop';
+  if (s === 'oura') return 'Oura';
+  if (s === 'mixed') return 'Wearable';
+  return src || 'manual';
+}
+
+function unreadClientMsgs(clientId) {
+  const msgs = S.data[clientId]?.messages || [];
+  if (!msgs.length) return 0;
+  if (S.view === 'client' && S.selId === clientId && S.tab === 'messages') return 0;
+  let lastReadMs = 0;
+  try { lastReadMs = Number(localStorage.getItem('clf_coach_chat_read_' + clientId) || '0') || 0; } catch (_) {}
+  return msgs.filter(m => {
+    if (m.sender_role !== 'client') return false;
+    if (m.read_at) return false;
+    const ts = Date.parse(m.created_at || '') || 0;
+    if (!lastReadMs) return (Date.now() - ts) < 7 * DAY_MS;
+    return ts > lastReadMs;
+  }).length;
+}
+
+function markCoachClientRead(clientId) {
+  if (!clientId) return;
+  const msgs = S.data[clientId]?.messages || [];
+  const latestMs = msgs.reduce((mx, m) => Math.max(mx, Date.parse(m.created_at || '') || 0), Date.now());
+  try { localStorage.setItem('clf_coach_chat_read_' + clientId, String(latestMs)); } catch (_) {}
+  const nowIso = new Date().toISOString();
+  let hadUnread = false;
+  msgs.forEach(m => {
+    if (m.sender_role === 'client' && !m.read_at) { m.read_at = nowIso; hadUnread = true; }
+  });
+  if (hadUnread && S.mode === 'app' && sb) {
+    sb.from('messages').update({ read_at: nowIso }).eq('client_id', clientId).eq('sender_role', 'client').is('read_at', null).then(() => {}).catch(() => {});
+  }
+}
+
+let coachLiveChannel = null;
+let coachPollTimer = null;
+
+function stopCoachLiveSync() {
+  if (coachPollTimer) { clearInterval(coachPollTimer); coachPollTimer = null; }
+  if (coachLiveChannel && sb) {
+    try { sb.removeChannel(coachLiveChannel); } catch (_) {}
+    coachLiveChannel = null;
+  }
+}
+
+function startCoachLiveSync() {
+  stopCoachLiveSync();
+  if (!sb || S.mode !== 'app') return;
+  try {
+    coachLiveChannel = sb.channel('clf-coach-live')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+        const row = payload?.new;
+        if (!row || !row.client_id || !S.data[row.client_id]) return;
+        const list = S.data[row.client_id].messages || (S.data[row.client_id].messages = []);
+        if (list.some(m => String(m.id) === String(row.id))) return;
+        list.push(row);
+        const cl = S.allRoster.find(x => x.id === row.client_id);
+        if (row.sender_role === 'client') {
+          if (S.view === 'client' && S.selId === row.client_id && S.tab === 'messages') {
+            markCoachClientRead(row.client_id);
+          } else {
+            toast(`New chat from ${cl?.full_name || 'Client'}: "${String(row.body || '').slice(0, 48)}"`);
+          }
+        }
+        render();
+      })
+      .subscribe();
+  } catch (_) {}
+
+  coachPollTimer = setInterval(async () => {
+    if (document.hidden || S.mode !== 'app' || !S.allRoster.length) return;
+    try {
+      const ids = S.allRoster.map(c => c.id);
+      const sinceIso = new Date(Date.now() - 120000).toISOString();
+      const { data } = await sb.from('messages').select('*').in('client_id', ids).gt('created_at', sinceIso).order('created_at');
+      if (Array.isArray(data) && data.length) {
+        let dirty = false;
+        data.forEach(row => {
+          const list = S.data[row.client_id]?.messages;
+          if (list && !list.some(m => String(m.id) === String(row.id))) {
+            list.push(row);
+            dirty = true;
+            if (row.sender_role === 'client') {
+              const cl = S.allRoster.find(x => x.id === row.client_id);
+              if (S.view === 'client' && S.selId === row.client_id && S.tab === 'messages') markCoachClientRead(row.client_id);
+              else toast(`New chat from ${cl?.full_name || 'Client'}`);
+            }
+          }
+        });
+        if (dirty) render();
+      }
+    } catch (_) {}
+  }, 30000);
+}
 
 async function fetchAll() {
   if (S.mode === 'demo') return;
@@ -916,16 +1025,18 @@ async function initAuth() {
   S.user = session.user;
   S.mode = 'app';
   await fetchAll();
+  startCoachLiveSync();
 }
 
 /* Analytics helpers */
 function clientAnalytics(c) {
-  const d = S.data[c.id] || { exercises: [], sets: [], checkins: [], measurements: [], notes: [] };
+  const d = S.data[c.id] || { exercises: [], sets: [], checkins: [], measurements: [], notes: [], supplements: [] };
   const wk = currentWeek(c);
-  const chks = d.checkins;
+  const chks = d.checkins || [];
   const lastChk = chks[chks.length - 1];
   const latestWt = [...chks].reverse().find(x => x.weight != null)?.weight ?? null;
   const doneSetsWk = d.sets.filter(s => s.done && s.week === wk).length;
+  const tonnageWk = Math.round(d.sets.filter(s => s.done && s.week === wk).reduce((sum, s) => sum + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0));
   const prescribedLowMap = new Map();
   const prescribedDayLow = new Set();
   d.exercises.forEach(e => {
@@ -997,11 +1108,71 @@ function clientAnalytics(c) {
   });
   const comp = [...byWkPct.entries()].sort((a, b) => a[0] - b[0]).map(([w, arr]) => ({ wk: w, v: arr.reduce((a, b) => a + b, 0) / arr.length }));
   const strPct = comp.length ? comp[comp.length - 1].v : null;
+
+  /* Readiness Score + 7d True Weight Slope + Goal ETA + Implied Real-World TDEE */
+  const recent14 = chks.slice(-14);
+  const hrvArr = recent14.map(x => Number(x.hrv_ms)).filter(n => Number.isFinite(n) && n > 0);
+  const rhrArr = recent14.map(x => Number(x.resting_hr)).filter(n => Number.isFinite(n) && n > 0);
+  const baseHrv = hrvArr.length ? hrvArr.reduce((a, b) => a + b, 0) / hrvArr.length : null;
+  const baseRhr = rhrArr.length ? rhrArr.reduce((a, b) => a + b, 0) / rhrArr.length : null;
+  const rParts = [];
+  if (lastChk) {
+    const slpT = Number(c.targets?.sleep) || 7.5;
+    if (lastChk.sleep_hrs != null) rParts.push({ w: 0.3, v: Math.max(30, Math.min(100, (Number(lastChk.sleep_hrs) / slpT) * 92)) });
+    if (lastChk.hrv_ms != null && baseHrv) rParts.push({ w: 0.25, v: Math.max(35, Math.min(100, 84 + ((Number(lastChk.hrv_ms) / baseHrv) - 1) * 90)) });
+    if (lastChk.resting_hr != null && baseRhr) rParts.push({ w: 0.2, v: Math.max(35, Math.min(100, 86 - (Number(lastChk.resting_hr) - baseRhr) * 5.5)) });
+    if (lastChk.energy != null) rParts.push({ w: 0.15, v: Number(lastChk.energy) * 10 });
+    if (lastChk.joint_comfort != null) rParts.push({ w: 0.15, v: Number(lastChk.joint_comfort) * 10 });
+  }
+  const readiness = rParts.length ? Math.round(rParts.reduce((a, p) => a + p.v * p.w, 0) / rParts.reduce((a, p) => a + p.w, 0)) : null;
+  const readinessTone = readiness == null ? '' : readiness >= 78 ? 'ok' : readiness >= 58 ? 'warn' : 'bad';
+
+  const wtRows = chks.filter(x => x.weight != null && Number(x.weight) > 40);
+  let avg7Wt = null, weeklyRateLb = null, goalEta = 'Awaiting weigh-ins', impliedTdee = null, stallNote = '';
+  if (wtRows.length) {
+    const lastMs = parseYmd(wtRows[wtRows.length - 1].date).getTime();
+    const last7 = wtRows.filter(x => (lastMs - parseYmd(x.date).getTime()) <= 6 * DAY_MS);
+    const prev7 = wtRows.filter(x => { const dm = lastMs - parseYmd(x.date).getTime(); return dm >= 7 * DAY_MS && dm <= 13 * DAY_MS; });
+    avg7Wt = +(last7.reduce((a, r) => a + Number(r.weight), 0) / last7.length).toFixed(1);
+    if (prev7.length >= 2 && last7.length >= 2) {
+      weeklyRateLb = +(avg7Wt - (prev7.reduce((a, r) => a + Number(r.weight), 0) / prev7.length)).toFixed(2);
+    } else if (wtRows.length >= 3) {
+      const rw = wtRows.slice(-14), t0 = parseYmd(rw[0].date).getTime();
+      const rg = rw.map(r => ({ wk: (parseYmd(r.date).getTime() - t0) / (7 * DAY_MS), v: Number(r.weight) }));
+      const m = rg.length >= 2 ? linReg(rg)?.m : null;
+      if (m != null) weeklyRateLb = +m.toFixed(2);
+    }
+    const goalWt = Number(c.targets?.weight) || null;
+    if (goalWt && avg7Wt != null) {
+      const diff = +(goalWt - avg7Wt).toFixed(1);
+      if (Math.abs(diff) <= 1.0) goalEta = `At Goal (${goalWt} lb)`;
+      else if (weeklyRateLb != null && ((diff < 0 && weeklyRateLb < -0.15) || (diff > 0 && weeklyRateLb > 0.15))) {
+        const wks = Math.min(52, Math.abs(diff / weeklyRateLb));
+        const dt = new Date(Date.now() + wks * 7 * DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        goalEta = `~${wks.toFixed(1)} wks (${dt})`;
+      } else goalEta = `${Math.abs(diff).toFixed(1)} lb to goal`;
+
+      if (wtRows.length >= 8 && weeklyRateLb != null && Math.abs(diff) > 2 && Math.abs(weeklyRateLb) < 0.25) {
+        const recentCreatine = (d.supplements || []).find(s => s.status === 'active' && /creatine/i.test(s.name) && s.started_at && ((Date.now() - parseYmd(s.started_at).getTime()) <= 21 * DAY_MS));
+        stallNote = recentCreatine
+          ? 'Creatine saturation window (<21d): hold calories steady while intracellular water stabilizes.'
+          : '2-week scale plateau: verify adherence or adjust daily calories by 150 kcal / +1,500 steps.';
+      }
+    }
+    const calRows = recent14.filter(x => x.calories != null && Number(x.calories) >= 800);
+    if (calRows.length >= 4 && weeklyRateLb != null) {
+      const avgCal = calRows.reduce((a, r) => a + Number(r.calories), 0) / calRows.length;
+      const est = Math.round(avgCal - (weeklyRateLb * 3500) / 7);
+      if (est >= 1100 && est <= 5500) impliedTdee = est;
+    }
+  }
+
   const daysSince = lastChk ? Math.round((new Date() - parseYmd(lastChk.date)) / DAY_MS) : null;
   const flags = [];
   if (daysSince == null || daysSince >= 3) flags.push({ bad: daysSince == null || daysSince >= 5, title: daysSince == null ? 'No check-ins logged yet' : `No check-in for ${daysSince} days`, body: lastChk ? `Last logged ${lastChk.date}` : 'Client has not submitted their first check-in.' });
   if (lastChk?.joint_comfort && lastChk.joint_comfort <= 5) flags.push({ bad: true, title: `Low ${c.joint_label || 'joint comfort'} (${lastChk.joint_comfort}/10)`, body: lastChk.notes || 'Check in before next session.' });
-  return { d, wk, lastChk, latestWt, doneSetsWk, lifts: Object.keys(liftMap), liftMap, extraLiftSet, extraLogged, comp, strPct, flags, prescribedDayLow };
+  if (readiness != null && readiness < 55) flags.push({ bad: false, title: `Low recovery readiness (${readiness}/100)`, body: 'Consider capping top sets at RPE 7.5 today.' });
+  return { d, wk, lastChk, latestWt, doneSetsWk, tonnageWk, readiness, readinessTone, baseHrv, baseRhr, avg7Wt, weeklyRateLb, goalEta, impliedTdee, stallNote, lifts: Object.keys(liftMap), liftMap, extraLiftSet, extraLogged, comp, strPct, flags, prescribedDayLow };
 }
 
 function linReg(pts) {
@@ -1197,9 +1368,9 @@ function viewOverview() {
     </div>
     <div class="grid g4 kpi-row">
       <div class="card card-pad"><div class="stat-label">Active clients</div><div class="stat-value n">${S.clients.length}</div><div class="stat-foot">${S.mode === 'demo' ? 'Sample data' : 'Synced to Supabase'}</div></div>
-      <div class="card card-pad"><div class="stat-label">Checked in today</div><div class="stat-value n">${checkedToday}<small>/ ${S.clients.length}</small></div><div class="stat-foot">Manual + Apple Health</div></div>
+      <div class="card card-pad"><div class="stat-label">Checked in today</div><div class="stat-value n">${checkedToday}<small>/ ${S.clients.length}</small></div><div class="stat-foot">Manual + Wearables</div></div>
       <div class="card card-pad"><div class="stat-label">Sets logged this week</div><div class="stat-value n">${totalSetsWk}</div><div class="stat-foot">Across all clients</div></div>
-      <div class="card card-pad"><div class="stat-label">Check-in rate · 7 days</div><div class="stat-value n">${chkRate != null ? chkRate : '—'}<small>%</small></div><div class="stat-foot">${chkDays} of ${possibleDays} possible days</div></div>
+      <div class="card card-pad"><div class="stat-label">Check-in rate · 7 days</div><div class="stat-value n">${chkRate != null ? chkRate : 'N/A'}<small>%</small></div><div class="stat-foot">${chkDays} of ${possibleDays} possible days</div></div>
     </div>
     <div class="card roster" style="margin-top:20px">
       <div class="card-head roster-head">
@@ -1232,6 +1403,7 @@ function viewOverview() {
           ${visRows.map(({ c, a }) => {
             const wkPct = c.weeks ? Math.max(0, Math.min(100, Math.round(a.wk / c.weeks * 100))) : 0;
             const checked = !!S.bulkIds[c.id];
+            const uCnt = unreadClientMsgs(c.id);
             const statusCell = c.banned
               ? '<span class="tag bad">Banned</span>'
               : isExplorerRow(c)
@@ -1241,12 +1413,12 @@ function viewOverview() {
                   : (a.flags.length ? `<span class="tag ${a.flags.some(f => f.bad) ? 'bad' : 'warn'}">${a.flags.length} flag</span>` : '<span class="tag ok">On track</span>');
             return `<tr class="link ${checked ? 'is-checked' : ''}" data-act="${S.bulkMode ? 'bulk-row' : 'select'}" data-id="${c.id}">
             ${S.bulkMode ? `<td style="padding-right:4px"><input type="checkbox" class="row-chk" data-act="bulk-chk" data-id="${c.id}" ${checked ? 'checked' : ''} aria-label="Select ${esc(c.full_name)}"></td>` : ''}
-            <td><div style="display:flex;align-items:center;gap:10px">${renderAvatar(c)}<div style="min-width:0"><div class="client-row-name">${esc(c.full_name)}${c.email ? '' : '<span class="no-email" role="img" aria-label="No email linked" title="No email linked yet. Add one so this client can sign in to the app."></span>'}</div>${c.email ? `<div class="client-sub">${esc(c.email)}</div>` : ''}</div></div></td>
+            <td><div style="display:flex;align-items:center;gap:10px">${renderAvatar(c)}<div style="min-width:0"><div class="client-row-name">${esc(c.full_name)}${uCnt ? `<span class="tag accent" style="margin-left:6px">${uCnt} new</span>` : ''}${c.email ? '' : '<span class="no-email" role="img" aria-label="No email linked" title="No email linked yet. Add one so this client can sign in to the app."></span>'}</div>${c.email ? `<div class="client-sub">${esc(c.email)}</div>` : ''}</div></div></td>
             <td style="color:var(--text-2)">${isExplorerRow(c) ? `<span class="tag accent" style="margin-right:6px">${esc(goalLabels[c.signup_goal] || 'Explorer')}</span>` : `${esc(c.phase)} `}<span style="color:var(--text-3)">· ${esc(c.split)}</span></td>
             <td>${isExplorerRow(c) ? `<span style="color:var(--text-2)">${c.created_at ? relDay(c.created_at.slice(0, 10)) : 'Today'}</span>` : `<div class="wk-read n">${a.wk} / ${c.weeks}</div><div class="wk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.weeks}" aria-valuenow="${a.wk}" aria-label="Block progress"><i style="width:${wkPct}%"></i></div>`}</td>
-            <td style="color:var(--text-2)">${a.lastChk ? `<time datetime="${esc(a.lastChk.date)}" title="${esc(exactStamp(a.lastChk))}">${relDay(a.lastChk.date)}</time>${a.lastChk.source !== 'manual' ? ' <span class="tag accent">Health</span>' : ''}` : '—'}</td>
-            <td class="r n">${a.latestWt ? fmt(a.latestWt, 1) + ' lb' : '—'}</td>
-            <td class="r n ${a.strPct >= 0 ? 'up' : ''}">${a.strPct != null ? (a.strPct >= 0 ? '+' : '') + fmt(a.strPct, 1) + '%' : '—'}</td>
+            <td style="color:var(--text-2)">${a.lastChk ? `<time datetime="${esc(a.lastChk.date)}" title="${esc(exactStamp(a.lastChk))}">${relDay(a.lastChk.date)}</time>${a.lastChk.source && a.lastChk.source !== 'manual' ? ` <span class="tag accent">${esc(wearableTagLabel(a.lastChk.source))}</span>` : ''}` : 'None'}</td>
+            <td class="r n">${a.latestWt ? fmt(a.latestWt, 1) + ' lb' : 'N/A'}</td>
+            <td class="r n ${a.strPct >= 0 ? 'up' : ''}">${a.strPct != null ? (a.strPct >= 0 ? '+' : '') + fmt(a.strPct, 1) + '%' : 'N/A'}</td>
             <td class="r">${statusCell}</td>
             <td class="chev">${ic('chev')}</td>
           </tr>`;
@@ -1258,25 +1430,36 @@ function viewOverview() {
 }
 
 function viewClient(c) {
+  if (S.tab === 'messages') markCoachClientRead(c.id);
   const a = clientAnalytics(c);
   const d = a.d;
   const isAll = S.liftSel === 'all' || !a.liftMap[S.liftSel];
   const trajPts = isAll ? a.comp : a.liftMap[S.liftSel];
   const hasActiveSupps = (d.supplements || []).some(s => s.status === 'active');
+  const uMsgCnt = unreadClientMsgs(c.id);
+  const readColor = a.readinessTone === 'ok' ? 'var(--ok)' : a.readinessTone === 'warn' ? 'var(--warn)' : a.readinessTone === 'bad' ? 'var(--bad)' : 'var(--text)';
 
   let body = '';
   if (S.tab === 'overview') {
     body = `
       <div class="grid g4">
-        <div class="card card-pad"><div class="stat-label">Bodyweight</div><div class="stat-value n">${a.latestWt ? fmt(a.latestWt, 1) : '—'}<small>lb</small></div><div class="stat-foot">Goal ${c.targets?.weight ?? '—'} lb</div></div>
-        <div class="card card-pad"><div class="stat-label">Compound strength</div><div class="stat-value n ${a.strPct >= 0 ? 'up' : ''}">${a.strPct != null ? (a.strPct >= 0 ? '+' : '') + fmt(a.strPct, 1) : '—'}<small>%</small></div><div class="stat-foot">e1RM trajectory</div></div>
+        <div class="card card-pad"><div class="stat-label">Bodyweight</div><div class="stat-value n">${a.latestWt ? fmt(a.latestWt, 1) : 'N/A'}<small>lb</small></div><div class="stat-foot">Goal ${c.targets?.weight ?? 'N/A'} lb</div></div>
+        <div class="card card-pad"><div class="stat-label">Compound strength</div><div class="stat-value n ${a.strPct >= 0 ? 'up' : ''}">${a.strPct != null ? (a.strPct >= 0 ? '+' : '') + fmt(a.strPct, 1) : 'N/A'}<small>%</small></div><div class="stat-foot">e1RM trajectory</div></div>
         <div class="card card-pad"><div class="stat-label">Sets this week</div><div class="stat-value n">${a.doneSetsWk}</div><div class="stat-foot">Week ${a.wk} of ${c.weeks}</div></div>
-        <div class="card card-pad"><div class="stat-label">Measurements</div><div class="stat-value n">${d.measurements.length}</div><div class="stat-foot">${d.measurements.length ? `Waist ${d.measurements[d.measurements.length - 1].waist_in ?? '—'}"` : 'None logged yet'}</div></div>
+        <div class="card card-pad"><div class="stat-label">Measurements</div><div class="stat-value n">${d.measurements.length}</div><div class="stat-foot">${d.measurements.length ? `Waist ${d.measurements[d.measurements.length - 1].waist_in ?? 'N/A'}"` : 'None logged yet'}</div></div>
       </div>
 
-      <div class="grid g-2-1">
+      <div class="grid g4" style="margin-top:12px">
+        <div class="card card-pad"><div class="stat-label">Readiness Score</div><div class="stat-value n" style="color:${readColor}">${a.readiness != null ? a.readiness : 'N/A'}<small>/100</small></div><div class="stat-foot">RHR ${a.lastChk?.resting_hr ?? 'N/A'} bpm · HRV ${a.lastChk?.hrv_ms ?? 'N/A'} ms</div></div>
+        <div class="card card-pad"><div class="stat-label">7d True Weight Trend</div><div class="stat-value n">${a.avg7Wt != null ? fmt(a.avg7Wt, 1) : 'N/A'}<small>lb</small></div><div class="stat-foot">${a.weeklyRateLb != null ? `${a.weeklyRateLb > 0 ? '+' : ''}${fmt(a.weeklyRateLb, 2)} lb/wk` : 'Building 7d baseline'}</div></div>
+        <div class="card card-pad"><div class="stat-label">Goal Weight Forecast</div><div class="stat-value n" style="font-size:19px">${esc(a.goalEta)}</div><div class="stat-foot">Wk ${a.wk} Tonnage: ${fmt(a.tonnageWk)} lb</div></div>
+        <div class="card card-pad"><div class="stat-label">Implied Dynamic TDEE</div><div class="stat-value n">${a.impliedTdee ? fmt(a.impliedTdee) : 'N/A'}<small>${a.impliedTdee ? 'kcal/d' : ''}</small></div><div class="stat-foot">Target ${fmt(c.targets?.calories)} kcal${a.lastChk?.active_kcal ? ` · Burn ${fmt(a.lastChk.active_kcal)}` : ''}</div></div>
+      </div>
+      ${a.stallNote ? `<div class="card card-pad" style="margin-top:12px;border-color:var(--accent-line);font-size:13px;color:var(--text-2)"><strong style="color:var(--accent)">Protocol Intelligence:</strong> ${esc(a.stallNote)}</div>` : ''}
+
+      <div class="grid g-2-1" style="margin-top:16px">
         <div class="card">
-          <div class="card-head"><span class="card-title">Bodyweight</span><span class="card-sub">Daily weigh-ins &amp; Apple Health sync</span></div>
+          <div class="card-head"><span class="card-title">Bodyweight</span><span class="card-sub">Daily weigh-ins &amp; wearable sync</span></div>
           <div class="chart">${svgWeight(c, d.checkins, d)}</div>
         </div>
         <div class="card">
@@ -1349,6 +1532,7 @@ function viewClient(c) {
           ${cloneOpts.length ? `<select id="tpl-pick" style="height:30px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);padding:0 10px;font-size:12.5px">${cloneOpts.join('')}</select>
           <button class="btn btn-sm" data-act="apply-tpl">Apply Template</button>` : ''}
           ${d.exercises.length ? `<button class="btn btn-sm" data-act="save-tpl">Save as Template</button>` : ''}
+          ${c.email && !c.banned ? `<button type="button" class="btn btn-sm btn-accent" data-act="send-auto-email" data-tpl="program_updated" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-phase="${esc(c.phase)}" data-split="${esc(c.split)}">${ic('mail')}Notify Client of Split Update</button>` : ''}
         </div>
       </div>
       <div class="table-wrap"><table>
@@ -1363,7 +1547,7 @@ function viewClient(c) {
               <td style="font-weight:500">${esc(ex.name)}${ex.is_bodyweight ? ' <span class="tag accent">BW</span>' : ''}</td>
               <td class="n">${ex.sets} × ${esc(ex.rep_label)}</td>
               <td class="n" style="color:var(--text-2)">${ex.rest_sec}s</td>
-              <td class="wrap">${esc(ex.cue || '—')}</td>
+              <td class="wrap">${esc(ex.cue || '')}</td>
               <td>
                 <div class="vid-cell">
                   ${hasCustom
@@ -1396,13 +1580,13 @@ function viewClient(c) {
           <div class="f-in"><label>Day name</label><input name="day_name" required placeholder="Push / Full Body A" value="${esc(d.exercises[d.exercises.length - 1]?.day_name || 'Day 1')}"></div>
           <div class="f-in"><label>Exercise name</label><input name="name" list="coach-ex-list" required placeholder="e.g. Hip Abduction / Incline DB Press" autocomplete="off"></div>
           <div class="f-in"><label>Sets</label><input name="sets" type="number" value="3" min="1" max="15"></div>
-          <div class="f-in"><label>Reps label</label><input name="rep_label" value="10" placeholder="8–12 / AMRAP"></div>
+          <div class="f-in"><label>Reps label</label><input name="rep_label" value="10" placeholder="8 to 12 / AMRAP"></div>
           <div class="f-in"><label>Rest (s)</label><input name="rest_sec" type="number" value="90"></div>
           <div class="f-in"><label>Bodyweight</label><select name="is_bodyweight"><option value="false">Weighted</option><option value="true">BW</option></select></div>
         </div>
         <div class="builder-form-2">
           <div class="f-in"><label>Coaching cue</label><input name="cue" placeholder="Form cues, tempo, range of motion…"></div>
-          <div class="f-in"><label>Custom video URL override (optional — auto-uses curated demo)</label><input name="video_url" type="url" placeholder="Leave blank for curated demo, or paste https://..."></div>
+          <div class="f-in"><label>Custom video URL override (optional, auto-uses curated demo)</label><input name="video_url" type="url" placeholder="Leave blank for curated demo, or paste https://..."></div>
           <button type="submit" class="btn btn-accent">${ic('plus')}Add exercise</button>
         </div>
       </form>
@@ -1429,8 +1613,8 @@ function viewClient(c) {
               <td class="n">W${s.week}</td><td>${esc(s.day_name)}</td>
               <td style="font-weight:500">${esc(s.exercise_name)}${isExtraRow ? ' <span class="tag accent">Extra</span>' : ''}</td>
               <td class="n">${s.set_num}</td><td class="r n">${s.weight != null ? s.weight + ' lb' : 'BW'}</td>
-              <td class="r n">${s.reps ?? '—'}</td><td class="r n">${s.rpe ?? '—'}</td>
-              <td class="r n" style="color:var(--accent)">${e1rm(Number(s.weight), Number(s.reps)) ? fmt(e1rm(Number(s.weight), Number(s.reps)), 1) : '—'}</td>
+              <td class="r n">${s.reps ?? 'N/A'}</td><td class="r n">${s.rpe ?? 'N/A'}</td>
+              <td class="r n" style="color:var(--accent)">${e1rm(Number(s.weight), Number(s.reps)) ? fmt(e1rm(Number(s.weight), Number(s.reps)), 1) : 'N/A'}</td>
             </tr>`;
           }).join('') : '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-3)">No sets logged yet.</td></tr>'}
         </tbody>
@@ -1439,24 +1623,26 @@ function viewClient(c) {
   } else if (S.tab === 'nutrition') {
     body = `<div class="card" style="margin-top:20px">
       <div class="card-head">
-        <div><span class="card-title">Daily check-ins &amp; Apple Health</span><div class="card-sub">Targets: ${fmt(c.targets?.calories)} kcal · ${fmt(c.targets?.protein)} g protein · ${fmt(c.targets?.water)} oz · ${fmt(c.targets?.steps)} steps</div></div>
-        <button class="btn" data-act="copy-health" data-token="${esc(c.health_sync_token)}">${ic('heart')}Copy Apple Health Token</button>
+        <div><span class="card-title">Daily check-ins &amp; Wearable Sync</span><div class="card-sub">Targets: ${fmt(c.targets?.calories)} kcal · ${fmt(c.targets?.protein)} g protein · ${fmt(c.targets?.water)} oz · ${fmt(c.targets?.steps)} steps</div></div>
+        <button class="btn" data-act="copy-health" data-token="${esc(c.health_sync_token)}">${ic('heart')}Copy 1-URL Wearable Webhook</button>
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Date</th><th>Source</th><th class="r">Weight</th><th class="r">Calories</th><th class="r">Protein</th><th class="r">Water</th><th class="r">Steps</th><th class="r">Sleep</th><th class="r">Energy</th><th>Notes</th></tr></thead>
+        <thead><tr><th>Date</th><th>Source</th><th class="r">Weight</th><th class="r">Calories</th><th class="r">Protein</th><th class="r">Water</th><th class="r">Steps</th><th class="r">Sleep</th><th class="r">RHR / HRV</th><th class="r">Active kcal</th><th class="r">Energy</th><th>Notes</th></tr></thead>
         <tbody>
           ${d.checkins.length ? [...d.checkins].reverse().slice(0, 30).map(x => `<tr>
             <td class="n">${esc(x.date)}</td>
-            <td><span class="tag ${x.source !== 'manual' ? 'accent' : ''}">${esc(x.source)}</span></td>
-            <td class="r n">${x.weight != null ? fmt(x.weight, 1) : '—'}</td>
-            <td class="r n">${x.calories != null ? fmt(x.calories) : '—'}</td>
-            <td class="r n">${x.protein != null ? x.protein + ' g' : '—'}</td>
-            <td class="r n">${x.water_oz != null ? x.water_oz + ' oz' : '—'}</td>
-            <td class="r n">${x.steps != null ? fmt(x.steps) : '—'}</td>
-            <td class="r n">${x.sleep_hrs != null ? x.sleep_hrs + ' h' : '—'}</td>
-            <td class="r n">${x.energy ?? '—'}</td>
+            <td><span class="tag ${x.source && x.source !== 'manual' ? 'accent' : ''}">${esc(wearableTagLabel(x.source))}</span></td>
+            <td class="r n">${x.weight != null ? fmt(x.weight, 1) : 'N/A'}</td>
+            <td class="r n">${x.calories != null ? fmt(x.calories) : 'N/A'}</td>
+            <td class="r n">${x.protein != null ? x.protein + ' g' : 'N/A'}</td>
+            <td class="r n">${x.water_oz != null ? x.water_oz + ' oz' : 'N/A'}</td>
+            <td class="r n">${x.steps != null ? fmt(x.steps) : 'N/A'}</td>
+            <td class="r n">${x.sleep_hrs != null ? x.sleep_hrs + ' h' : 'N/A'}</td>
+            <td class="r n">${x.resting_hr != null || x.hrv_ms != null ? `${x.resting_hr ?? 'N/A'} / ${x.hrv_ms ?? 'N/A'} ms` : 'N/A'}</td>
+            <td class="r n">${x.active_kcal != null ? fmt(x.active_kcal) : 'N/A'}</td>
+            <td class="r n">${x.energy ?? 'N/A'}</td>
             <td class="wrap">${esc(x.notes || '')}</td>
-          </tr>`).join('') : '<tr><td colspan="10" style="text-align:center;padding:30px;color:var(--text-3)">No check-ins logged yet.</td></tr>'}
+          </tr>`).join('') : '<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--text-3)">No check-ins logged yet.</td></tr>'}
         </tbody>
       </table></div>
     </div>`;
@@ -1497,7 +1683,8 @@ function viewClient(c) {
             </label>
           </div>
           <label class="field" style="margin-top:10px"><span>Coaching note (shown to client)</span><input id="cs-note" name="coach_note" placeholder="e.g. 5g daily with water for ATP saturation and rep recovery."></label>
-          <div style="display:flex;justify-content:flex-end;margin-top:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px">
+            ${c.email && !c.banned ? `<label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);cursor:pointer"><input type="checkbox" name="send_email" checked> Also email ${esc(c.full_name)} about this supplement update (CLF Branded)</label>` : '<span></span>'}
             <button type="submit" class="btn btn-accent">${ic('plus')}Send to ${esc(c.full_name)}'s Stack</button>
           </div>
         </form>
@@ -1555,12 +1742,12 @@ function viewClient(c) {
         <tbody>
           ${d.measurements.length ? [...d.measurements].reverse().map(m => `<tr>
             <td class="n">${esc(m.date)}</td>
-            <td class="r n">${m.waist_in != null ? m.waist_in + '"' : '—'}</td>
-            <td class="r n">${m.chest_in != null ? m.chest_in + '"' : '—'}</td>
-            <td class="r n">${m.hips_in != null ? m.hips_in + '"' : '—'}</td>
-            <td class="r n">${m.arms_in != null ? m.arms_in + '"' : '—'}</td>
-            <td class="r n">${m.thighs_in != null ? m.thighs_in + '"' : '—'}</td>
-            <td>${m.photo_url ? `<a href="${esc(m.photo_url)}" target="_blank" style="color:var(--accent)">View photos ↗</a>` : '—'}</td>
+            <td class="r n">${m.waist_in != null ? m.waist_in + '"' : 'N/A'}</td>
+            <td class="r n">${m.chest_in != null ? m.chest_in + '"' : 'N/A'}</td>
+            <td class="r n">${m.hips_in != null ? m.hips_in + '"' : 'N/A'}</td>
+            <td class="r n">${m.arms_in != null ? m.arms_in + '"' : 'N/A'}</td>
+            <td class="r n">${m.thighs_in != null ? m.thighs_in + '"' : 'N/A'}</td>
+            <td>${m.photo_url ? `<a href="${esc(m.photo_url)}" target="_blank" style="color:var(--accent)">View photos ↗</a>` : 'N/A'}</td>
             <td class="wrap">${esc(m.notes || '')}</td>
           </tr>`).join('') : '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-3)">No measurements logged yet.</td></tr>'}
         </tbody>
@@ -1569,7 +1756,10 @@ function viewClient(c) {
   } else if (S.tab === 'messages') {
     const msgs = d.messages || [];
     body = `<div class="card card-pad" style="margin-top:20px">
-      <div class="card-title" style="margin-bottom:14px">Direct Chat with ${esc(c.full_name)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+        <div class="card-title">Direct Chat with ${esc(c.full_name)}</div>
+        <span style="font-size:12px;color:var(--text-3)">${c.email ? `Sends instant phone alert to ${esc(c.email)}` : 'Add client email to enable outbound chat alerts'}</span>
+      </div>
       <div style="display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto;padding-bottom:12px">
         ${msgs.length ? msgs.map(m => `<div style="max-width:75%;padding:10px 14px;border-radius:12px;font-size:13.5px;align-self:${m.sender_role === 'coach' ? 'flex-end' : 'flex-start'};background:${m.sender_role === 'coach' ? 'var(--accent-tint)' : 'var(--surface-2)'};border:1px solid ${m.sender_role === 'coach' ? 'var(--accent-line)' : 'var(--line-2)'}">
           <div>${esc(m.body)}</div>
@@ -1587,10 +1777,10 @@ function viewClient(c) {
   const isMo = c.plan_type === 'monthly';
   const renewMailto = c.email ? (() => {
     const first = String(c.full_name || 'there').split(/\s+/)[0];
-    const subj = isMo ? `Phase Gate Review — Ready for ${nextPhaseLabel(c.phase)}!` : `Your 8-Week CLF Protocol — Renewal Options`;
+    const subj = isMo ? `Phase Gate Review: Ready for ${nextPhaseLabel(c.phase)}!` : `Your 8-Week CLF Protocol: Renewal Options`;
     const body = isMo
-      ? `Hey ${first},\n\nYou're wrapping up ${c.phase}! I'm doing your Phase Gate Review this week to build ${nextPhaseLabel(c.phase)}. Reply with any lifts you loved, joints to watch, or schedule changes.\n\n— Kyle`
-      : `Hey ${first},\n\nYou're wrapping up your 8-week ${c.phase} protocol! To keep your momentum going with updated programming and coaching, you can:\n\n1. Switch to the $50/month Ongoing Membership (continuous phase-gate updates & weekly coaching): https://buy.stripe.com/aFa28r1Opawy9qn5l3aR201?prefilled_email=${encodeURIComponent(c.email)}\n2. Renew another 8-Week Intensive ($100): https://buy.stripe.com/9B63cvct3fQS0TReVDaR200?prefilled_email=${encodeURIComponent(c.email)}\n\nLet me know which option you'd like!\n\n— Kyle`;
+      ? `Hey ${first},\n\nYou're wrapping up ${c.phase}! I'm doing your Phase Gate Review this week to build ${nextPhaseLabel(c.phase)}. Reply with any lifts you loved, joints to watch, or schedule changes.\n\nCoach Kyle`
+      : `Hey ${first},\n\nYou're wrapping up your 8-week ${c.phase} protocol! To keep your momentum going with updated programming and coaching, you can:\n\n1. Switch to the $50/month Ongoing Membership (continuous phase-gate updates & weekly coaching): https://buy.stripe.com/aFa28r1Opawy9qn5l3aR201?prefilled_email=${encodeURIComponent(c.email)}\n2. Renew another 8-Week Intensive ($100): https://buy.stripe.com/9B63cvct3fQS0TReVDaR200?prefilled_email=${encodeURIComponent(c.email)}\n\nLet me know which option you'd like!\n\nCoach Kyle`;
     return `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
   })() : '';
 
@@ -1653,7 +1843,7 @@ function viewClient(c) {
     </div>
     ${!isExp && !isArch ? cycleBanner : ''}
     <div class="tabs">
-      ${[['overview','Overview'],['program',`Program Builder${a.extraLogged.length ? ` (+${a.extraLogged.length} extra)` : ''}`],['training','Training Log'],['nutrition','Nutrition & Health'],['supplements',`Supplements${(d.supplements?.length || 0) ? ` (${d.supplements.length})` : ''}`],['measurements','Measurements & Photos'],['messages',`Messages${(d.messages?.length || 0) ? ` (${d.messages.length})` : ''}`]].map(([k, l]) =>
+      ${[['overview','Overview'],['program',`Program Builder${a.extraLogged.length ? ` (+${a.extraLogged.length} extra)` : ''}`],['training','Training Log'],['nutrition','Nutrition & Wearables'],['supplements',`Supplements${(d.supplements?.length || 0) ? ` (${d.supplements.length})` : ''}`],['measurements','Measurements & Photos'],['messages',`Messages${uMsgCnt ? ` (${uMsgCnt} new)` : (d.messages?.length || 0) ? ` (${d.messages.length})` : ''}`]].map(([k, l]) =>
         `<button class="tab" data-act="tab" data-v="${k}" aria-selected="${S.tab === k}">${l}</button>`).join('')}
     </div>
     ${body}
@@ -1764,19 +1954,19 @@ function renderManageModal() {
 
 function buildInviteMailto(name, email) {
   const first = String(name || 'there').split(/\s+/)[0];
-  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html');
+  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html?set_password=1');
   const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
   const subj = 'Your CLF Protocol Training App is Live';
-  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad: Download CLF Protocol on the Apple App Store: ${iosUrl}\n2. Android or Web: Open ${appUrl}\n3. Tap "Email Code", enter ${email} to get a 6-digit code right inside the app, and save a password for Face ID / instant sign-in.\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad: Download CLF Protocol on the Apple App Store: ${iosUrl}\n2. Android or Web: Open ${appUrl}\n3. Tap "Set Password", enter ${email} to receive a verification code right inside the app, and save your password for Face ID / instant sign-in.\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 }
 
 function buildPasswordSetupMailto(name, email) {
   const first = String(name || 'there').split(/\s+/)[0];
-  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html?code_login=1');
+  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html?set_password=1');
   const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
   const subj = 'CLF Protocol Is Live on the App Store + Set Your Password';
-  const body = `Hey ${first},\n\nCLF Protocol is officially live on the Apple App Store for iPhone and iPad!\n\n1. Download on the App Store: ${iosUrl}\n2. Open the app, tap the "Email Code" tab, enter ${email} to receive a 6-digit code right in the app, and save your password for Face ID.\n(On Android or computer, open ${appUrl})\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  const body = `Hey ${first},\n\nCLF Protocol is officially live on the Apple App Store for iPhone and iPad!\n\n1. Download on the App Store: ${iosUrl}\n2. Open the app, tap the "Set Password" tab, enter ${email} to receive a verification code right in the app, and save your password for Face ID.\n(On Android or computer, open ${appUrl})\n\nCoach Kyle\nClash Lab Fitness LLC`;
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -1928,10 +2118,10 @@ function viewAutomations() {
       <div style="min-width:0;flex:1">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span class="tag accent">Apple App Store Live</span>
-          <strong style="font-size:14.5px;color:var(--text)">Email Active Clients: iOS App + 1-Click Password Setup</strong>
+          <strong style="font-size:14.5px;color:var(--text)">Email Active Clients: iOS App + In-App Password Setup</strong>
         </div>
         <div style="font-size:12.5px;color:var(--text-2);margin-top:5px;line-height:1.5">
-          Sends every active 1-on-1 client (${S.clients.filter(c => c.email && !c.banned).length} with email) the official App Store download link plus a personalized 1-click <b>Set Your App Password</b> button (and instructions for the 6-digit <b>Email Code</b> tab inside the app).
+          Sends every active 1-on-1 client (${S.clients.filter(c => c.email && !c.banned).length} with email) the official App Store download link, a direct verification code for the in-app <b>Set Password</b> tab, and a 1-click web link.
         </div>
       </div>
       <button type="button" class="btn btn-accent" data-act="broadcast-pw-setup">${ic('mail')}Send to All Active Clients (${S.clients.filter(c => c.email && !c.banned).length})</button>
@@ -2088,17 +2278,22 @@ function render() {
   const sel = S.view === 'client' ? S.allRoster.find(c => c.id === S.selId) : null;
   const pendingCount = S.intakes.filter(x => x.status === 'pending' || x.status === 'needs_clearance').length;
   const openLeads = S.expoLeads.filter(x => !x.converted).length;
+  const totalUnreadMsgs = S.allRoster.reduce((s, c) => s + unreadClientMsgs(c.id), 0);
   root.innerHTML = `<div class="shell">
     <aside class="side">
       <div class="brand"><img class="mark" src="email-logo.png" alt="CLF Coaching OS" width="42" height="42"><div><div class="brand-title">CLF Coaching</div><div class="brand-sub">Supabase OS</div></div></div>
-      <button class="nav-btn" data-act="overview" aria-current="${S.view === 'overview'}">${ic('grid')}Overview</button>
+      <button class="nav-btn" data-act="overview" aria-current="${S.view === 'overview'}">${ic('grid')}<span>Overview</span>${totalUnreadMsgs ? `<span class="tag accent" style="margin-left:auto;height:20px" title="Unread client chat messages">${totalUnreadMsgs}</span>` : ''}</button>
       <button class="nav-btn" data-act="intake" aria-current="${S.view === 'intake'}">${ic('edit')}<span>Intake</span>${pendingCount ? `<span class="tag accent" style="margin-left:auto;height:20px">${pendingCount}</span>` : ''}</button>
       <button class="nav-btn" data-act="automations" aria-current="${S.view === 'automations'}">${ic('bolt')}<span>Automations</span>${openLeads ? `<span class="tag" style="margin-left:auto;height:20px">${openLeads}</span>` : ''}</button>
       <div class="side-label"><span>Clients</span><button class="mini-btn" data-act="add-client" title="Add client">${ic('plus')}</button></div>
-      ${S.clients.map(c => `<button class="client-btn" data-act="select" data-id="${c.id}" aria-current="${S.view === 'client' && c.id === S.selId}">
-        ${renderAvatar(c)}
-        <div style="min-width:0"><div class="client-name">${esc(c.full_name)}</div><div class="client-sub">Wk ${currentWeek(c)} of ${c.weeks}</div></div>
-      </button>`).join('')}
+      ${S.clients.map(c => {
+        const uCnt = unreadClientMsgs(c.id);
+        return `<button class="client-btn" data-act="select" data-id="${c.id}" aria-current="${S.view === 'client' && c.id === S.selId}">
+          ${renderAvatar(c)}
+          <div style="min-width:0;flex:1"><div class="client-name">${esc(c.full_name)}</div><div class="client-sub">Wk ${currentWeek(c)} of ${c.weeks}</div></div>
+          ${uCnt ? `<span class="tag accent" style="margin-left:auto;height:20px">${uCnt}</span>` : ''}
+        </button>`;
+      }).join('')}
       <div class="side-foot">
         <div style="display:flex;align-items:center;gap:8px;min-width:0">
           <label for="coach-self-avatar-input" title="Tap to change your Coach Kyle profile photo" style="position:relative;cursor:pointer;display:inline-flex;flex:none">
@@ -2380,9 +2575,9 @@ document.addEventListener('click', async e => {
   else if (act === 'edit-client') { S.editClient = S.allRoster.find(c => c.id === btn.dataset.id); S.modalAvatar = undefined; render(); document.getElementById('client-modal')?.showModal(); }
   else if (act === 'close-modal') { document.getElementById('client-modal')?.close(); }
   else if (act === 'copy-health') {
-    const info = `Endpoint: ${SUPABASE_URL}/rest/v1/rpc/sync_apple_health\nAPI Key: ${SUPABASE_KEY}\nToken: ${btn.dataset.token}`;
-    const ok = await copyTextWithFallback(info);
-    toast(ok ? 'Apple Health setup copied' : 'Copy failed');
+    const webhookUrl = `${SUPABASE_URL}/functions/v1/clf-automations?action=wearable_sync&token=${encodeURIComponent(btn.dataset.token || '')}`;
+    const ok = await copyTextWithFallback(webhookUrl);
+    toast(ok ? 'Copied 1-URL wearable webhook (Apple Health & Android)' : 'Copy failed');
   }
   else if (act === 'edit-ex-vid') {
     const id = String(btn.dataset.id);
@@ -2472,7 +2667,7 @@ document.addEventListener('click', async e => {
     const c = S.allRoster.find(x => x.id === S.selId);
     const exs = S.data[S.selId]?.exercises || [];
     if (!c || !exs.length) return;
-    const name = prompt('Template name:', `${c.phase} — ${c.split}`);
+    const name = prompt('Template name:', `${c.phase} - ${c.split}`);
     if (!name) return;
     const clean = exs.map(({ day_name, day_order, exercise_order, name: n, sets, target_reps, rep_label, rest_sec, is_bodyweight, cue, video_url }) => ({
       day_name, day_order, exercise_order, name: n, sets, target_reps, rep_label, rest_sec, is_bodyweight, cue,
@@ -2506,6 +2701,7 @@ document.addEventListener('click', async e => {
     else { toast(`Applied ${rows.length} exercises!`); await fetchAll(); }
   }
   else if (act === 'signout') {
+    stopCoachLiveSync();
     if (S.mode !== 'demo' && sb) await sb.auth.signOut();
     S.mode = 'auth'; S.user = null; S.view = 'overview'; S.selId = null; S.editVideoId = null; S.authMsg = ''; render();
   }
@@ -2557,7 +2753,7 @@ document.addEventListener('submit', async e => {
     S.authMsg = 'Signing in…'; S.authTone = ''; render();
     const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     if (error) { S.authMsg = error.message; S.authTone = 'bad'; render(); }
-    else { S.user = data.user; S.mode = 'app'; await fetchAll(); }
+    else { S.user = data.user; S.mode = 'app'; await fetchAll(); startCoachLiveSync(); }
   }
   if (e.target.dataset.exVidForm) {
     e.preventDefault();
@@ -2583,15 +2779,38 @@ document.addEventListener('submit', async e => {
   }
   if (e.target.id === 'coach-chat-form') {
     e.preventDefault();
-    const body = e.target.elements.body.value.trim();
+    const inp = e.target.elements.body;
+    const body = inp.value.trim();
     if (!body || !S.selId) return;
+    const curClient = S.allRoster.find(x => x.id === S.selId);
     if (S.mode === 'demo') {
+      inp.value = '';
       S.data[S.selId].messages = (S.data[S.selId].messages || []).concat({ id: 'd-' + Date.now(), sender_role: 'coach', body, created_at: new Date().toISOString() });
+      toast(curClient?.email ? 'Message sent & phone alert queued (demo)' : 'Message sent (demo)');
       render(); return;
     }
-    const { error } = await sb.from('messages').insert({ client_id: S.selId, coach_id: S.user.id, sender_role: 'coach', body });
-    if (error) toast('Send failed: ' + error.message);
-    else await fetchAll();
+    inp.value = '';
+    const { data: msgRow, error } = await sb.from('messages').insert({ client_id: S.selId, coach_id: S.user.id, sender_role: 'coach', body }).select().single();
+    if (error) { inp.value = body; toast('Send failed: ' + error.message); return; }
+    if (S.data[S.selId]) {
+      const list = S.data[S.selId].messages || (S.data[S.selId].messages = []);
+      if (msgRow && !list.some(m => String(m.id) === String(msgRow.id))) list.push(msgRow);
+    }
+    render();
+    if (curClient?.email && !curClient.banned) {
+      try {
+        const { data: sRes } = await sb.auth.getSession();
+        const token = sRes?.session?.access_token || '';
+        fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ action: 'notify_chat_message', message_id: msgRow?.id || '', client_id: S.selId, sender_role: 'coach', body }),
+        }).catch(() => {});
+      } catch (_) {}
+      toast(`Message sent & alert dispatched to ${String(curClient.full_name || 'client').split(/\s+/)[0]}`);
+    } else {
+      toast('Message sent');
+    }
   }
   if (e.target.id === 'note-form') {
     e.preventDefault();
@@ -2652,6 +2871,8 @@ document.addEventListener('submit', async e => {
     e.preventDefault();
     if (!S.selId) return;
     const f = Object.fromEntries(new FormData(e.target));
+    const alsoEmail = Boolean(e.target.elements.send_email?.checked);
+    const curClient = S.allRoster.find(x => x.id === S.selId);
     const cleanName = String(f.name || '').trim().slice(0, 80);
     if (!cleanName) return;
     const isImm = f.status === 'active';
@@ -2672,14 +2893,22 @@ document.addEventListener('submit', async e => {
     if (S.mode === 'demo') {
       S.data[S.selId].supplements = (S.data[S.selId].supplements || []).concat({ id: 'ds-' + Date.now(), ...payload });
       e.target.reset();
-      toast(isImm ? `${cleanName} activated (demo)` : `Sent ${cleanName} recommendation (demo)`);
+      if (alsoEmail && curClient?.email) {
+        await sendCoachAutomation({ action: 'coach_send_email', template: 'supplement_recommended', to: curClient.email, name: curClient.full_name, supp_name: cleanName, supp_dosage: payload.dosage, supp_timing: payload.timing, message: payload.coach_note, label: 'Supplement Recommendation Email' }, '');
+      } else {
+        toast(isImm ? `${cleanName} activated (demo)` : `Sent ${cleanName} recommendation (demo)`);
+      }
       render(); return;
     }
     if (!S.suppTableReady) { toast('Please run the Supabase SQL migration first'); return; }
     const { error } = await sb.from('client_supplements').insert(payload);
     if (error) toast('Failed: ' + error.message);
     else {
-      toast(isImm ? `${cleanName} activated` : `Recommended ${cleanName} to client`);
+      if (alsoEmail && curClient?.email && !curClient.banned) {
+        await sendCoachAutomation({ action: 'coach_send_email', template: 'supplement_recommended', to: curClient.email, name: curClient.full_name, supp_name: cleanName, supp_dosage: payload.dosage, supp_timing: payload.timing, message: payload.coach_note, label: 'Supplement Recommendation Email' }, '');
+      } else {
+        toast(isImm ? `${cleanName} activated` : `Recommended ${cleanName} to client`);
+      }
       await fetchAll();
     }
   }
