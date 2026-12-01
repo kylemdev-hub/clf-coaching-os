@@ -418,6 +418,33 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .supp-impact-stat{padding:8px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums}
 .supp-impact-stat span{display:block;font-size:10.5px;color:var(--text-3);font-family:var(--mono);text-transform:uppercase;margin-bottom:2px}
 .supp-note-callout{font-size:12px;color:var(--text-2);padding:8px 10px;border-radius:9px;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.24);margin-top:4px}
+.nav-badge{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--accent);color:#03221C;font-size:10.5px;font-weight:800;line-height:1;font-family:'Geist Mono',monospace}
+.tabbar .tab{position:relative}
+.tabbar .nav-badge{position:absolute;top:4px;right:calc(50% - 22px);box-shadow:0 0 0 2px var(--bg)}
+.readiness-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-radius:13px;background:var(--surface);border:1px solid var(--line-2);margin:12px 0}
+.readiness-bar[data-tone="ok"]{border-color:rgba(45,212,191,.34);background:linear-gradient(135deg,rgba(45,212,191,.09),rgba(17,24,25,.9))}
+.readiness-bar[data-tone="warn"]{border-color:rgba(251,191,36,.34);background:linear-gradient(135deg,rgba(251,191,36,.08),rgba(17,24,25,.9))}
+.readiness-bar[data-tone="bad"]{border-color:rgba(248,113,113,.36);background:linear-gradient(135deg,rgba(248,113,113,.09),rgba(17,24,25,.9))}
+.readiness-score{min-width:46px;height:46px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--line-2);font-weight:800;font-size:16px;line-height:1}
+.readiness-score small{font-size:9px;font-weight:600;color:var(--text-3);text-transform:uppercase;margin-top:2px;letter-spacing:.04em}
+.intel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.intel-tile{padding:12px 13px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);min-width:0}
+.intel-tile-k{font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}
+.intel-tile-v{font-size:18px;font-weight:700;color:var(--text);margin-top:3px;line-height:1.2}
+.intel-tile-s{font-size:11.5px;color:var(--text-2);margin-top:3px;line-height:1.35}
+.bio-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bio-pill{font-size:11.5px;padding:4px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line-2);color:var(--text-2)}
+.bio-pill b{color:var(--text)}
+.wear-card{padding:13px 15px;border-radius:14px;background:linear-gradient(135deg,rgba(45,212,191,.08),rgba(17,24,25,.92));border:1px solid rgba(45,212,191,.28);margin-top:14px}
+.wear-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:10px;background:var(--bg);border:1px solid var(--line);margin:10px 0}
+.wear-tabs button{height:32px;border-radius:7px;border:0;background:transparent;color:var(--text-2);font-size:12px;font-weight:600;cursor:pointer}
+.wear-tabs button[aria-selected="true"]{background:var(--surface-2);color:var(--accent);border:1px solid var(--accent-line)}
+.notif-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.notif-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
+.notif-item label{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--text);cursor:pointer;flex:1;min-width:0}
+.notif-item input[type="checkbox"]{width:17px;height:17px;accent-color:var(--accent);flex:none}
+.first-pw-callout{margin-top:10px;padding:10px 12px;border-radius:11px;background:rgba(45,212,191,.08);border:1px solid rgba(45,212,191,.28);display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;cursor:pointer;color:var(--text)}
+.first-pw-callout:hover{border-color:var(--accent)}
 
 /* Tablets & Landscape Web/Tablets — prevent header slicing & floating bottom nav */
 @media (min-width:700px),(orientation:landscape) and (min-width:560px){
@@ -507,6 +534,8 @@ const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   spark: '<path d="M12 3l1.9 5.8L20 10.8l-6.1 2L12 19l-1.9-6.2L4 10.8l6.1-2z"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  watch: '<circle cx="12" cy="12" r="7"/><polyline points="12 9 12 12 13.5 13.5"/><path d="M16.51 17.35l-.35 3.83a2 2 0 0 1-2 1.82H9.83a2 2 0 0 1-2-1.82l-.35-3.83m.01-10.7l.35-3.83A2 2 0 0 1 9.83 1h4.35a2 2 0 0 1 2 1.82l.35 3.83"/>',
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 
@@ -827,6 +856,9 @@ const NUM_RULES = {
   chk_water_oz:  { min: 0,  max: 500,    dec: 0, maxDigits: 3, label: 'Water', unit: 'oz' },
   chk_steps:     { min: 0,  max: 100000, dec: 0, maxDigits: 6, label: 'Steps', unit: 'steps' },
   chk_sleep_hrs: { min: 0,  max: 24,     dec: 2, maxDigits: 2, label: 'Sleep', unit: 'hr' },
+  chk_resting_hr:{ min: 30, max: 200,    dec: 0, maxDigits: 3, label: 'Resting HR', unit: 'bpm' },
+  chk_hrv_ms:    { min: 5,  max: 300,    dec: 1, maxDigits: 3, label: 'HRV', unit: 'ms' },
+  chk_active_kcal:{ min: 0, max: 10000,  dec: 0, maxDigits: 5, label: 'Active burn', unit: 'kcal' },
   meas:          { min: 5,  max: 100,    dec: 2, maxDigits: 3, label: 'Measurement', unit: 'in' },
   cadd_water_oz: { min: 1,  max: 500,    dec: 0, maxDigits: 3, label: 'Water add', unit: 'oz' },
 };
@@ -928,7 +960,22 @@ function makeDemoState() {
   const checkins = {};
   for (let i = 14; i >= 1; i--) {
     const d = ymd(new Date(today.getTime() - i * DAY_MS));
-    checkins[d] = { date: d, weight: +(194.2 - (14 - i) * 0.16).toFixed(1), calories: 2480, protein: 202, water_oz: 102, steps: 10300, sleep_hrs: 7.6, energy: 8, joint_comfort: 9, notes: '', source: i % 2 ? 'apple_health' : 'manual' };
+    checkins[d] = {
+      date: d,
+      weight: +(194.2 - (14 - i) * 0.16).toFixed(1),
+      calories: 2480,
+      protein: 202,
+      water_oz: 102,
+      steps: 10300 + (i % 3) * 420,
+      sleep_hrs: +(7.5 + (i % 3) * 0.2).toFixed(1),
+      resting_hr: 55 + (i % 3),
+      hrv_ms: +(66 + (14 - i) * 0.4).toFixed(1),
+      active_kcal: 640 + (i % 4) * 35,
+      energy: 8,
+      joint_comfort: 9,
+      notes: '',
+      source: i % 2 ? 'apple_health' : 'manual',
+    };
   }
   const measurements = [
     { date: ymd(new Date(today.getTime() - 14 * DAY_MS)), waist_in: 36.5, chest_in: 42.0, arms_in: 15.2, hips_in: 40.0, thighs_in: 24.0, photo_url: '', notes: 'Baseline' },
@@ -999,10 +1046,12 @@ function startExplorerDemo(opts = {}) {
 /* App State */
 const S = {
   mode: 'loading', // 'auth' | 'app' | 'demo'
-  authTab: 'password', // 'password' | 'signup' | 'magic' (Email Code)
+  authTab: 'password', // 'password' | 'signup' | 'magic' (Set Password / Code)
   authMsg: '', authTone: '',
   otpStep: 'request', // 'request' | 'verify'
   otpEmail: '',
+  otpRequirePw: true,
+  otpExpectedLen: null,
   forcePasswordSetup: false,
   pwSavedBanner: false,
   signupAvatar: null,
@@ -1031,6 +1080,8 @@ const S = {
   suppOverlay: true,
   showWinForm: false,
   winSubmitted: false,
+  wearablePlatform: /android/i.test(navigator.userAgent || '') ? 'android' : 'ios',
+  wearableSyncing: false,
   tab: 'train',
   week: 1,
   day: '',
@@ -1173,6 +1224,524 @@ async function syncNativeSuppReminders() {
     });
     await ln.schedule({ notifications });
   } catch (_) {}
+}
+
+/* ------------------------------------------------------------------ *
+ * v2.9 Multi-Channel Notifications, Realtime Chat & Wearables Engine
+ * ------------------------------------------------------------------ */
+const DEFAULT_NOTIF_PREFS = {
+  email_chat: true,
+  email_program: true,
+  daily_checkin_reminder: true,
+  checkin_reminder_time: '19:30',
+  sunday_weighin_reminder: true,
+  rest_timer_push: true,
+};
+
+function getNotifPrefs() {
+  const cid = S.client?.id || 'default';
+  let local = {};
+  try { local = JSON.parse(localStorage.getItem('clf_notif_prefs_' + cid) || '{}') || {}; } catch (_) {}
+  const dbPrefs = (S.client?.notification_prefs && typeof S.client.notification_prefs === 'object') ? S.client.notification_prefs : {};
+  const merged = { ...DEFAULT_NOTIF_PREFS, ...dbPrefs, ...local };
+  if ('rest_timer_Push' in merged && merged.rest_timer_push === undefined) merged.rest_timer_push = merged.rest_timer_Push;
+  return merged;
+}
+
+async function saveNotifPrefs(patch) {
+  if (!S.client) return;
+  const next = { ...getNotifPrefs(), ...patch };
+  S.client.notification_prefs = next;
+  try { localStorage.setItem('clf_notif_prefs_' + S.client.id, JSON.stringify(next)); } catch (_) {}
+  syncNativeProtocolReminders();
+  if (S.mode !== 'demo' && sb && S.client.id) {
+    try {
+      await sb.from('clients').update({ notification_prefs: next }).eq('id', S.client.id);
+    } catch (_) {}
+  }
+}
+
+async function syncNativeProtocolReminders() {
+  const ln = window.Capacitor?.Plugins?.LocalNotifications;
+  if (!ln) return;
+  try {
+    const perm = await ln.requestPermissions();
+    if (perm?.display !== 'granted') return;
+    await ln.cancel({ notifications: [{ id: 4601 }, { id: 4602 }] }).catch(() => {});
+    const prefs = getNotifPrefs();
+    const toSchedule = [];
+    if (prefs.daily_checkin_reminder !== false) {
+      const [hh, mm] = String(prefs.checkin_reminder_time || '19:30').split(':').map(Number);
+      toSchedule.push({
+        id: 4601,
+        title: 'CLF Protocol · Daily Check-In',
+        body: '30-second check-in: log protein, water, steps & recovery for Coach Kyle.',
+        schedule: { on: { hour: Number.isFinite(hh) ? hh : 19, minute: Number.isFinite(mm) ? mm : 30 }, repeats: true, allowWhileIdle: true },
+      });
+    }
+    if (prefs.sunday_weighin_reminder !== false) {
+      toSchedule.push({
+        id: 4602,
+        title: 'CLF Protocol · Sunday Weigh-In',
+        body: 'Log morning bodyweight & weekly check-in photos inside CLF Protocol.',
+        schedule: { on: { weekday: 1, hour: 9, minute: 0 }, repeats: true, allowWhileIdle: true },
+      });
+    }
+    if (toSchedule.length) await ln.schedule({ notifications: toSchedule });
+  } catch (_) {}
+}
+
+async function cancelNativeRestNotif() {
+  const ln = window.Capacitor?.Plugins?.LocalNotifications;
+  if (!ln) return;
+  try { await ln.cancel({ notifications: [{ id: 4605 }] }); } catch (_) {}
+}
+
+async function scheduleNativeRestNotif() {
+  const ln = window.Capacitor?.Plugins?.LocalNotifications;
+  if (!ln || !S.rest) return;
+  try {
+    await ln.cancel({ notifications: [{ id: 4605 }] }).catch(() => {});
+    if (getNotifPrefs().rest_timer_push === false) return;
+    const msLeft = S.rest.end - Date.now();
+    if (msLeft < 1500) return;
+    const perm = await ln.checkPermissions?.().catch(() => ({ display: 'prompt' }));
+    const granted = perm?.display === 'granted' || (await ln.requestPermissions().catch(() => null))?.display === 'granted';
+    if (!granted) return;
+    await ln.schedule({
+      notifications: [{
+        id: 4605,
+        title: 'Rest Complete · Next Set Ready',
+        body: `Time for your next set of ${S.rest.label || 'your exercise'}!`,
+        schedule: { at: new Date(S.rest.end), allowWhileIdle: true },
+      }],
+    });
+  } catch (_) {}
+}
+
+let pushListenerBound = false;
+async function registerNativePushIfAvailable() {
+  const pn = window.Capacitor?.Plugins?.PushNotifications;
+  if (!pn || S.mode === 'demo' || !S.user?.id || !S.client?.id) return;
+  try {
+    if (!pushListenerBound) {
+      pushListenerBound = true;
+      pn.addListener('registration', async token => {
+        if (!token?.value || !sb || !S.user?.id) return;
+        const plat = window.Capacitor?.getPlatform?.() || (/android/i.test(navigator.userAgent || '') ? 'android' : 'ios');
+        await sb.from('push_tokens').upsert({
+          user_id: S.user.id,
+          client_id: S.client?.id || null,
+          platform: plat,
+          token: token.value,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,token' }).catch(() => {});
+      });
+      pn.addListener('pushNotificationActionPerformed', action => {
+        const targetTab = action?.notification?.data?.tab;
+        if (targetTab && ['train', 'checkin', 'progress', 'chat'].includes(targetTab)) {
+          S.tab = targetTab;
+          if (targetTab === 'chat') markChatRead();
+          render(true);
+        }
+      });
+    }
+    const perm = await pn.requestPermissions();
+    if (perm?.receive === 'granted') await pn.register();
+  } catch (_) {}
+}
+
+async function fireIncomingAlert(title, body, targetTab = 'chat') {
+  toast(`${title}: ${String(body || '').slice(0, 64)}`);
+  const ln = window.Capacitor?.Plugins?.LocalNotifications;
+  if (ln) {
+    try {
+      const perm = await ln.checkPermissions?.().catch(() => ({ display: 'prompt' }));
+      if (perm?.display === 'granted') {
+        await ln.schedule({
+          notifications: [{
+            id: 4700 + Math.floor(Math.random() * 90),
+            title,
+            body: String(body || '').slice(0, 140),
+            extra: { tab: targetTab },
+            schedule: { at: new Date(Date.now() + 350) },
+          }],
+        });
+        return;
+      }
+    } catch (_) {}
+  }
+  try {
+    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+      new Notification(title, { body: String(body || '').slice(0, 140), icon: 'email-logo.png' });
+    }
+  } catch (_) {}
+}
+
+function chatReadStorageKey() {
+  const role = S.isCoach ? 'coach' : 'client';
+  return `clf_chat_read_${role}_${S.client?.id || 'demo'}`;
+}
+
+function unreadChatCount() {
+  if (!S.client || !Array.isArray(S.messages) || !S.messages.length) return 0;
+  if (S.tab === 'chat') return 0;
+  const incomingRole = S.isCoach ? 'client' : 'coach';
+  let lastReadMs = 0;
+  try { lastReadMs = Number(localStorage.getItem(chatReadStorageKey()) || '0') || 0; } catch (_) {}
+  return S.messages.filter(m => {
+    if (m.sender_role !== incomingRole) return false;
+    if (m.read_at) return false;
+    const ts = Date.parse(m.created_at || '') || 0;
+    if (!lastReadMs) return (Date.now() - ts) < 7 * DAY_MS;
+    return ts > lastReadMs;
+  }).length;
+}
+
+function markChatRead() {
+  if (!S.client) return;
+  const latestMs = S.messages.reduce((mx, m) => Math.max(mx, Date.parse(m.created_at || '') || 0), Date.now());
+  try { localStorage.setItem(chatReadStorageKey(), String(latestMs)); } catch (_) {}
+  const incomingRole = S.isCoach ? 'client' : 'coach';
+  const nowIso = new Date().toISOString();
+  let hadUnread = false;
+  S.messages.forEach(m => {
+    if (m.sender_role === incomingRole && !m.read_at) { m.read_at = nowIso; hadUnread = true; }
+  });
+  if (hadUnread && S.mode === 'app' && sb && S.client.id) {
+    sb.from('messages').update({ read_at: nowIso }).eq('client_id', S.client.id).eq('sender_role', incomingRole).is('read_at', null).then(() => {}).catch(() => {});
+  }
+}
+
+let liveChannel = null;
+let livePollTimer = null;
+
+function stopClientLiveSync() {
+  if (livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
+  if (liveChannel && sb) {
+    try { sb.removeChannel(liveChannel); } catch (_) {}
+    liveChannel = null;
+  }
+}
+
+function startClientLiveSync(clientId) {
+  stopClientLiveSync();
+  if (!sb || S.mode !== 'app' || !clientId) return;
+  const incomingRole = S.isCoach ? 'client' : 'coach';
+  try {
+    liveChannel = sb.channel('clf-live-' + clientId)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, payload => {
+        const row = payload?.new;
+        if (!row || S.messages.some(m => String(m.id) === String(row.id))) return;
+        S.messages.push(row);
+        if (S.tab === 'chat') {
+          markChatRead();
+          render();
+        } else {
+          document.getElementById('root').dataset.cid = '';
+          render();
+          if (row.sender_role === incomingRole) {
+            fireIncomingAlert(S.isCoach ? `New message from ${S.client?.full_name || 'Client'}` : 'New message from Coach Kyle', row.body, 'chat');
+          }
+        }
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coach_notes', filter: `client_id=eq.${clientId}` }, payload => {
+        const row = payload?.new;
+        if (!row || S.notes.some(n => String(n.id) === String(row.id))) return;
+        if (row.pinned) S.notes.forEach(n => { n.pinned = false; });
+        S.notes.unshift(row);
+        render();
+        if (!S.isCoach) fireIncomingAlert('Coach Kyle pinned a note', row.message, 'train');
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'client_supplements', filter: `client_id=eq.${clientId}` }, payload => {
+        const row = payload?.new;
+        if (!row || S.supplements.some(s => String(s.id) === String(row.id))) return;
+        S.supplements.push(row);
+        render();
+        if (!S.isCoach) fireIncomingAlert('Supplement Stack Updated', `${row.name} added by Coach Kyle`, 'checkin');
+      })
+      .subscribe();
+  } catch (_) {}
+
+  livePollTimer = setInterval(async () => {
+    if (document.hidden || S.mode !== 'app' || !S.client?.id) return;
+    try {
+      const lastTs = S.messages.length ? S.messages[S.messages.length - 1].created_at : null;
+      let q = sb.from('messages').select('*').eq('client_id', S.client.id).order('created_at');
+      if (lastTs) q = q.gt('created_at', lastTs);
+      const { data } = await q;
+      if (Array.isArray(data) && data.length) {
+        let addedIncoming = null;
+        data.forEach(r => {
+          if (!S.messages.some(m => String(m.id) === String(r.id))) {
+            S.messages.push(r);
+            if (r.sender_role === (S.isCoach ? 'client' : 'coach')) addedIncoming = r;
+          }
+        });
+        if (addedIncoming) {
+          if (S.tab === 'chat') markChatRead();
+          else {
+            document.getElementById('root').dataset.cid = '';
+            fireIncomingAlert(S.isCoach ? `New message from ${S.client?.full_name || 'Client'}` : 'New message from Coach Kyle', addedIncoming.body, 'chat');
+          }
+          render();
+        }
+      }
+    } catch (_) {}
+  }, 25000);
+}
+
+function loadLocalBioExt(cid) {
+  if (!cid) return {};
+  try { return JSON.parse(localStorage.getItem('clf_bio_ext_' + cid) || '{}') || {}; } catch (_) { return {}; }
+}
+
+function saveLocalBioExt(cid, dateStr, patch) {
+  if (!cid || !dateStr) return;
+  try {
+    const all = loadLocalBioExt(cid);
+    all[dateStr] = { ...(all[dateStr] || {}), ...patch };
+    localStorage.setItem('clf_bio_ext_' + cid, JSON.stringify(all));
+  } catch (_) {}
+}
+
+function wearableSourceLabel(src) {
+  const s = String(src || '').toLowerCase();
+  if (s === 'apple_health') return 'Apple Health';
+  if (s === 'health_connect' || s === 'google_fit') return 'Health Connect';
+  if (s === 'garmin') return 'Garmin';
+  if (s === 'whoop') return 'Whoop';
+  if (s === 'oura') return 'Oura';
+  if (s === 'mixed') return 'Wearable + Manual';
+  return '';
+}
+
+function buildWearableWebhookUrl(c) {
+  const tok = c?.health_sync_token || 'YOUR_TOKEN';
+  return `${SUPABASE_URL}/functions/v1/clf-automations?action=wearable_sync&token=${encodeURIComponent(tok)}`;
+}
+
+async function syncNativeWearables() {
+  if (!S.client) return;
+  const hp = window.Capacitor?.Plugins?.Health || window.Capacitor?.Plugins?.CapacitorHealthkit || window.Capacitor?.Plugins?.HealthConnect;
+  if (hp && typeof hp.requestAuthorization === 'function') {
+    S.wearableSyncing = true; render();
+    try {
+      await hp.requestAuthorization({
+        read: ['steps', 'weight', 'calories', 'heartRate', 'heartRateVariability', 'sleep'],
+        write: [],
+      });
+      const startIso = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
+      const endIso = new Date().toISOString();
+      const patch = { source: /android/i.test(navigator.userAgent || '') ? 'health_connect' : 'apple_health' };
+      if (typeof hp.queryAggregated === 'function') {
+        const st = await hp.queryAggregated({ dataType: 'steps', startDate: startIso, endDate: endIso, bucket: 'day' }).catch(() => null);
+        const stepVal = st?.samples?.[0]?.value;
+        if (Number.isFinite(stepVal) && stepVal > 0) patch.steps = Math.round(stepVal);
+        const ac = await hp.queryAggregated({ dataType: 'calories', startDate: startIso, endDate: endIso, bucket: 'day' }).catch(() => null);
+        const calVal = ac?.samples?.[0]?.value;
+        if (Number.isFinite(calVal) && calVal > 0) patch.active_kcal = Math.round(calVal);
+      }
+      persistCheckin(S.checkDate, patch);
+      S.wearableSyncing = false;
+      toast('Synced wearable metrics from device!');
+      render();
+      return;
+    } catch (_) {
+      S.wearableSyncing = false;
+    }
+  }
+  const sheet = document.getElementById('settings-sheet');
+  if (sheet && !sheet.open) sheet.showModal();
+  setTimeout(() => {
+    document.getElementById('wearables-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 80);
+}
+
+async function testWearableWebhook() {
+  if (!S.client) return;
+  if (S.mode === 'demo') {
+    persistCheckin(S.checkDate, { steps: 10840, resting_hr: 55, hrv_ms: 71.5, active_kcal: 690, source: S.wearablePlatform === 'android' ? 'health_connect' : 'apple_health' });
+    setSheetAvatarStatus('wearable-test-status', 'Demo wearable sync verified! Biometrics updated on Check-in & Progress.', 'ok');
+    toast('Wearable test sync succeeded (demo)');
+    return;
+  }
+  const tok = S.client.health_sync_token;
+  if (!tok) {
+    setSheetAvatarStatus('wearable-test-status', 'No sync token on profile yet. Contact Coach Kyle.', 'bad');
+    return;
+  }
+  setSheetAvatarStatus('wearable-test-status', 'Testing live wearable connection…');
+  try {
+    const cur = S.checkins[ymd(new Date())] || {};
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify({
+        action: 'wearable_sync',
+        token: tok,
+        date: ymd(new Date()),
+        source: S.wearablePlatform === 'android' ? 'health_connect' : 'apple_health',
+        steps: cur.steps ?? undefined,
+        weight: cur.weight ?? undefined,
+      }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.ok && out.ok) {
+      setSheetAvatarStatus('wearable-test-status', 'Connected! Your 1-URL wearable webhook is active and verified.', 'ok');
+      toast('Wearable webhook verified!');
+    } else {
+      setSheetAvatarStatus('wearable-test-status', out.error || 'Deploy Edge Function v2.9 to activate 1-URL webhook.', 'bad');
+    }
+  } catch (_) {
+    setSheetAvatarStatus('wearable-test-status', 'Network error testing webhook.', 'bad');
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Protocol Intelligence: Readiness, 7d True Weight Trend, Goal ETA & PRs
+ * ------------------------------------------------------------------ */
+function computeProtocolIntel() {
+  const c = S.client || {};
+  const T = c.targets || {};
+  const allChks = Object.values(S.checkins || {}).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const recent14 = allChks.slice(-14);
+  const latestChk = allChks[allChks.length - 1] || null;
+  const focusChk = S.checkins?.[S.checkDate] || latestChk || {};
+
+  // Personal 14-day baselines for HRV & Resting HR
+  const hrvVals = recent14.map(x => Number(x.hrv_ms)).filter(n => Number.isFinite(n) && n > 0);
+  const rhrVals = recent14.map(x => Number(x.resting_hr)).filter(n => Number.isFinite(n) && n > 0);
+  const baseHrv = hrvVals.length ? hrvVals.reduce((a, b) => a + b, 0) / hrvVals.length : null;
+  const baseRhr = rhrVals.length ? rhrVals.reduce((a, b) => a + b, 0) / rhrVals.length : null;
+
+  // Readiness Score (0 to 100) from available biometrics + subjective signals
+  const parts = [];
+  const sleepTarget = Number(T.sleep) || 7.5;
+  if (focusChk.sleep_hrs != null) {
+    const sPct = Math.max(30, Math.min(100, (Number(focusChk.sleep_hrs) / sleepTarget) * 92));
+    parts.push({ w: 0.3, v: sPct, label: `${focusChk.sleep_hrs}h sleep` });
+  }
+  if (focusChk.hrv_ms != null && baseHrv) {
+    const ratio = Number(focusChk.hrv_ms) / baseHrv;
+    const hScore = Math.max(35, Math.min(100, 84 + (ratio - 1) * 90));
+    parts.push({ w: 0.25, v: hScore, label: `HRV ${focusChk.hrv_ms} ms` });
+  }
+  if (focusChk.resting_hr != null && baseRhr) {
+    const diff = Number(focusChk.resting_hr) - baseRhr;
+    const rScore = Math.max(35, Math.min(100, 86 - diff * 5.5));
+    parts.push({ w: 0.2, v: rScore, label: `RHR ${focusChk.resting_hr} bpm` });
+  }
+  if (focusChk.energy != null) {
+    parts.push({ w: 0.15, v: Number(focusChk.energy) * 10, label: `Energy ${focusChk.energy}/10` });
+  }
+  if (focusChk.joint_comfort != null) {
+    parts.push({ w: 0.15, v: Number(focusChk.joint_comfort) * 10, label: `Joints ${focusChk.joint_comfort}/10` });
+  }
+
+  let readiness = null, readinessTone = 'ok', readinessLabel = 'Log check-in', readinessCue = 'Log sleep, energy, or sync your wearable to unlock daily CNS readiness.';
+  if (parts.length) {
+    const wSum = parts.reduce((a, p) => a + p.w, 0);
+    readiness = Math.round(parts.reduce((a, p) => a + p.v * p.w, 0) / wSum);
+    if (readiness >= 78) {
+      readinessTone = 'ok';
+      readinessLabel = 'Prime Readiness';
+      readinessCue = 'Recovery & biomarkers are green. Push top sets for progressive overload (+2.5 to 5 lb or +1 rep).';
+    } else if (readiness >= 58) {
+      readinessTone = 'warn';
+      readinessLabel = 'Steady Readiness';
+      readinessCue = 'Solid baseline recovery. Hit prescribed reps cleanly around RPE 8 and prioritize hydration.';
+    } else {
+      readinessTone = 'bad';
+      readinessLabel = 'Recovery Priority';
+      readinessCue = 'Elevated fatigue or low sleep detected. Cap top sets at RPE 7 to 7.5 and add 60 min sleep tonight.';
+    }
+  }
+
+  // True 7-Day Rolling Weight Trend + Weekly Velocity + Goal ETA
+  const wtRows = allChks.filter(x => x.weight != null && Number(x.weight) > 40);
+  let avg7Wt = null, weeklyRateLb = null, goalEtaText = 'Log 4+ weigh-ins to forecast', impliedTdee = null;
+  if (wtRows.length) {
+    const lastDateMs = parseYmd(wtRows[wtRows.length - 1].date).getTime();
+    const last7 = wtRows.filter(x => (lastDateMs - parseYmd(x.date).getTime()) <= 6 * DAY_MS);
+    const prev7 = wtRows.filter(x => {
+      const dMs = lastDateMs - parseYmd(x.date).getTime();
+      return dMs >= 7 * DAY_MS && dMs <= 13 * DAY_MS;
+    });
+    avg7Wt = +(last7.reduce((a, r) => a + Number(r.weight), 0) / last7.length).toFixed(1);
+    if (prev7.length >= 2 && last7.length >= 2) {
+      const prevAvg = prev7.reduce((a, r) => a + Number(r.weight), 0) / prev7.length;
+      weeklyRateLb = +(avg7Wt - prevAvg).toFixed(2);
+    } else if (wtRows.length >= 3) {
+      const recentW = wtRows.slice(-14);
+      const t0 = parseYmd(recentW[0].date).getTime();
+      const regPts = recentW.map(r => ({ wk: (parseYmd(r.date).getTime() - t0) / (7 * DAY_MS), v: Number(r.weight) }));
+      const wReg = linReg(regPts);
+      if (wReg) weeklyRateLb = +wReg.m.toFixed(2);
+    }
+
+    const goalWt = Number(T.weight) || null;
+    if (goalWt && avg7Wt != null) {
+      const diffToGoal = +(goalWt - avg7Wt).toFixed(1);
+      if (Math.abs(diffToGoal) <= 1.0) {
+        goalEtaText = `At Goal Zone (${goalWt} lb)`;
+      } else if (weeklyRateLb != null && ((diffToGoal < 0 && weeklyRateLb < -0.15) || (diffToGoal > 0 && weeklyRateLb > 0.15))) {
+        const wksLeft = Math.min(52, Math.abs(diffToGoal / weeklyRateLb));
+        const etaDate = new Date(Date.now() + wksLeft * 7 * DAY_MS);
+        const etaLbl = etaDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        goalEtaText = `~${wksLeft.toFixed(1)} wks (Est. ${etaLbl})`;
+      } else if (weeklyRateLb != null) {
+        goalEtaText = `${Math.abs(diffToGoal).toFixed(1)} lb to ${goalWt} lb goal`;
+      }
+    }
+
+    // Dynamic Implied Real-World TDEE (from 14d avg intake - true tissue delta)
+    const calRows = recent14.filter(x => x.calories != null && Number(x.calories) >= 800);
+    if (calRows.length >= 4 && weeklyRateLb != null) {
+      const avgCal = calRows.reduce((a, r) => a + Number(r.calories), 0) / calRows.length;
+      const dailySurplus = (weeklyRateLb * 3500) / 7;
+      const rawTdee = Math.round(avgCal - dailySurplus);
+      if (rawTdee >= 1100 && rawTdee <= 5500) impliedTdee = rawTdee;
+    }
+  }
+
+  // Weekly Tonnage (lb) & Set Completion Velocity
+  const curWk = S.week || currentWeek(c);
+  let curTonnage = 0, prevTonnage = 0, curDoneSets = 0;
+  Object.values(S.setsMap || {}).forEach(s => {
+    if (!s.done) return;
+    const ton = (Number(s.weight) || 0) * (Number(s.reps) || 0);
+    if (s.week === curWk) { curTonnage += ton; curDoneSets++; }
+    else if (s.week === curWk - 1) { prevTonnage += ton; }
+  });
+  const tonDeltaPct = prevTonnage > 0 && curTonnage > 0 ? Math.round(((curTonnage - prevTonnage) / prevTonnage) * 100) : null;
+
+  // Average 7d Steps & Sleep
+  const last7Chks = allChks.slice(-7);
+  const stepArr = last7Chks.map(x => Number(x.steps)).filter(n => n > 0);
+  const avgSteps = stepArr.length ? Math.round(stepArr.reduce((a, b) => a + b, 0) / stepArr.length) : null;
+  const activeBurn = focusChk.active_kcal ?? latestChk?.active_kcal ?? null;
+
+  return {
+    readiness,
+    readinessTone,
+    readinessLabel,
+    readinessCue,
+    parts,
+    baseHrv: baseHrv ? +baseHrv.toFixed(0) : null,
+    baseRhr: baseRhr ? +baseRhr.toFixed(0) : null,
+    focusChk,
+    latestChk,
+    avg7Wt,
+    weeklyRateLb,
+    goalEtaText,
+    impliedTdee,
+    curTonnage: Math.round(curTonnage),
+    tonDeltaPct,
+    curDoneSets,
+    avgSteps,
+    activeBurn,
+  };
 }
 
 function downloadSuppIcs(supp) {
@@ -1446,10 +2015,17 @@ async function loadClientBundle(clientRow) {
     S.setsMap = {};
     (setRes.data || []).forEach(r => { S.setsMap[setKey(r.week, r.day_name, r.exercise_name, r.set_num)] = r; });
     S.checkins = {};
-    (chkRes.data || []).forEach(r => { S.checkins[r.date] = r; });
+    const bioExt = loadLocalBioExt(clientRow.id);
+    (chkRes.data || []).forEach(r => {
+      S.checkins[r.date] = { ...(bioExt[r.date] || {}), ...r };
+    });
+    Object.entries(bioExt).forEach(([dt, ext]) => {
+      if (!S.checkins[dt]) S.checkins[dt] = { date: dt, source: 'apple_health', ...ext };
+    });
     S.measurements = measRes.data || [];
     S.notes = noteRes.data || [];
     S.messages = msgRes.error ? [] : (msgRes.data || []);
+    if (S.tab === 'chat') markChatRead();
     S.photos = phRes.error ? [] : (phRes.data || []);
     if (suppRes.error) {
       S.suppTableReady = false;
@@ -1475,10 +2051,14 @@ async function loadClientBundle(clientRow) {
     S.showSuppForm = false;
     S.syncState = 'ok';
     syncNativeSuppReminders();
+    syncNativeProtocolReminders();
+    registerNativePushIfAvailable();
+    startClientLiveSync(clientRow.id);
   } catch (err) {
     S.syncState = 'error';
     toast('Sync error: ' + err.message);
   }
+  document.getElementById('root').dataset.cid = '';
   render();
 }
 
@@ -1650,8 +2230,27 @@ async function sendChat(body) {
     client_id: S.client.id, coach_id: S.client.coach_id, sender_role: sender, body: txt
   }).select().single();
   if (error) { toast('Send failed: ' + error.message); return; }
-  S.messages.push(data);
+  if (!S.messages.some(m => String(m.id) === String(data.id))) S.messages.push(data);
+  markChatRead();
   render();
+  // Fire outbound notification (deduplicated against DB trigger inside clf-automations)
+  (async () => {
+    try {
+      const { data: sessData } = await sb.auth.getSession();
+      const tok = sessData?.session?.access_token || SUPABASE_KEY;
+      await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tok}` },
+        body: JSON.stringify({
+          action: 'notify_chat_message',
+          message_id: data.id,
+          client_id: S.client.id,
+          sender_role: sender,
+          body: txt,
+        }),
+      });
+    } catch (_) {}
+  })();
 }
 
 function isExplorerAccount() {
@@ -1808,11 +2407,12 @@ async function saveCoachOwnAvatar(payloadOrClear) {
   toast(isClear ? 'Reset to default coach photo' : 'Coach profile photo saved!');
 }
 
-async function requestLoginCode(rawEmail) {
+async function requestLoginCode(rawEmail, purpose) {
   const email = String(rawEmail || '').trim().toLowerCase();
   if (!email) { S.authMsg = 'Enter your email address first.'; S.authTone = 'bad'; render(); return; }
+  const modePurpose = purpose || (S.otpRequirePw ? 'set_password' : 'code_only');
   S.otpEmail = email;
-  S.authMsg = 'Sending 6-digit sign-in code…';
+  S.authMsg = modePurpose === 'set_password' ? 'Sending verification code to create your password…' : 'Sending verification code…';
   S.authTone = '';
   S.signupDoneEmail = '';
   render();
@@ -1820,7 +2420,7 @@ async function requestLoginCode(rawEmail) {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-      body: JSON.stringify({ action: 'request_login_code', email }),
+      body: JSON.stringify({ action: 'request_login_code', email, purpose: modePurpose }),
     });
     const json = await res.json().catch(() => ({}));
     if (res.status === 403) {
@@ -1831,8 +2431,12 @@ async function requestLoginCode(rawEmail) {
     }
     if (res.ok && json.ok) {
       S.otpStep = 'verify';
+      S.otpExpectedLen = Number(json.codeLength) || null;
+      const lenLbl = S.otpExpectedLen ? `${S.otpExpectedLen}-digit code` : 'verification code';
       S.authTone = 'ok';
-      S.authMsg = `6-digit code sent to ${email}! Enter it below to sign right in.`;
+      S.authMsg = S.otpRequirePw
+        ? `${lenLbl.charAt(0).toUpperCase() + lenLbl.slice(1)} sent to ${email}! Enter the code + your new password below.`
+        : `${lenLbl.charAt(0).toUpperCase() + lenLbl.slice(1)} sent to ${email}! Enter it below to sign right in.`;
       render();
       return;
     }
@@ -1846,10 +2450,11 @@ async function requestLoginCode(rawEmail) {
     S.authTone = 'bad';
   } else {
     S.otpStep = 'verify';
+    S.otpExpectedLen = null;
     S.authTone = 'ok';
-    S.authMsg = isNativeApp()
-      ? `Email sent to ${email}! Enter your 6-digit code below, or open the email link once in Safari to save a password for this app.`
-      : `Check ${email}: enter your 6-digit code below or tap the email link to sign in and set your password.`;
+    S.authMsg = S.otpRequirePw
+      ? `Verification code sent to ${email}! Enter all digits from the email + choose your new password below.`
+      : `Verification code sent to ${email}! Enter all digits from the email below to sign in.`;
   }
   render();
 }
@@ -1858,18 +2463,25 @@ async function initAuth() {
   try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
   const rawHash = String(location.hash || '');
   const qs = new URLSearchParams(location.search);
+  const reqTab = qs.get('tab');
+  if (reqTab && ['train', 'checkin', 'progress', 'chat'].includes(reqTab)) {
+    S.tab = reqTab;
+  }
   if (qs.get('set_password') === '1' || /type=recovery/i.test(rawHash)) {
     S.forcePasswordSetup = true;
   }
   if (qs.get('signup') === '1' || qs.get('mode') === 'signup') S.authTab = 'signup';
-  if (qs.get('code_login') === '1') S.authTab = 'magic';
+  if (qs.get('code_login') === '1' || qs.get('first_time') === '1') {
+    S.authTab = 'magic';
+    S.otpRequirePw = true;
+  }
   if (!sb) { S.mode = 'auth'; S.authMsg = 'Supabase SDK failed to load.'; S.authTone = 'bad'; render(); return; }
   sb.auth.onAuthStateChange((event, session) => {
-    if (event === 'PASSWORD_RECOVERY') {
+    if (event === 'PASSWORD_RECOVERY' || (S.forcePasswordSetup && session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION'))) {
       S.forcePasswordSetup = true;
       if (session?.user) {
         S.user = session.user;
-        if (S.mode === 'auth') S.mode = 'app';
+        if (S.mode === 'auth' || S.mode === 'loading') S.mode = 'app';
         render();
       }
     }
@@ -1880,8 +2492,30 @@ async function initAuth() {
   }
   render();
   try {
+    // Support token_hash or PKCE code in query params when opening email links on Web
+    const tokenHash = qs.get('token_hash');
+    const otpType = qs.get('type') || 'magiclink';
+    const pkceCode = qs.get('code');
+    if (tokenHash) {
+      await sb.auth.verifyOtp({ token_hash: tokenHash, type: otpType }).catch(() => {});
+    } else if (pkceCode && typeof sb.auth.exchangeCodeForSession === 'function') {
+      await sb.auth.exchangeCodeForSession(pkceCode).catch(() => {});
+    }
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) { S.mode = 'auth'; render(); return; }
+    if (!session) {
+      // Allow a brief window if URL hash contains access_token being parsed by GoTrue
+      if (/access_token=/i.test(rawHash)) {
+        await new Promise(r => setTimeout(r, 350));
+        const retry = await sb.auth.getSession();
+        if (retry.data?.session) {
+          await onSignedIn(retry.data.session.user);
+          return;
+        }
+      }
+      S.mode = 'auth';
+      render();
+      return;
+    }
     await onSignedIn(session.user);
   } catch (err) {
     S.mode = 'auth';
@@ -2019,7 +2653,17 @@ async function persistSet(row) {
 
 let chkTimer;
 function persistCheckin(date, patch) {
-  const chkRules = { weight: 'chk_weight', calories: 'chk_calories', protein: 'chk_protein', water_oz: 'chk_water_oz', steps: 'chk_steps', sleep_hrs: 'chk_sleep_hrs' };
+  const chkRules = {
+    weight: 'chk_weight',
+    calories: 'chk_calories',
+    protein: 'chk_protein',
+    water_oz: 'chk_water_oz',
+    steps: 'chk_steps',
+    sleep_hrs: 'chk_sleep_hrs',
+    resting_hr: 'chk_resting_hr',
+    hrv_ms: 'chk_hrv_ms',
+    active_kcal: 'chk_active_kcal',
+  };
   const cleanPatch = { ...patch };
   for (const [k, rk] of Object.entries(chkRules)) {
     if (k in cleanPatch) {
@@ -2031,15 +2675,26 @@ function persistCheckin(date, patch) {
       }
     }
   }
-  const cur = Object.assign({ date, weight: null, calories: null, protein: null, water_oz: null, steps: null, sleep_hrs: null, energy: null, joint_comfort: null, notes: '', source: 'manual' }, S.checkins[date] || {}, cleanPatch);
+  const cur = Object.assign(
+    { date, weight: null, calories: null, protein: null, water_oz: null, steps: null, sleep_hrs: null, resting_hr: null, hrv_ms: null, active_kcal: null, energy: null, joint_comfort: null, notes: '', source: 'manual' },
+    S.checkins[date] || {},
+    cleanPatch
+  );
   S.checkins[date] = cur;
+  if (S.client?.id && ('resting_hr' in cleanPatch || 'hrv_ms' in cleanPatch || 'active_kcal' in cleanPatch)) {
+    saveLocalBioExt(S.client.id, date, { resting_hr: cur.resting_hr, hrv_ms: cur.hrv_ms, active_kcal: cur.active_kcal });
+  }
   if (S.mode === 'demo') return true;
   S.syncState = 'syncing'; updateChip();
   clearTimeout(chkTimer);
   chkTimer = setTimeout(async () => {
     const payload = { ...cur, client_id: S.client.id, updated_at: new Date().toISOString() };
     delete payload.id;
-    const { error } = await sb.from('checkins').upsert(payload, { onConflict: 'client_id,date' });
+    let { error } = await sb.from('checkins').upsert(payload, { onConflict: 'client_id,date' });
+    if (error && /active_kcal|resting_hr|hrv_ms|wearable_synced_at|PGRST204|column/i.test(error.message || '')) {
+      const { active_kcal, resting_hr, hrv_ms, wearable_synced_at, ...corePayload } = payload;
+      ({ error } = await sb.from('checkins').upsert(corePayload, { onConflict: 'client_id,date' }));
+    }
     S.syncState = error ? 'error' : 'ok';
     if (error) toast('Check-in save failed');
     updateChip();
@@ -2151,6 +2806,7 @@ function startRest(sec, label) {
   S.rest = { end: Date.now() + sec * 1000, total: sec, label, alerted: false };
   clearInterval(restInt);
   restInt = setInterval(tickRest, 250);
+  scheduleNativeRestNotif();
   renderDock();
 }
 
@@ -2168,6 +2824,7 @@ function addRestSeconds(sec) {
   S.rest.alerted = false;
   clearInterval(restInt);
   restInt = setInterval(tickRest, 250);
+  scheduleNativeRestNotif();
   if (!document.getElementById('dock-time')) renderDock();
   else tickRest();
 }
@@ -2702,6 +3359,7 @@ function viewAuth() {
   const isSignup = S.authTab === 'signup';
   const isMagic = S.authTab === 'magic';
   const isVerifyOtp = isMagic && S.otpStep === 'verify';
+  const codeDigitsLabel = S.otpExpectedLen ? `${S.otpExpectedLen}-Digit` : 'Email';
   const goals = [
     ['cut', 'Drop Body Fat'],
     ['recomp', 'Build Lean Muscle'],
@@ -2715,14 +3373,16 @@ function viewAuth() {
         <div><h1 class="auth-title">CLF Protocol</h1><div class="brand-sub">Client Training &amp; Check-In OS</div></div>
       </div>
       <p class="auth-sub">${isSignup
-        ? 'Create a free account to tour CLF Protocol, test the workout logger &amp; rest timer, and unlock your custom macro blueprint.'
+        ? 'New to Clash Lab Fitness? Create a free account to tour CLF Protocol and unlock your macro blueprint.'
         : isMagic
-          ? 'Get a 6-digit code in your inbox to sign right in without leaving this screen (and optionally save a password for Face ID).'
-          : 'Sign in with your email and password, or tap Email Code if this is your first time opening the app.'}</p>
+          ? (S.otpRequirePw
+              ? 'First time on the app or resetting your password? Get a verification code in your inbox and create your password right here.'
+              : 'Get a verification code in your inbox to sign directly into CLF Protocol without leaving this screen.')
+          : 'Sign in with your email and password, or tap Set Password below if this is your first time on the app.'}</p>
       <div class="auth-tabs auth-tabs-3" role="tablist">
         <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Sign In</button>
-        <button type="button" data-act="auth-tab" data-v="signup" aria-selected="${isSignup}">Create Account</button>
-        <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Email Code</button>
+        <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Set Password</button>
+        <button type="button" data-act="auth-tab" data-v="signup" aria-selected="${isSignup}">New? Free Tour</button>
       </div>
       <form id="auth-form">
         ${isSignup ? `
@@ -2749,10 +3409,24 @@ function viewAuth() {
           <input name="email" id="auth-email-input" type="email" required placeholder="you@example.com" value="${esc(S.otpEmail || '')}" ${isVerifyOtp ? 'readonly style="opacity:.8"' : ''} autocomplete="email">
         </label>
         ${!isMagic ? `<label class="field"><span>Password</span><input name="password" type="password" required minlength="6" placeholder="${isSignup ? 'Create password (6+ chars)' : '••••••••'}" autocomplete="${isSignup ? 'new-password' : 'current-password'}"></label>` : ''}
-        ${S.authTab === 'password' ? `<div style="display:flex;justify-content:flex-end;margin-top:6px"><button type="button" class="link-btn" style="font-size:12px" data-act="forgot-pw">First time or forgot password? Get 6-digit code &rarr;</button></div>` : ''}
+        ${S.authTab === 'password' ? `<button type="button" class="first-pw-callout" data-act="forgot-pw">
+          <div>
+            <div style="font-size:12.5px;font-weight:600;color:var(--accent)">First time on the app or forgot password?</div>
+            <div style="font-size:11.5px;color:var(--text-2);margin-top:1px">Create or reset your password with an email code</div>
+          </div>
+          <span style="color:var(--accent);font-weight:700">&rarr;</span>
+        </button>` : ''}
         ${isVerifyOtp ? `
-          <label class="field"><span>6-Digit Sign-In Code</span><input name="otp_code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="000000" autocomplete="one-time-code" style="letter-spacing:.22em;font-weight:700;font-size:18px;text-align:center"></label>
-          <label class="field"><span>Save a password for next time <span style="font-weight:400;color:var(--text-3)">(optional)</span></span><input name="new_password" type="password" minlength="6" placeholder="Create password (6+ chars) for Face ID" autocomplete="new-password"></label>
+          <label class="field">
+            <span>${codeDigitsLabel} Verification Code</span>
+            <input name="otp_code" id="otp-code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" required placeholder="${S.otpExpectedLen === 8 ? '00000000' : 'Enter all digits from email'}" autocomplete="one-time-code" style="letter-spacing:.18em;font-weight:700;font-size:18px;text-align:center">
+          </label>
+          ${S.otpRequirePw ? `
+            <label class="field"><span>Create new password (6+ characters)</span><input name="new_password" type="password" required minlength="6" placeholder="Create password for Face ID / sign-in" autocomplete="new-password"></label>
+            <label class="field"><span>Confirm new password</span><input name="confirm_password" type="password" required minlength="6" placeholder="Re-enter new password" autocomplete="new-password"></label>
+          ` : `
+            <label class="field"><span>Save a password for next time <span style="font-weight:400;color:var(--text-3)">(optional)</span></span><input name="new_password" type="password" minlength="6" placeholder="Optional password (6+ chars)" autocomplete="new-password"></label>
+          `}
         ` : ''}
         ${isSignup ? `
           <div class="field">
@@ -2762,17 +3436,20 @@ function viewAuth() {
             </div>
           </div>
         ` : ''}
-        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${isSignup ? 'Create Free Account' : isVerifyOtp ? 'Verify Code & Sign In' : isMagic ? 'Send 6-Digit Code' : 'Sign In'}</button>
-        ${isMagic && !isVerifyOtp ? `<div style="text-align:center;margin-top:10px"><button type="button" class="link-btn" style="font-size:12px" data-act="otp-have-code">Already have a 6-digit code? Enter it now</button></div>` : ''}
-        ${isVerifyOtp ? `<div style="text-align:center;margin-top:10px"><button type="button" class="link-btn" style="font-size:12px" data-act="otp-resend">Resend 6-digit code</button></div>` : ''}
-        ${isSignup ? `<div style="text-align:center;font-size:11.5px;color:var(--text-3);margin-top:8px">Free Explorer access · No credit card required</div>` : ''}
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${isSignup ? 'Create Free Account' : isVerifyOtp ? (S.otpRequirePw ? 'Save Password & Sign In' : 'Verify Code & Sign In') : isMagic ? 'Send Verification Code' : 'Sign In'}</button>
+        ${isMagic && !isVerifyOtp ? `<div style="text-align:center;margin-top:10px"><button type="button" class="link-btn" style="font-size:12px" data-act="otp-have-code">Already have a code from your email? Enter it now</button></div>` : ''}
+        ${isVerifyOtp ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="link-btn" style="font-size:12px" data-act="otp-resend">Resend code</button>
+          <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="toggle-otp-pw">${S.otpRequirePw ? 'Sign in once without password' : 'Create password instead'}</button>
+        </div>` : ''}
+        ${isSignup ? `<div style="text-align:center;font-size:11.5px;color:var(--text-3);margin-top:8px">Already coaching with Kyle? Tap <b>Set Password</b> above.</div>` : ''}
       </form>
       <div class="auth-msg ${S.authTone}">${esc(S.authMsg)}</div>
       ${S.signupDoneEmail ? `<button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" data-act="demo-explorer">Launch Interactive Tour Now →</button>` : ''}
       <div class="auth-foot">
         <span>${isSignup ? 'Already coaching with Kyle?' : 'Want an instant look inside?'}</span>
         ${isSignup
-          ? `<button type="button" class="btn btn-secondary btn-sm" data-act="auth-tab" data-v="password">Sign In</button>`
+          ? `<button type="button" class="btn btn-secondary btn-sm" data-act="auth-tab" data-v="magic">Set Password</button>`
           : `<button type="button" class="btn btn-secondary btn-sm" data-act="demo">Preview Demo</button>`}
       </div>
     </div>
@@ -2835,6 +3512,85 @@ function renderExplorerTourBanner() {
   </div>`;
 }
 
+function renderTrainReadinessStrip() {
+  if (isExplorerAccount()) return '';
+  const intel = computeProtocolIntel();
+  if (intel.readiness == null) return '';
+  const scoreColor = intel.readinessTone === 'ok' ? 'var(--accent)' : intel.readinessTone === 'warn' ? '#FBBF24' : '#F87171';
+  const wSrc = wearableSourceLabel(intel.focusChk?.source || S.client?.last_wearable_source);
+  return `<div class="readiness-bar" data-tone="${intel.readinessTone}">
+    <div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1">
+      <div class="readiness-score num" style="color:${scoreColor}">${intel.readiness}<small>Ready</small></div>
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span style="font-size:13px;font-weight:700;color:var(--text)">${esc(intel.readinessLabel)}</span>
+          ${wSrc ? `<span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--bg);border:1px solid var(--line-2);color:var(--accent);font-weight:600">${esc(wSrc)}</span>` : ''}
+        </div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:2px;line-height:1.35">${esc(intel.readinessCue)}</div>
+      </div>
+    </div>
+    <button type="button" class="link-btn" style="font-size:11.5px;flex:none" data-act="tab" data-v="progress">Trends &rarr;</button>
+  </div>`;
+}
+
+function renderProtocolIntelSection() {
+  const intel = computeProtocolIntel();
+  const c = S.client || {};
+  const scoreColor = intel.readiness == null ? 'var(--text-3)' : intel.readinessTone === 'ok' ? 'var(--accent)' : intel.readinessTone === 'warn' ? '#FBBF24' : '#F87171';
+  const wSrc = wearableSourceLabel(intel.latestChk?.source || c.last_wearable_source);
+  const rateStr = intel.weeklyRateLb != null ? `${intel.weeklyRateLb > 0 ? '+' : ''}${fmt(intel.weeklyRateLb, 2)} lb/wk` : 'Tracking baseline';
+  const tonStr = intel.curTonnage > 0 ? `${fmt(intel.curTonnage)} lb` : '0 lb';
+  const tonSub = intel.tonDeltaPct != null
+    ? `${intel.tonDeltaPct >= 0 ? '+' : ''}${intel.tonDeltaPct}% vs Wk ${Math.max(1, S.week - 1)} · ${intel.curDoneSets} sets`
+    : `${intel.curDoneSets} sets logged in Wk ${S.week}`;
+  const fourthTitle = intel.impliedTdee ? 'Implied Maintenance' : '7d Avg Steps';
+  const fourthVal = intel.impliedTdee ? `${fmt(intel.impliedTdee)} kcal` : (intel.avgSteps ? fmt(intel.avgSteps) : 'Sync Watch');
+  const fourthSub = intel.impliedTdee
+    ? `Estimated from 14d intake & weight slope${intel.activeBurn ? ` · ${fmt(intel.activeBurn)} active kcal` : ''}`
+    : (intel.activeBurn ? `${fmt(intel.activeBurn)} active kcal burned` : 'Apple Health & Android Health Connect');
+
+  return `<div class="section-label">
+    <span>Protocol Intelligence &amp; Wearables</span>
+    <button type="button" class="link-btn" style="font-size:11.5px" data-act="sync-wearables">${ic('watch')}${wSrc ? `${esc(wSrc)} Connected` : 'Connect Wearable'}</button>
+  </div>
+  <div class="card">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+      <div style="min-width:0;flex:1">
+        <div style="font-size:11px;font-weight:700;color:${scoreColor};text-transform:uppercase;letter-spacing:.05em">${esc(intel.readinessLabel)}</div>
+        <div style="font-size:13px;color:var(--text-2);margin-top:3px;line-height:1.45">${esc(intel.readinessCue)}</div>
+        ${intel.parts.length ? `<div class="bio-pills">
+          ${intel.parts.map(p => `<span class="bio-pill"><b>${esc(p.label)}</b></span>`).join('')}
+          ${intel.baseHrv ? `<span class="bio-pill">14d HRV avg <b>${intel.baseHrv} ms</b></span>` : ''}
+          ${intel.baseRhr ? `<span class="bio-pill">14d RHR avg <b>${intel.baseRhr} bpm</b></span>` : ''}
+        </div>` : ''}
+      </div>
+      <div class="readiness-score num" style="color:${scoreColor};min-width:52px;height:52px;font-size:18px">${intel.readiness ?? '—'}<small>Score</small></div>
+    </div>
+    <div class="intel-grid">
+      <div class="intel-tile">
+        <div class="intel-tile-k">7-Day True Weight</div>
+        <div class="intel-tile-v num">${intel.avg7Wt != null ? `${fmt(intel.avg7Wt, 1)} lb` : '—'}</div>
+        <div class="intel-tile-s num">${esc(rateStr)}</div>
+      </div>
+      <div class="intel-tile">
+        <div class="intel-tile-k">Goal Forecast</div>
+        <div class="intel-tile-v num" style="font-size:15.5px">${esc(intel.goalEtaText)}</div>
+        <div class="intel-tile-s">Target: ${c.targets?.weight ? `${c.targets.weight} lb` : 'Recomp'}</div>
+      </div>
+      <div class="intel-tile">
+        <div class="intel-tile-k">Wk ${S.week} Tonnage</div>
+        <div class="intel-tile-v num">${esc(tonStr)}</div>
+        <div class="intel-tile-s num">${esc(tonSub)}</div>
+      </div>
+      <div class="intel-tile">
+        <div class="intel-tile-k">${esc(fourthTitle)}</div>
+        <div class="intel-tile-v num">${esc(fourthVal)}</div>
+        <div class="intel-tile-s">${esc(fourthSub)}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
 function viewTrain() {
   const c = S.client;
   const ds = daysList();
@@ -2880,6 +3636,7 @@ function viewTrain() {
     </div>` : ''}
 
     ${renderDueSuppStrip()}
+    ${renderTrainReadinessStrip()}
     ${!isExplorerAccount() && curWk >= (c.weeks || 8) - 1 ? renderPhaseGateCard() : ''}
 
     ${pinned ? `<div class="coach-note">
@@ -3005,6 +3762,7 @@ function viewCheckin() {
   ];
   const hitCount = hits.filter(Boolean).length;
   const curMeas = S.measurements.find(m => m.date === d) || {};
+  const srcLbl = wearableSourceLabel(row.source);
 
   const metricRow = (key, label, unit, step, target, quickAdds = []) => {
     const val = row[key];
@@ -3034,7 +3792,7 @@ function viewCheckin() {
   const isToday = d === todayStr;
   return `<div class="view">
     <div class="eyebrow" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <span>Daily Check-In · ${relDay(d)}${row.source === 'apple_health' || row.source === 'mixed' ? ' · Apple Health' : ''}</span>
+      <span>Daily Check-In · ${relDay(d)}${srcLbl ? ` · ${esc(srcLbl)}` : ''}</span>
       ${!isToday ? `<button type="button" class="today-jump" data-act="date-today">Back to Today</button>` : ''}
     </div>
     <div class="date-nav">
@@ -3061,6 +3819,19 @@ function viewCheckin() {
       ${metricRow('water_oz', 'Water', 'oz', 8, T.water, [8, 16, 24, 32])}
       ${metricRow('steps', 'Steps', 'steps', 500, T.steps)}
       ${metricRow('sleep_hrs', 'Sleep', 'hrs', 0.5, T.sleep)}
+    </div>
+
+    <div class="wear-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <div>
+          <div style="font-size:13.5px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px">${ic('watch')}Wearable &amp; Recovery Biometrics</div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">Sync Apple Health, Android Health Connect, Garmin, Whoop, or Oura</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="sync-wearables">${S.wearableSyncing ? 'Syncing…' : 'Sync Wearable'}</button>
+      </div>
+      ${metricRow('resting_hr', 'Resting heart rate', 'bpm', 1, null)}
+      ${metricRow('hrv_ms', 'Heart rate variability (HRV)', 'ms', 1, null)}
+      ${metricRow('active_kcal', 'Active calories burned', 'kcal', 50, null)}
     </div>
 
     <div class="card">
@@ -3126,6 +3897,8 @@ function viewProgress() {
     <div class="eyebrow">${esc(c.phase)} · Week ${S.week} of ${c.weeks || 8}</div>
     <h1>Progress</h1>
     <p class="lede">${Object.keys(S.checkins).length} check-ins logged · ${Object.values(S.setsMap).filter(r => r.done).length} sets completed</p>
+
+    ${renderProtocolIntelSection()}
 
     <div class="section-label" id="traj-top" style="flex-wrap:wrap;gap:8px">
       <span>Strength trajectory</span>
@@ -3261,7 +4034,9 @@ function renderSettingsSheet() {
   const c = S.client;
   const dispName = clientDisplayName(c);
   const ref = buildClientReferralLinks();
-  const endpoint = `${SUPABASE_URL}/rest/v1/rpc/sync_apple_health`;
+  const webhookUrl = buildWearableWebhookUrl(c);
+  const prefs = getNotifPrefs();
+  const isAndroidPlat = S.wearablePlatform === 'android';
   const coachAv = getCoachAvatarUrl();
   const hasCustomCoachAv = coachAv && coachAv !== 'kyle-coach.jpg';
   return `<dialog class="sheet" id="settings-sheet">
@@ -3306,23 +4081,53 @@ function renderSettingsSheet() {
         <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 14px">Save</button>
       </form>
       <div id="sheet-pw-status" class="avatar-status"></div>` : ''}
+
       <div class="sheet-divider"></div>
-      <div style="font-size:13px;font-weight:600;color:var(--text)">Apple Health Shortcut</div>
-      <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 12px;line-height:1.5">
-        Auto-sync <b>Bodyweight, Steps, Sleep &amp; Active Calories</b> from your iPhone using a 1-tap Apple Shortcut.
-      </p>
-      <div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px">1. Endpoint URL (POST)</div>
-      <div class="code-box">${esc(endpoint)}</div>
-      <div style="font-size:12px;font-weight:600;color:var(--accent);margin:12px 0 4px">2. Your personal sync token</div>
-      <div class="code-box">${esc(c?.health_sync_token || 'Sign in to view token')}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
-        <button class="btn btn-secondary btn-sm" data-act="copy-val" data-v="${esc(endpoint)}">${ic('copy')}Copy URL</button>
-        <button class="btn btn-secondary btn-sm" data-act="copy-val" data-v="${esc(c?.health_sync_token || '')}">${ic('copy')}Copy Token</button>
-        <button class="btn btn-secondary btn-sm" data-act="copy-val" data-v="${esc(SUPABASE_KEY)}">${ic('copy')}Copy API Key</button>
+      <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text)">${ic('bell')}Notifications &amp; Phone Reminders</div>
+      <p style="font-size:12px;color:var(--text-3);margin:4px 0 8px;line-height:1.45">Control coach chat alerts, lock-screen gym rest chimes, and daily protocol reminders.</p>
+      <div class="notif-list">
+        <div class="notif-item">
+          <label><input type="checkbox" data-notif-k="email_chat" ${prefs.email_chat !== false ? 'checked' : ''}><span><b>Coach chat &amp; program alerts</b> (phone email alert when Kyle messages you)</span></label>
+        </div>
+        <div class="notif-item">
+          <label><input type="checkbox" data-notif-k="rest_timer_push" ${prefs.rest_timer_push !== false ? 'checked' : ''}><span><b>Lock-screen gym rest timer</b> (chimes when rest hits 0:00)</span></label>
+        </div>
+        <div class="notif-item">
+          <label><input type="checkbox" data-notif-k="daily_checkin_reminder" ${prefs.daily_checkin_reminder !== false ? 'checked' : ''}><span><b>Daily check-in reminder</b></span></label>
+          <input type="time" class="supp-time-in" id="notif-checkin-time" value="${esc(prefs.checkin_reminder_time || '19:30')}" aria-label="Daily check-in reminder time">
+        </div>
+        <div class="notif-item">
+          <label><input type="checkbox" data-notif-k="sunday_weighin_reminder" ${prefs.sunday_weighin_reminder !== false ? 'checked' : ''}><span><b>Sunday 9:00 AM weigh-in reminder</b></span></label>
+        </div>
       </div>
-      <p style="font-size:12px;color:var(--text-3);margin-top:10px;line-height:1.5">
-        In iPhone Shortcuts: <b>Find Health Samples</b> (Weight, Steps, Sleep) → <b>Get Contents of URL</b> (Method: POST, Header <code>apikey</code> = API Key above, JSON body with <code>p_token</code>, <code>p_weight</code>, <code>p_steps</code>, <code>p_sleep</code>).
+
+      <div class="sheet-divider" id="wearables-section"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text)">${ic('watch')}Wearables &amp; Health Sync</div>
+        <span style="font-size:11px;color:var(--accent);font-weight:600">iOS + Android</span>
+      </div>
+      <p style="font-size:12px;color:var(--text-2);margin:5px 0 8px;line-height:1.45">
+        Auto-sync <b>Bodyweight, Steps, Sleep, Resting HR, HRV &amp; Active Burn</b> into your Readiness Score and 7-day trendlines.
       </p>
+      <div class="wear-tabs" role="tablist">
+        <button type="button" data-act="wear-plat" data-v="ios" aria-selected="${!isAndroidPlat}">iPhone · Apple Health</button>
+        <button type="button" data-act="wear-plat" data-v="android" aria-selected="${isAndroidPlat}">Android · Health Connect</button>
+      </div>
+      <div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px">Your 1-URL Sync Webhook (No headers required)</div>
+      <div class="code-box" style="font-size:11px">${esc(webhookUrl)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:9px">
+        <button type="button" class="btn btn-primary btn-sm" data-act="copy-val" data-v="${esc(webhookUrl)}">${ic('copy')}Copy 1-URL Webhook</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="test-wearable">Test Connection</button>
+      </div>
+      <div id="wearable-test-status" class="avatar-status"></div>
+      ${!isAndroidPlat
+        ? `<p style="font-size:11.5px;color:var(--text-3);margin-top:8px;line-height:1.5">
+            <b>iPhone / Apple Watch / Whoop / Oura (60s setup):</b> Open <b>Shortcuts &rarr; Automation &rarr; Time of Day (8:30 AM, Run Immediately)</b>. Add <b>Find Health Samples</b> (Steps, Weight, Sleep, Resting HR, HRV) &rarr; <b>Get Contents of URL</b> (paste your 1-URL Webhook above, Method: <b>POST</b>, JSON keys: <code>weight</code>, <code>steps</code>, <code>sleep</code>, <code>resting_hr</code>, <code>hrv_ms</code>, <code>active_kcal</code>).
+          </p>`
+        : `<p style="font-size:11.5px;color:var(--text-3);margin-top:8px;line-height:1.5">
+            <b>Android / Google Pixel / Samsung / Garmin (Health Connect):</b> In <b>MacroDroid</b> or <b>Tasker</b> (with Health Connect plugin), add a daily trigger &rarr; <b>HTTP Request (POST)</b> to your 1-URL Webhook above with JSON keys <code>{"source":"health_connect","weight":...,"steps":...,"sleep":...,"resting_hr":...,"hrv_ms":...,"active_kcal":...}</code>.
+          </p>`}
+
       <div class="sheet-divider"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
         <span style="font-size:12.5px;color:var(--text-2)">Personal Friend Invite Link</span>
@@ -3404,6 +4209,9 @@ function render(isTabSwitch = false) {
     return;
   }
   if (S.tab === 'progress') S.tourVisitedProgress = true;
+  if (S.tab === 'chat') markChatRead();
+  const unreadCnt = unreadChatCount();
+  const chatBadgeHtml = unreadCnt > 0 ? `<span class="nav-badge">${unreadCnt > 9 ? '9+' : unreadCnt}</span>` : '';
   const c = S.client;
   const dispName = clientDisplayName(c);
   const subLabel = isExplorerAccount() ? `Explorer Tour · ${c.split || 'Sample Split'}` : `${c.phase} · Week ${S.week} of ${c.weeks || 8}`;
@@ -3413,7 +4221,12 @@ function render(isTabSwitch = false) {
     existingMain.innerHTML = mainHtml;
     existingMain.classList.toggle('is-refreshing', !!S.refreshing);
     if (isTabSwitch) existingMain.firstElementChild?.classList.add('view-enter');
-    document.querySelectorAll('[data-act="tab"]').forEach(b => b.setAttribute('aria-current', b.dataset.v === S.tab ? 'page' : 'false'));
+    document.querySelectorAll('[data-act="tab"]').forEach(b => {
+      b.setAttribute('aria-current', b.dataset.v === S.tab ? 'page' : 'false');
+      if (b.dataset.v === 'chat') {
+        b.innerHTML = `${ic('chat')}Chat${chatBadgeHtml}`;
+      }
+    });
     const sub = document.getElementById('hdr-sub');
     if (sub) sub.textContent = subLabel;
     updateChip();
@@ -3436,7 +4249,7 @@ function render(isTabSwitch = false) {
           <button data-act="tab" data-v="train" aria-current="${S.tab === 'train' ? 'page' : 'false'}">${ic('train')}Train</button>
           <button data-act="tab" data-v="checkin" aria-current="${S.tab === 'checkin' ? 'page' : 'false'}">${ic('check')}Check-in</button>
           <button data-act="tab" data-v="progress" aria-current="${S.tab === 'progress' ? 'page' : 'false'}">${ic('prog')}Progress</button>
-          <button data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat</button>
+          <button data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat${chatBadgeHtml}</button>
         </nav>
         <button class="chip" id="sync-chip" data-act="sync-or-sheet" data-state="${S.mode === 'demo' ? 'pending' : S.syncState}">
           <span class="dot"></span><span>${S.mode === 'demo' ? 'Demo' : S.syncState === 'syncing' ? 'Saving…' : S.syncState === 'error' ? 'Retry' : 'Synced'}</span>
@@ -3460,7 +4273,7 @@ function render(isTabSwitch = false) {
         <button class="tab" data-act="tab" data-v="train" aria-current="${S.tab === 'train' ? 'page' : 'false'}">${ic('train')}Train</button>
         <button class="tab" data-act="tab" data-v="checkin" aria-current="${S.tab === 'checkin' ? 'page' : 'false'}">${ic('check')}Check-in</button>
         <button class="tab" data-act="tab" data-v="progress" aria-current="${S.tab === 'progress' ? 'page' : 'false'}">${ic('prog')}Progress</button>
-        <button class="tab" data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat</button>
+        <button class="tab" data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat${chatBadgeHtml}</button>
       </nav>
       ${renderSettingsSheet()}
       ${renderFutureWeekModal()}
@@ -3488,6 +4301,11 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el?.name === 'otp_code') {
+    const digitsOnly = String(el.value || '').replace(/\D+/g, '').slice(0, 10);
+    if (digitsOnly !== el.value) el.value = digitsOnly;
+    return;
+  }
   const rk = el?.dataset?.numRule;
   if (!rk) return;
   const rule = NUM_RULES[rk];
@@ -3516,37 +4334,45 @@ document.addEventListener('click', async e => {
   if (act === 'auth-tab') {
     const curTyped = document.getElementById('auth-email-input')?.value?.trim();
     if (curTyped) S.otpEmail = curTyped;
+    if (v === 'magic') S.otpRequirePw = true;
     S.authTab = v; S.otpStep = 'request'; S.authMsg = ''; S.signupDoneEmail = ''; render();
   }
   else if (act === 'forgot-pw') {
     const curTyped = document.getElementById('auth-email-input')?.value?.trim();
     if (curTyped) S.otpEmail = curTyped;
     S.authTab = 'magic';
+    S.otpRequirePw = true;
     S.otpStep = 'request';
     S.authMsg = '';
     if (S.otpEmail && S.otpEmail.includes('@')) {
-      await requestLoginCode(S.otpEmail);
+      await requestLoginCode(S.otpEmail, 'set_password');
     } else {
       render();
       document.getElementById('auth-email-input')?.focus();
     }
   }
+  else if (act === 'toggle-otp-pw') {
+    S.otpRequirePw = !S.otpRequirePw;
+    render();
+  }
   else if (act === 'otp-have-code') {
     const curTyped = document.getElementById('auth-email-input')?.value?.trim();
     if (!curTyped || !curTyped.includes('@')) {
-      S.authMsg = 'Enter your email address above first, then tap here to enter your 6-digit code.';
+      S.authMsg = 'Enter your email address above first, then tap here to enter your verification code.';
       S.authTone = 'bad';
       render();
       return;
     }
     S.otpEmail = curTyped.toLowerCase();
     S.otpStep = 'verify';
-    S.authMsg = `Enter the 6-digit code sent to ${S.otpEmail}.`;
+    S.authMsg = `Enter the verification code sent to ${S.otpEmail}${S.otpRequirePw ? ' and choose your new password below' : ''}.`;
     S.authTone = '';
     render();
+    document.getElementById('otp-code-input')?.focus();
   }
   else if (act === 'otp-reset') {
     S.otpStep = 'request';
+    S.otpExpectedLen = null;
     S.authMsg = '';
     render();
   }
@@ -3757,7 +4583,20 @@ document.addEventListener('click', async e => {
     });
   }
   else if (act === 'rest-add') { addRestSeconds(15); }
-  else if (act === 'rest-close') { S.rest = null; clearInterval(restInt); restInt = null; renderDock(); }
+  else if (act === 'rest-close') { S.rest = null; clearInterval(restInt); restInt = null; cancelNativeRestNotif(); renderDock(); }
+  else if (act === 'sync-wearables') { await syncNativeWearables(); }
+  else if (act === 'wear-plat') {
+    S.wearablePlatform = v === 'android' ? 'android' : 'ios';
+    const wasOpen = !!document.getElementById('settings-sheet')?.open;
+    document.getElementById('root').dataset.cid = '';
+    render();
+    if (wasOpen) {
+      const sh = document.getElementById('settings-sheet');
+      sh?.showModal();
+      document.getElementById('wearables-section')?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  else if (act === 'test-wearable') { await testWearableWebhook(); }
   else if (act === 'date-prev') { S.checkDate = ymd(new Date(parseYmd(S.checkDate).getTime() - DAY_MS)); render(true); }
   else if (act === 'date-next') { S.checkDate = ymd(new Date(parseYmd(S.checkDate).getTime() + DAY_MS)); render(true); }
   else if (act === 'date-today') { S.checkDate = ymd(new Date()); render(true); }
@@ -3790,6 +4629,10 @@ document.addEventListener('click', async e => {
         .sort((a, b) => a.date.localeCompare(b.date))
         .pop()?.weight;
       base = priorWt ?? S.client?.targets?.weight ?? 180;
+    } else if (k === 'resting_hr') {
+      base = 60;
+    } else if (k === 'hrv_ms') {
+      base = 60;
     } else {
       base = 0;
     }
@@ -3900,6 +4743,7 @@ document.addEventListener('click', async e => {
   else if (act === 'delete-acct') {
     if (!confirm('Permanently delete your CLF Protocol account and all logged workout/check-in data? This cannot be undone.')) return;
     document.getElementById('settings-sheet')?.close();
+    stopClientLiveSync();
     const { error } = await sb.rpc('delete_my_account');
     if (error) { toast('Delete failed: ' + error.message); return; }
     await sb.auth.signOut();
@@ -3910,15 +4754,29 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'signout') {
     document.getElementById('settings-sheet')?.close();
+    stopClientLiveSync();
+    cancelNativeRestNotif();
     if (S.mode !== 'demo' && sb) await sb.auth.signOut();
     S.mode = 'auth'; S.user = null; S.isCoach = false; S.explorerPreview = false; S.client = null;
-    S.otpStep = 'request'; S.forcePasswordSetup = false; S.pwSavedBanner = false; S.confirmedFutureWeeks = {}; S.authMsg = '';
+    S.otpStep = 'request'; S.otpExpectedLen = null; S.forcePasswordSetup = false; S.pwSavedBanner = false; S.confirmedFutureWeeks = {}; S.authMsg = '';
     document.getElementById('root').dataset.cid = '';
     render();
   }
 });
 
 document.addEventListener('change', async e => {
+  if (e.target.dataset?.notifK) {
+    const key = e.target.dataset.notifK;
+    await saveNotifPrefs({ [key]: !!e.target.checked });
+    toast('Notification preference saved');
+    return;
+  }
+  if (e.target.id === 'notif-checkin-time') {
+    const val = e.target.value || '19:30';
+    await saveNotifPrefs({ checkin_reminder_time: val });
+    toast(`Daily check-in reminder set for ${fmtTime12(val)}`);
+    return;
+  }
   if (e.target.id === 'coach-switch') {
     const cl = S.allClients.find(x => x.id === e.target.value);
     if (cl) await loadClientBundle(cl);
@@ -4018,7 +4876,9 @@ document.addEventListener('submit', async e => {
     if (pw !== pw2) { S.authMsg = 'Passwords do not match. Please try again.'; S.authTone = 'bad'; render(); return; }
     S.authMsg = 'Saving your password…'; S.authTone = ''; render();
     const { data, error } = await sb.auth.updateUser({ password: pw });
-    if (error) { S.authMsg = error.message; S.authTone = 'bad'; render(); return; }
+    if (error && !/different from the old/i.test(error.message || '')) {
+      S.authMsg = error.message; S.authTone = 'bad'; render(); return;
+    }
     if (data?.user) S.user = data.user;
     S.forcePasswordSetup = false;
     S.pwSavedBanner = true;
@@ -4035,7 +4895,7 @@ document.addEventListener('submit', async e => {
     if (pw.length < 6) { setSheetAvatarStatus('sheet-pw-status', 'Password must be at least 6 characters.', 'bad'); return; }
     setSheetAvatarStatus('sheet-pw-status', 'Saving password…');
     const { data, error } = await sb.auth.updateUser({ password: pw });
-    if (error) {
+    if (error && !/different from the old/i.test(error.message || '')) {
       setSheetAvatarStatus('sheet-pw-status', error.message || 'Could not update password.', 'bad');
       toast(error.message || 'Password update failed');
       return;
@@ -4074,13 +4934,29 @@ document.addEventListener('submit', async e => {
           emailRedirectTo: `${location.origin}${location.pathname}`,
         },
       });
+      const alreadyExists = (error && /already registered|already exists/i.test(error.message || '')) ||
+        (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
+      if (alreadyExists) {
+        // Existing client tried Create Account: try their password first, otherwise route straight into Set Password code flow!
+        const tryLogin = await sb.auth.signInWithPassword({ email, password });
+        if (!tryLogin.error && tryLogin.data?.user) {
+          await onSignedIn(tryLogin.data.user);
+          return;
+        }
+        S.authTab = 'magic';
+        S.otpRequirePw = true;
+        await requestLoginCode(email, 'set_password');
+        S.authTone = 'ok';
+        S.authMsg = `Your coaching email (${email}) is already registered! Enter the verification code we just emailed you + your new password below.`;
+        render();
+        return;
+      }
       if (error) {
         S.authMsg = error.message;
         S.authTone = 'bad';
         render();
         return;
       }
-      // Capture into CLF Dispatch / funnel immediately (idempotent RPC)
       sb.rpc('subscribe_newsletter', {
         p_email: email,
         p_first_name: first,
@@ -4100,44 +4976,74 @@ document.addEventListener('submit', async e => {
     if (S.authTab === 'password') {
       S.authMsg = 'Signing in…'; S.authTone = ''; S.signupDoneEmail = ''; render();
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) { S.authMsg = error.message; S.authTone = 'bad'; render(); }
-      else await onSignedIn(data.user);
+      if (error) {
+        S.authMsg = /invalid login/i.test(error.message || '')
+          ? 'Invalid password, or you have not created a password yet. Tap "First time on the app or forgot password?" above to set yours.'
+          : error.message;
+        S.authTone = 'bad';
+        render();
+      } else {
+        await onSignedIn(data.user);
+      }
       return;
     }
-    // Email Code tab: Step 1 (send 6-digit code) or Step 2 (verify 6-digit code in-app + optional password save)
+    // Set Password / Email Code tab: Step 1 (send verification code) or Step 2 (verify 6-to-10 digit code + save password)
     if (S.otpStep !== 'verify') {
-      await requestLoginCode(email);
+      await requestLoginCode(email, S.otpRequirePw ? 'set_password' : 'code_only');
       return;
     }
     const rawCode = String(e.target.elements.otp_code?.value || '').replace(/\D+/g, '').trim();
     const newPw = String(e.target.elements.new_password?.value || '');
-    if (rawCode.length !== 6) {
-      S.authMsg = 'Enter the 6-digit numeric code from your email.';
+    const confirmPw = String(e.target.elements.confirm_password?.value || '');
+    if (rawCode.length < 6 || rawCode.length > 10) {
+      S.authMsg = 'Enter the full numeric verification code from your email (6 to 8 digits).';
       S.authTone = 'bad';
       render();
       return;
     }
-    if (newPw && newPw.length < 6) {
+    if (S.otpRequirePw) {
+      if (newPw.length < 6) {
+        S.authMsg = 'Please choose a new password of at least 6 characters.';
+        S.authTone = 'bad';
+        render();
+        return;
+      }
+      if (newPw !== confirmPw) {
+        S.authMsg = 'New password and confirmation do not match.';
+        S.authTone = 'bad';
+        render();
+        return;
+      }
+    } else if (newPw && newPw.length < 6) {
       S.authMsg = 'Optional password must be at least 6 characters (or leave it blank).';
       S.authTone = 'bad';
       render();
       return;
     }
-    S.authMsg = 'Verifying 6-digit code…'; S.authTone = ''; render();
+    S.authMsg = S.otpRequirePw ? 'Verifying code & saving your password…' : 'Verifying code…';
+    S.authTone = '';
+    render();
     let vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'email' });
     if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'magiclink' });
+    if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'recovery' });
     if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'signup' });
     if (vRes.error || !vRes.data?.user) {
-      S.authMsg = vRes.error?.message || 'Invalid or expired 6-digit code. Tap Resend below for a fresh code.';
+      S.authMsg = vRes.error?.message || 'Invalid or expired verification code. Tap Resend code below for a fresh one.';
       S.authTone = 'bad';
       render();
       return;
     }
     if (newPw.length >= 6) {
-      await sb.auth.updateUser({ password: newPw }).catch(() => {});
-      toast('Signed in & password saved!');
+      const { error: pwErr } = await sb.auth.updateUser({ password: newPw });
+      if (pwErr && !/different from the old/i.test(pwErr.message || '')) {
+        toast('Signed in, but password save reported: ' + pwErr.message);
+      } else {
+        S.pwSavedBanner = true;
+        toast('Password created! Signed into CLF Protocol.');
+      }
     }
     S.otpStep = 'request';
+    S.otpExpectedLen = null;
     await onSignedIn(vRes.data.user);
   }
   if (e.target.id === 'extra-ex-form') {
