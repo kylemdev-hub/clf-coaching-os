@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#050707">
 <title>Clash Lab Fitness | Free 60-Second Macro &amp; Split Audit</title>
+<meta name="apple-itunes-app" content="app-id=6840378009">
 <meta name="description" content="Calculate your custom daily calories, protein, carbs, fats, hydration, and recommended weekly training split in 60 seconds with Clash Lab Fitness.">
 <link rel="icon" type="image/png" href="email-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -427,6 +428,7 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
         Stop guessing exercise selection, progression, and weekly macro adjustments. Get a custom split built around your exact gym equipment, weekly check-ins, supplement tracking, and full <b>CLF Protocol</b> app access.
         <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px">
           <a class="btn btn-primary" href="${esc(applyHref)}">Apply for 1-on-1 Coaching (Stats Pre-Filled) &rarr;</a>
+          ${!S.kiosk ? `<a class="btn btn-secondary" href="https://apps.apple.com/us/app/clf-protocol/id6840378009" target="_blank" rel="noopener">Download Free CLF Protocol iOS App (App Store) &rarr;</a>` : ''}
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="btn btn-secondary btn-sm" href="index.html#partners" style="flex:1">View CLF Supplement Partners</a>
             <button type="button" class="btn btn-secondary btn-sm" id="reset-btn" style="flex:1">${S.kiosk ? 'Reset for Next Booth Visitor' : 'Recalculate Numbers'}</button>
