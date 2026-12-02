@@ -306,7 +306,10 @@ const ICONS = {
 };
 
 function isCoachNativeApp() {
-  const cap = window.Capacitor;
+  let cap = window.Capacitor;
+  if (!cap && window.parent && window.parent !== window) {
+    try { cap = window.parent.Capacitor; } catch {}
+  }
   if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) return true;
   if (cap && typeof cap.getPlatform === 'function' && ['ios', 'android'].includes(cap.getPlatform())) return true;
   return location.protocol === 'capacitor:' || /Capacitor/i.test(navigator.userAgent || '');
@@ -334,7 +337,11 @@ if ('serviceWorker' in navigator && /^https?:$/i.test(location.protocol)) {
 let coachPushBound = false;
 async function registerCoachNativePush() {
   if (coachPushBound || !sb || !S.user) return;
-  const pn = window.Capacitor?.Plugins?.PushNotifications;
+  let cap = window.Capacitor;
+  if (!cap && window.parent && window.parent !== window) {
+    try { cap = window.parent.Capacitor; } catch {}
+  }
+  const pn = cap?.Plugins?.PushNotifications;
   if (!pn) return;
   coachPushBound = true;
   try {
@@ -1185,9 +1192,15 @@ async function coachOAuthLogin(provider) {
       const { data, error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: 'clfprotocol://auth-callback', skipBrowserRedirect: true } });
       if (error || !data?.url) throw error || new Error('Could not start OAuth');
       const authRes = await sl.openAuthSession({ url: data.url, callbackURLScheme: 'clfprotocol' });
-      const u = new URL(authRes?.callbackURL || '');
-      const code = u.searchParams.get('code');
-      if (code) await sb.auth.exchangeCodeForSession(code);
+      const cbStr = authRes?.callbackURL || authRes?.url || '';
+      if (cbStr) {
+        const u = new URL(cbStr);
+        const hp = new URLSearchParams(String(u.hash || '').replace(/^#/, ''));
+        const at = hp.get('access_token'), rt = hp.get('refresh_token');
+        const code = u.searchParams.get('code');
+        if (at && rt) await sb.auth.setSession({ access_token: at, refresh_token: rt });
+        else if (code) await sb.auth.exchangeCodeForSession(code);
+      }
       await initAuth();
       return;
     } catch (err) {
@@ -2514,19 +2527,21 @@ function renderManageModal() {
 
 function buildInviteMailto(name, email) {
   const first = String(name || 'there').split(/\s+/)[0];
-  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html?set_password=1');
+  const appUrl = location.href.replace(/(?:coach|client)\.html.*$/i, 'client.html?set_password=1');
   const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
+  const playUrl = 'https://play.google.com/store/apps/details?id=com.clashlabfitness.clfprotocol';
   const subj = 'Your CLF Protocol Training App is Live';
-  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad: Download CLF Protocol on the Apple App Store: ${iosUrl}\n2. Android or Web: Open ${appUrl}\n3. Tap "Set Password", enter ${email} to receive a verification code right inside the app, and save your password for Face ID / instant sign-in.\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  const body = `Hey ${first},\n\nYour custom CLF Protocol app is ready with your full training split, coaching cues, form videos, daily check-ins, supplement stack, and strength trajectory tracker.\n\nHow to get in (30 seconds):\n1. iPhone or iPad (App Store): ${iosUrl}\n2. Android (Google Play): ${playUrl}\n3. Sign in with Apple, Google, or tap "Set Password" with ${email} (or open on web at ${appUrl}).\n\nLet me know once you're logged in!\n\nCoach Kyle\nClash Lab Fitness LLC`;
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 }
 
 function buildPasswordSetupMailto(name, email) {
   const first = String(name || 'there').split(/\s+/)[0];
-  const appUrl = location.href.replace(/coach\.html.*$/i, 'client.html?set_password=1');
+  const appUrl = location.href.replace(/(?:coach|client)\.html.*$/i, 'client.html?set_password=1');
   const iosUrl = 'https://apps.apple.com/us/app/clf-protocol/id6840378009';
-  const subj = 'CLF Protocol Is Live on the App Store + Set Your Password';
-  const body = `Hey ${first},\n\nCLF Protocol is officially live on the Apple App Store for iPhone and iPad!\n\n1. Download on the App Store: ${iosUrl}\n2. Open the app, tap the "Set Password" tab, enter ${email} to receive a verification code right in the app, and save your password for Face ID.\n(On Android or computer, open ${appUrl})\n\nCoach Kyle\nClash Lab Fitness LLC`;
+  const playUrl = 'https://play.google.com/store/apps/details?id=com.clashlabfitness.clfprotocol';
+  const subj = 'CLF Protocol Is Live on iOS & Android + Quick Sign-In';
+  const body = `Hey ${first},\n\nCLF Protocol is officially live on both the Apple App Store and Google Play Store!\n\n1. iPhone / iPad (App Store): ${iosUrl}\n2. Android (Google Play): ${playUrl}\n3. Open the app and sign in with 1-tap Apple/Google, or tap "Set Password" with ${email} (web portal: ${appUrl}).\n\nCoach Kyle\nClash Lab Fitness LLC`;
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -2567,7 +2582,7 @@ function viewIntake() {
     q6: 'Bone, joint, or soft tissue issue',
     q7: 'Doctor advised supervised activity only',
   };
-  const applyUrl = location.href.replace(/coach\.html.*$/i, 'apply.html');
+  const applyUrl = location.href.replace(/(?:coach|client)\.html.*$/i, 'apply.html');
   return `<div class="view">
     <div class="page-head">
       <div>
@@ -2655,9 +2670,9 @@ function viewIntake() {
 }
 
 function viewAutomations() {
-  const expoUrl = location.href.replace(/coach\.html.*$/i, 'expo.html');
+  const expoUrl = location.href.replace(/(?:coach|client)\.html.*$/i, 'expo.html');
   const kioskUrl = `${expoUrl}?kiosk=1`;
-  const bioUrl = location.href.replace(/coach\.html.*$/i, 'links.html');
+  const bioUrl = location.href.replace(/(?:coach|client)\.html.*$/i, 'links.html');
   const refLeadCount = S.expoLeads.filter(l => String(l.source || '').startsWith('ref:')).length;
   const refIntakeCount = S.intakes.filter(r => Boolean(parseIntakeReferral(r))).length;
   return `<div class="view">
@@ -3392,7 +3407,28 @@ document.addEventListener('click', async e => {
   else if (act === 'signout') {
     stopCoachLiveSync();
     if (S.mode !== 'demo' && sb) await sb.auth.signOut();
+    if (window.parent && window.parent !== window) {
+      try {
+        if (typeof window.parent.clfCoachHqSignOut === 'function') {
+          window.parent.clfCoachHqSignOut();
+          return;
+        }
+      } catch {}
+    }
     S.mode = 'auth'; S.user = null; S.view = 'overview'; S.selId = null; S.editVideoId = null; S.authMsg = ''; render();
+  }
+});
+
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href*="client.html"]');
+  if (!a) return;
+  if (window.parent && window.parent !== window) {
+    try {
+      if (typeof window.parent.clfCloseCoachHqOverlay === 'function') {
+        e.preventDefault();
+        window.parent.clfCloseCoachHqOverlay();
+      }
+    } catch {}
   }
 });
 
