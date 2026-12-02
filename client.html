@@ -84,8 +84,9 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 
 /* Coach preview switcher */
 .coach-bar{display:flex;align-items:center;gap:8px;padding:10px calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));background:var(--surface);border-bottom:1px solid var(--line);font-size:12px;color:var(--text-2);overflow-x:auto}
-.coach-bar select{background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;height:36px;padding:0 10px;color:var(--text);font-size:16px;outline:none}
+.coach-bar select{background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;height:36px;padding:0 10px;color:var(--text);font-size:16px;outline:none;max-width:190px}
 .coach-bar a{margin-left:auto;color:var(--accent);text-decoration:none;font-weight:500;white-space:nowrap}
+.coach-bar a.coach-hq-pill{margin-left:0;display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 12px;border-radius:999px;background:rgba(37,214,178,.14);border:1px solid rgba(37,214,178,.42);color:var(--accent);font-weight:600;font-size:12.5px;flex:none}
 
 /* Layout */
 main{padding:22px calc(16px + env(safe-area-inset-right)) 24px calc(16px + env(safe-area-inset-left))}
@@ -2531,12 +2532,26 @@ async function onSignedIn(user) {
   S.syncState = 'syncing';
   render();
 
-  // 1. Coach account check (allows Coach Kyle to view active clients or any ?client=slug on Web & Native App)
+  // 1. Coach account check (auto-launches Coach HQ in native app unless previewing a specific client)
   const isCoachEmail = ['kyle@clashlabfitness.com', 'clashlabfitness@gmail.com'].includes(String(user.email || '').toLowerCase());
   const { data: coachClients } = await sb.from('clients').select('*').eq('coach_id', user.id).order('created_at');
   if ((coachClients && coachClients.length > 0) || isCoachEmail) {
+    const urlParams = new URLSearchParams(location.search);
+    const qp = urlParams.get('client');
+    const previewMode = urlParams.get('preview') === '1';
+    let preferHq = isNativeApp();
+    try {
+      const savedPref = localStorage.getItem('clf_coach_default_hq');
+      if (savedPref === '1') preferHq = true;
+      else if (savedPref === '0') preferHq = false;
+    } catch {}
+    if (!qp && !previewMode && preferHq) {
+      S.isCoach = true;
+      try { registerNativePush(); } catch {}
+      location.replace('coach.html');
+      return;
+    }
     if (coachClients && coachClients.length > 0) {
-      const qp = new URLSearchParams(location.search).get('client');
       const activeOnly = coachClients.filter(c => c.active !== false && !c.banned && c.account_tier !== 'explorer');
       const chosen = coachClients.find(c => c.slug === qp) || activeOnly[0] || coachClients[0];
       S.isCoach = true;
@@ -3359,7 +3374,7 @@ function viewAuth() {
   const isSignup = S.authTab === 'signup';
   const isMagic = S.authTab === 'magic';
   const isVerifyOtp = isMagic && S.otpStep === 'verify';
-  const codeDigitsLabel = S.otpExpectedLen ? `${S.otpExpectedLen}-Digit` : 'Email';
+  const codeDigitsLabel = S.otpExpectedLen === 8 ? '8-Digit' : '6-Digit';
   const goals = [
     ['cut', 'Drop Body Fat'],
     ['recomp', 'Build Lean Muscle'],
@@ -3376,8 +3391,8 @@ function viewAuth() {
         ? 'New to Clash Lab Fitness? Create a free account to tour CLF Protocol and unlock your macro blueprint.'
         : isMagic
           ? (S.otpRequirePw
-              ? 'First time on the app or resetting your password? Get a verification code in your inbox and create your password right here.'
-              : 'Get a verification code in your inbox to sign directly into CLF Protocol without leaving this screen.')
+              ? 'First time on the app or resetting your password? Get a 6-digit code in your inbox and create your password right here.'
+              : 'Get a 6-digit code in your inbox to sign directly into CLF Protocol without leaving this screen.')
           : 'Sign in with your email and password, or tap Set Password below if this is your first time on the app.'}</p>
       <div class="auth-tabs auth-tabs-3" role="tablist">
         <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Sign In</button>
@@ -3412,14 +3427,14 @@ function viewAuth() {
         ${S.authTab === 'password' ? `<button type="button" class="first-pw-callout" data-act="forgot-pw">
           <div>
             <div style="font-size:12.5px;font-weight:600;color:var(--accent)">First time on the app or forgot password?</div>
-            <div style="font-size:11.5px;color:var(--text-2);margin-top:1px">Create or reset your password with an email code</div>
+            <div style="font-size:11.5px;color:var(--text-2);margin-top:1px">Create or reset your password with a 6-digit email code</div>
           </div>
           <span style="color:var(--accent);font-weight:700">&rarr;</span>
         </button>` : ''}
         ${isVerifyOtp ? `
           <label class="field">
             <span>${codeDigitsLabel} Verification Code</span>
-            <input name="otp_code" id="otp-code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" required placeholder="${S.otpExpectedLen === 8 ? '00000000' : 'Enter all digits from email'}" autocomplete="one-time-code" style="letter-spacing:.18em;font-weight:700;font-size:18px;text-align:center">
+            <input name="otp_code" id="otp-code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" required placeholder="${S.otpExpectedLen === 8 ? '00000000' : '000000'}" autocomplete="one-time-code" style="letter-spacing:.18em;font-weight:700;font-size:18px;text-align:center">
           </label>
           ${S.otpRequirePw ? `
             <label class="field"><span>Create new password (6+ characters)</span><input name="new_password" type="password" required minlength="6" placeholder="Create password for Face ID / sign-in" autocomplete="new-password"></label>
@@ -4262,10 +4277,10 @@ function render(isTabSwitch = false) {
           <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="dismiss-pw-banner">Dismiss</button>
         </div>
       </div>` : ''}
-      ${S.isCoach && S.allClients.length >= 1 ? `<div class="coach-bar">
-        <span>Viewing:</span>
-        <select id="coach-switch">${S.allClients.map(cl => `<option value="${cl.id}" ${cl.id === c.id ? 'selected' : ''}>${esc(cl.full_name)}</option>`).join('')}</select>
-        <a href="coach.html">Coach Dashboard →</a>
+      ${S.isCoach ? `<div class="coach-bar">
+        <a class="coach-hq-pill" href="coach.html">Coach HQ &rarr;</a>
+        ${S.allClients.length >= 1 ? `<span>Previewing:</span>
+        <select id="coach-switch">${S.allClients.map(cl => `<option value="${cl.id}" ${cl.id === c.id ? 'selected' : ''}>${esc(cl.full_name)}</option>`).join('')}</select>` : ''}
       </div>` : ''}
       <main id="main-slot"${S.refreshing ? ' class="is-refreshing" aria-busy="true"' : ''}>${mainHtml}</main>
       <div id="dock-host"></div>
@@ -4996,7 +5011,7 @@ document.addEventListener('submit', async e => {
     const newPw = String(e.target.elements.new_password?.value || '');
     const confirmPw = String(e.target.elements.confirm_password?.value || '');
     if (rawCode.length < 6 || rawCode.length > 10) {
-      S.authMsg = 'Enter the full numeric verification code from your email (6 to 8 digits).';
+      S.authMsg = 'Enter the 6-digit verification code from your email.';
       S.authTone = 'bad';
       render();
       return;
@@ -5020,15 +5035,71 @@ document.addEventListener('submit', async e => {
       render();
       return;
     }
-    S.authMsg = S.otpRequirePw ? 'Verifying code & saving your password…' : 'Verifying code…';
+    S.authMsg = S.otpRequirePw ? 'Verifying 6-digit code & saving your password…' : 'Verifying 6-digit code…';
     S.authTone = '';
     render();
+
+    // Primary path: guaranteed 6-digit HMAC verification + server-side password provisioning via clf-automations
+    if (rawCode.length === 6) {
+      try {
+        const eRes = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+          body: JSON.stringify({
+            action: 'verify_login_code',
+            email: email.toLowerCase(),
+            code: rawCode,
+            ...(newPw.length >= 6 ? { new_password: newPw } : {}),
+          }),
+        });
+        const eJson = await eRes.json().catch(() => ({}));
+        if (eRes.status === 429 || eRes.status === 403) {
+          S.authMsg = eJson.error || 'Too many failed code attempts. Tap Resend code below for a fresh 6-digit code.';
+          S.authTone = 'bad';
+          render();
+          return;
+        }
+        if (eRes.ok && eJson.ok) {
+          let signedUser = null;
+          if (newPw.length >= 6 && eJson.password_saved) {
+            const pwSign = await sb.auth.signInWithPassword({ email: email.toLowerCase(), password: newPw });
+            if (!pwSign.error && pwSign.data?.user) {
+              signedUser = pwSign.data.user;
+              S.pwSavedBanner = true;
+              toast('Password created! Signed into CLF Protocol.');
+            }
+          }
+          if (!signedUser && eJson.token_hash) {
+            let thRes = await sb.auth.verifyOtp({ token_hash: eJson.token_hash, type: 'magiclink' });
+            if (thRes.error) thRes = await sb.auth.verifyOtp({ token_hash: eJson.token_hash, type: 'email' });
+            if (!thRes.error && thRes.data?.user) {
+              signedUser = thRes.data.user;
+              if (newPw.length >= 6 && !eJson.password_saved) {
+                const { error: pwErr } = await sb.auth.updateUser({ password: newPw });
+                if (!pwErr || /different from the old/i.test(pwErr.message || '')) {
+                  S.pwSavedBanner = true;
+                  toast('Password created! Signed into CLF Protocol.');
+                }
+              }
+            }
+          }
+          if (signedUser) {
+            S.otpStep = 'request';
+            S.otpExpectedLen = null;
+            await onSignedIn(signedUser);
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Backwards-compatible fallback for GoTrue native OTP (6 or 8 digits)
     let vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'email' });
     if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'magiclink' });
     if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'recovery' });
     if (vRes.error) vRes = await sb.auth.verifyOtp({ email: email.toLowerCase(), token: rawCode, type: 'signup' });
     if (vRes.error || !vRes.data?.user) {
-      S.authMsg = vRes.error?.message || 'Invalid or expired verification code. Tap Resend code below for a fresh one.';
+      S.authMsg = vRes.error?.message || 'Invalid or expired verification code. Tap Resend code below for a fresh 6-digit code.';
       S.authTone = 'bad';
       render();
       return;
@@ -5154,6 +5225,21 @@ document.addEventListener('submit', async e => {
     persistCheckin(S.checkDate, { [k]: next });
     render();
   }
+});
+
+let _bootVer = '';
+fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
+  .then(r => { _bootVer = r.headers.get('etag') || r.headers.get('last-modified') || ''; })
+  .catch(() => {});
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  if (S.mode !== 'auth' || S.otpStep === 'verify' || !_bootVer) return;
+  if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  try {
+    const r = await fetch(`${location.pathname}?_ota=${Date.now()}`, { method: 'HEAD', cache: 'no-store' });
+    const latestVer = r.headers.get('etag') || r.headers.get('last-modified') || '';
+    if (latestVer && latestVer !== _bootVer) location.reload();
+  } catch (_) {}
 });
 
 initAuth();
