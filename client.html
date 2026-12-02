@@ -487,6 +487,17 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
   .ex.is-open{grid-column:1 / -1}
   .dock{left:auto;right:calc(28px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));transform:none;width:340px;padding:0}
 }
+.oauth-stack{display:grid;gap:9px;margin:14px 0 12px}
+.oauth-btn{width:100%;height:44px;border-radius:11px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .12s ease,border-color .15s ease,background .15s ease}
+.oauth-btn:hover{border-color:rgba(255,255,255,.22);background:var(--surface-3)}
+.oauth-btn:active{transform:scale(.99)}
+.oauth-btn.oauth-apple{background:#F4F7F6;color:#050807;border-color:#F4F7F6}
+.oauth-btn.oauth-apple:hover{background:#FFFFFF}
+.auth-or{display:flex;align-items:center;gap:10px;margin:2px 0 12px;font-size:11.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.health-optin-backdrop{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.74);backdrop-filter:blur(6px);display:grid;place-items:end center;padding:16px}
+@media (min-width:640px){.health-optin-backdrop{place-items:center}}
+.health-optin-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--accent-line);border-radius:20px;padding:22px 20px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="clf-system.css">
@@ -1083,6 +1094,12 @@ const S = {
   winSubmitted: false,
   wearablePlatform: /android/i.test(navigator.userAgent || '') ? 'android' : 'ios',
   wearableSyncing: false,
+  showHealthOptIn: false,
+  oauthLoading: '',
+  linkEmailStep: 'idle',
+  linkEmailTarget: '',
+  linkEmailMsg: '',
+  linkEmailTone: '',
   tab: 'train',
   week: 1,
   day: '',
@@ -1522,36 +1539,174 @@ function buildWearableWebhookUrl(c) {
   return `${SUPABASE_URL}/functions/v1/clf-automations?action=wearable_sync&token=${encodeURIComponent(tok)}`;
 }
 
-async function syncNativeWearables() {
+function getNativeHealthPlugin() {
+  return window.Capacitor?.Plugins?.Health || window.Capacitor?.Plugins?.CapacitorHealthkit || window.Capacitor?.Plugins?.HealthConnect || null;
+}
+
+function hasNativeHealthBridge() {
+  const hp = getNativeHealthPlugin();
+  return Boolean(hp && typeof hp.requestAuthorization === 'function');
+}
+
+function getHealthOptInKey(cid) {
+  return `clf_health_optin_${cid || 'default'}`;
+}
+
+function isHealthOptedIn(cid) {
+  try { return localStorage.getItem(getHealthOptInKey(cid)) === 'connected'; } catch { return false; }
+}
+
+async function syncNativeWearables(opts = {}) {
+  const silent = Boolean(opts?.silent);
   if (!S.client) return;
-  const hp = window.Capacitor?.Plugins?.Health || window.Capacitor?.Plugins?.CapacitorHealthkit || window.Capacitor?.Plugins?.HealthConnect;
+  const hp = getNativeHealthPlugin();
   if (hp && typeof hp.requestAuthorization === 'function') {
-    S.wearableSyncing = true; render();
+    if (silent && !isHealthOptedIn(S.client.id)) return;
+    if (!silent) { S.wearableSyncing = true; render(); }
     try {
-      await hp.requestAuthorization({
-        read: ['steps', 'weight', 'calories', 'heartRate', 'heartRateVariability', 'sleep'],
-        write: [],
-      });
-      const startIso = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
-      const endIso = new Date().toISOString();
-      const patch = { source: /android/i.test(navigator.userAgent || '') ? 'health_connect' : 'apple_health' };
-      if (typeof hp.queryAggregated === 'function') {
-        const st = await hp.queryAggregated({ dataType: 'steps', startDate: startIso, endDate: endIso, bucket: 'day' }).catch(() => null);
-        const stepVal = st?.samples?.[0]?.value;
-        if (Number.isFinite(stepVal) && stepVal > 0) patch.steps = Math.round(stepVal);
-        const ac = await hp.queryAggregated({ dataType: 'calories', startDate: startIso, endDate: endIso, bucket: 'day' }).catch(() => null);
-        const calVal = ac?.samples?.[0]?.value;
-        if (Number.isFinite(calVal) && calVal > 0) patch.active_kcal = Math.round(calVal);
+      const readScopes = ['steps', 'weight', 'calories', 'sleep', 'restingHeartRate', 'heartRateVariability'];
+      if (!silent) {
+        const authRes = await hp.requestAuthorization({ read: readScopes, write: [] });
+        if (Array.isArray(authRes?.readAuthorized) && authRes.readAuthorized.length === 0 && Array.isArray(authRes?.readDenied) && authRes.readDenied.length >= readScopes.length) {
+          S.wearableSyncing = false;
+          toast('Enable Health read toggles in system Settings to sync automatically.');
+          render();
+          return;
+        }
       }
-      persistCheckin(S.checkDate, patch);
+      const now = new Date();
+      const startDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+      const startIso = startDay.toISOString();
+      const endIso = now.toISOString();
+      const srcName = /android/i.test(navigator.userAgent || '') ? 'health_connect' : 'apple_health';
+      const byDay = {};
+      const ensureDay = dt => (byDay[dt] || (byDay[dt] = {}));
+
+      if (typeof hp.queryAggregated === 'function') {
+        const [stRes, calRes] = await Promise.all([
+          hp.queryAggregated({ dataType: 'steps', startDate: startIso, endDate: endIso, bucket: 'day', aggregation: 'sum' }).catch(() => null),
+          hp.queryAggregated({ dataType: 'calories', startDate: startIso, endDate: endIso, bucket: 'day', aggregation: 'sum' }).catch(() => null),
+        ]);
+        for (const s of (stRes?.samples || [])) {
+          const v = Number(s?.value ?? s?.values?.sum);
+          if (Number.isFinite(v) && v > 0 && s.startDate) ensureDay(ymd(new Date(s.startDate))).steps = Math.round(v);
+        }
+        for (const s of (calRes?.samples || [])) {
+          const v = Number(s?.value ?? s?.values?.sum);
+          if (Number.isFinite(v) && v > 0 && s.startDate) ensureDay(ymd(new Date(s.startDate))).active_kcal = Math.round(v);
+        }
+      }
+
+      if (typeof hp.readSamples === 'function') {
+        const [wtRes, slpRes, rhrRes, hrvRes] = await Promise.all([
+          hp.readSamples({ dataType: 'weight', startDate: startIso, endDate: endIso, limit: 60 }).catch(() => null),
+          hp.readSamples({ dataType: 'sleep', startDate: startIso, endDate: endIso, limit: 120 }).catch(() => null),
+          hp.readSamples({ dataType: 'restingHeartRate', startDate: startIso, endDate: endIso, limit: 60 }).catch(() => null),
+          hp.readSamples({ dataType: 'heartRateVariability', startDate: startIso, endDate: endIso, limit: 60 }).catch(() => null),
+        ]);
+        for (const s of (wtRes?.samples || [])) {
+          const raw = Number(s?.value);
+          if (!Number.isFinite(raw) || raw <= 0) continue;
+          const unit = String(s?.unit || '').toLowerCase();
+          const lb = unit === 'kilogram' || unit === 'kg' ? raw * 2.20462262 : unit === 'gram' || unit === 'g' ? raw / 453.59237 : raw;
+          if (lb >= 50 && lb <= 600 && s.startDate) ensureDay(ymd(new Date(s.startDate))).weight = +lb.toFixed(1);
+        }
+        const sleepMinsByWakeDay = {};
+        for (const s of (slpRes?.samples || [])) {
+          const endMs = Date.parse(s?.endDate || '');
+          const startMs = Date.parse(s?.startDate || '');
+          if (Number.isNaN(endMs)) continue;
+          const wakeDt = ymd(new Date(endMs));
+          const mins = String(s?.unit || '').toLowerCase() === 'minute' && Number.isFinite(Number(s.value)) && Number(s.value) > 0
+            ? Number(s.value)
+            : (!Number.isNaN(startMs) && endMs > startMs ? (endMs - startMs) / 60000 : 0);
+          if (mins > 0 && mins <= 960) sleepMinsByWakeDay[wakeDt] = (sleepMinsByWakeDay[wakeDt] || 0) + mins;
+        }
+        for (const [dt, mins] of Object.entries(sleepMinsByWakeDay)) {
+          const hrs = +(mins / 60).toFixed(1);
+          if (hrs >= 0.5 && hrs <= 16) ensureDay(dt).sleep_hrs = hrs;
+        }
+        for (const s of (rhrRes?.samples || [])) {
+          const v = Math.round(Number(s?.value));
+          if (Number.isFinite(v) && v >= 30 && v <= 200 && s.startDate) ensureDay(ymd(new Date(s.startDate))).resting_hr = v;
+        }
+        for (const s of (hrvRes?.samples || [])) {
+          const v = +Number(s?.value).toFixed(1);
+          if (Number.isFinite(v) && v >= 5 && v <= 300 && s.startDate) ensureDay(ymd(new Date(s.startDate))).hrv_ms = v;
+        }
+      }
+
+      try { localStorage.setItem(getHealthOptInKey(S.client.id), 'connected'); } catch {}
+      S.showHealthOptIn = false;
+      S.client.last_wearable_source = srcName;
+
+      const dates = Object.keys(byDay).sort();
+      const rowsToUpsert = [];
+      for (const dt of dates) {
+        const patch = byDay[dt];
+        if (!Object.keys(patch).length) continue;
+        const existing = S.checkins[dt] || {};
+        const nextSource = existing.source === 'manual' ? 'mixed' : srcName;
+        const merged = Object.assign(
+          { date: dt, weight: null, calories: null, protein: null, water_oz: null, steps: null, sleep_hrs: null, resting_hr: null, hrv_ms: null, active_kcal: null, energy: null, joint_comfort: null, notes: '', source: nextSource },
+          existing,
+          patch,
+          { source: nextSource }
+        );
+        S.checkins[dt] = merged;
+        if ('resting_hr' in patch || 'hrv_ms' in patch || 'active_kcal' in patch) {
+          saveLocalBioExt(S.client.id, dt, { resting_hr: merged.resting_hr, hrv_ms: merged.hrv_ms, active_kcal: merged.active_kcal });
+        }
+        if (S.mode === 'app') {
+          rowsToUpsert.push({
+            client_id: S.client.id,
+            date: dt,
+            weight: merged.weight,
+            calories: merged.calories,
+            protein: merged.protein,
+            water_oz: merged.water_oz,
+            steps: merged.steps,
+            sleep_hrs: merged.sleep_hrs,
+            resting_hr: merged.resting_hr,
+            hrv_ms: merged.hrv_ms,
+            active_kcal: merged.active_kcal,
+            energy: merged.energy,
+            joint_comfort: merged.joint_comfort,
+            notes: merged.notes || '',
+            source: nextSource,
+            wearable_synced_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+        }
+      }
+
+      if (S.mode === 'app' && rowsToUpsert.length > 0) {
+        let { error } = await sb.from('checkins').upsert(rowsToUpsert, { onConflict: 'client_id,date' });
+        if (error && /active_kcal|resting_hr|hrv_ms|wearable_synced_at|PGRST204|column/i.test(error.message || '')) {
+          const coreRows = rowsToUpsert.map(({ active_kcal, resting_hr, hrv_ms, wearable_synced_at, ...rest }) => rest);
+          await sb.from('checkins').upsert(coreRows, { onConflict: 'client_id,date' });
+        }
+        try { await sb.from('clients').update({ last_wearable_source: srcName, last_wearable_sync_at: new Date().toISOString() }).eq('id', S.client.id); } catch (_) {}
+      }
+
       S.wearableSyncing = false;
-      toast('Synced wearable metrics from device!');
+      document.getElementById('root').dataset.cid = '';
       render();
+      if (!silent) {
+        toast(dates.length ? `Connected & synced ${wearableSourceLabel(srcName)}!` : `${wearableSourceLabel(srcName)} connected! Auto-sync is now active.`);
+        setSheetAvatarStatus('wearable-test-status', `${wearableSourceLabel(srcName)} connected! Auto-syncs every time you open the app.`, 'ok');
+      }
       return;
-    } catch (_) {
+    } catch (err) {
       S.wearableSyncing = false;
+      if (!silent) {
+        toast('Health sync cancelled or unavailable: ' + (err?.message || 'check device permissions'));
+        render();
+      }
+      return;
     }
   }
+  if (silent) return;
   const sheet = document.getElementById('settings-sheet');
   if (sheet && !sheet.open) sheet.showModal();
   setTimeout(() => {
@@ -2055,6 +2210,15 @@ async function loadClientBundle(clientRow) {
     syncNativeProtocolReminders();
     registerNativePushIfAvailable();
     startClientLiveSync(clientRow.id);
+    if (!S.isCoach && S.mode === 'app' && hasNativeHealthBridge()) {
+      let optState = '';
+      try { optState = localStorage.getItem(getHealthOptInKey(clientRow.id)) || ''; } catch {}
+      if (optState === 'connected') {
+        setTimeout(() => { syncNativeWearables({ silent: true }); }, 450);
+      } else if (!optState) {
+        S.showHealthOptIn = true;
+      }
+    }
   } catch (err) {
     S.syncState = 'error';
     toast('Sync error: ' + err.message);
@@ -2460,8 +2624,177 @@ async function requestLoginCode(rawEmail, purpose) {
   render();
 }
 
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function isSupabaseProviderEnabled(provider) {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { 'apikey': SUPABASE_KEY } });
+    if (!r.ok) return true;
+    const j = await r.json();
+    if (j && j.external && typeof j.external[provider] === 'boolean') return j.external[provider];
+  } catch (_) {}
+  return true;
+}
+
+async function handleOAuthCallbackUrl(rawUrl) {
+  if (!rawUrl || !sb) return false;
+  try {
+    const u = new URL(rawUrl);
+    const qs = u.searchParams;
+    const hashQs = new URLSearchParams(String(u.hash || '').replace(/^#/, ''));
+    const errDesc = qs.get('error_description') || hashQs.get('error_description') || qs.get('error') || hashQs.get('error');
+    if (errDesc) {
+      S.authMsg = errDesc;
+      S.authTone = 'bad';
+      S.oauthLoading = '';
+      render();
+      return false;
+    }
+    const code = qs.get('code');
+    const accessToken = hashQs.get('access_token') || qs.get('access_token');
+    const refreshToken = hashQs.get('refresh_token') || qs.get('refresh_token');
+    if (code && typeof sb.auth.exchangeCodeForSession === 'function') {
+      const { data, error } = await sb.auth.exchangeCodeForSession(code);
+      if (!error && data?.session?.user) {
+        S.oauthLoading = '';
+        await onSignedIn(data.session.user);
+        return true;
+      }
+    }
+    if (accessToken && refreshToken) {
+      const { data, error } = await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      if (!error && data?.session?.user) {
+        S.oauthLoading = '';
+        await onSignedIn(data.session.user);
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function signInWithOAuthProvider(provider) {
+  if (!sb || S.oauthLoading) return;
+  const label = provider === 'apple' ? 'Apple' : 'Google';
+  S.oauthLoading = provider;
+  S.authMsg = `Connecting to ${label}…`;
+  S.authTone = '';
+  render();
+
+  const enabled = await isSupabaseProviderEnabled(provider);
+  if (!enabled) {
+    S.oauthLoading = '';
+    S.authMsg = `${label} 1-tap login is almost live! Sign in with your email or 6-digit code right below for now.`;
+    S.authTone = 'bad';
+    render();
+    return;
+  }
+
+  const sl = window.Capacitor?.Plugins?.SocialLogin;
+  const isIosNative = isNativeApp() && (window.Capacitor?.getPlatform?.() === 'ios' || /iphone|ipad|ipod/i.test(navigator.userAgent || ''));
+
+  // 1. Native iOS Face ID "Sign in with Apple" sheet
+  if (provider === 'apple' && isIosNative && sl && typeof sl.login === 'function') {
+    try {
+      await sl.initialize?.({ apple: {} }).catch(() => {});
+      const randBytes = new Uint8Array(16);
+      crypto.getRandomValues(randBytes);
+      const rawNonce = Array.from(randBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+      const hashedNonce = await sha256Hex(rawNonce);
+      const loginRes = await sl.login({ provider: 'apple', options: { scopes: ['email', 'name'], nonce: hashedNonce } });
+      const resObj = loginRes?.result || loginRes || {};
+      const idToken = resObj.idToken;
+      if (idToken) {
+        const fullName = [resObj.profile?.givenName, resObj.profile?.familyName].filter(Boolean).join(' ').trim();
+        if (fullName) {
+          try { localStorage.setItem('clf_pending_signup', JSON.stringify({ full_name: fullName, goal: S.signupGoal || 'recomp' })); } catch {}
+        }
+        const { data, error } = await sb.auth.signInWithIdToken({ provider: 'apple', token: idToken, nonce: rawNonce });
+        S.oauthLoading = '';
+        if (error || !data?.user) {
+          S.authMsg = error?.message || 'Apple sign-in could not be verified.';
+          S.authTone = 'bad';
+          render();
+          return;
+        }
+        await onSignedIn(data.user);
+        return;
+      }
+    } catch (err) {
+      if (/cancel|1001/i.test(String(err?.code || err?.message || ''))) {
+        S.oauthLoading = '';
+        S.authMsg = '';
+        render();
+        return;
+      }
+      // Fall through to openAuthSession if native sheet was not configured yet
+    }
+  }
+
+  // 2. Native System Browser Session (ASWebAuthenticationSession on iOS / Chrome Custom Tab on Android)
+  if (isNativeApp() && sl && typeof sl.openAuthSession === 'function') {
+    try {
+      const { data, error } = await sb.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: 'clfprotocol://auth-callback', skipBrowserRedirect: true },
+      });
+      if (error || !data?.url) throw error || new Error(`Could not start ${label} login.`);
+      const authRes = await sl.openAuthSession({ url: data.url, callbackURLScheme: 'clfprotocol' });
+      const cbUrl = authRes?.callbackURL || authRes?.url || '';
+      const ok = await handleOAuthCallbackUrl(cbUrl);
+      if (!ok) {
+        S.oauthLoading = '';
+        S.authMsg = 'Could not complete sign-in session. Please try again.';
+        S.authTone = 'bad';
+        render();
+      }
+      return;
+    } catch (err) {
+      S.oauthLoading = '';
+      if (/cancel/i.test(String(err?.code || err?.message || ''))) {
+        S.authMsg = '';
+      } else {
+        S.authMsg = err?.message || `${label} sign-in error.`;
+        S.authTone = 'bad';
+      }
+      render();
+      return;
+    }
+  }
+
+  // 3. Guard embedded WKWebView on v1.0 for Google (Google blocks embedded WebViews before v1.1 ASWebAuthenticationSession)
+  if (isNativeApp() && provider === 'google') {
+    S.oauthLoading = '';
+    S.authMsg = 'Update CLF Protocol from the App Store / Google Play for 1-tap Google Sign-In, or use Continue with Apple / 6-digit email code below.';
+    S.authTone = 'bad';
+    render();
+    return;
+  }
+
+  // 4. Web OAuth redirect (plus Apple OAuth inside v1.0 WebView)
+  const redirectUrl = `${location.origin}${location.pathname}`;
+  const { error } = await sb.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: redirectUrl },
+  });
+  if (error) {
+    S.oauthLoading = '';
+    S.authMsg = error.message;
+    S.authTone = 'bad';
+    render();
+  }
+}
+
 async function initAuth() {
   try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
+  try {
+    window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', evt => {
+      if (evt?.url && /^clfprotocol:\/\//i.test(evt.url)) handleOAuthCallbackUrl(evt.url);
+    });
+  } catch {}
   const rawHash = String(location.hash || '');
   const qs = new URLSearchParams(location.search);
   const reqTab = qs.get('tab');
@@ -3388,12 +3721,23 @@ function viewAuth() {
         <div><h1 class="auth-title">CLF Protocol</h1><div class="brand-sub">Client Training &amp; Check-In OS</div></div>
       </div>
       <p class="auth-sub">${isSignup
-        ? 'New to Clash Lab Fitness? Create a free account to tour CLF Protocol and unlock your macro blueprint.'
+        ? 'New to Clash Lab Fitness? Continue in one tap below or create a free account to tour CLF Protocol.'
         : isMagic
           ? (S.otpRequirePw
               ? 'First time on the app or resetting your password? Get a 6-digit code in your inbox and create your password right here.'
               : 'Get a 6-digit code in your inbox to sign directly into CLF Protocol without leaving this screen.')
-          : 'Sign in with your email and password, or tap Set Password below if this is your first time on the app.'}</p>
+          : 'Sign in with Apple, Google, or your email below.'}</p>
+      <div class="oauth-stack">
+        <button type="button" class="oauth-btn oauth-apple" data-act="oauth-login" data-v="apple" ${S.oauthLoading ? 'disabled' : ''}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/></svg>
+          <span>${S.oauthLoading === 'apple' ? 'Connecting to Apple…' : 'Continue with Apple'}</span>
+        </button>
+        <button type="button" class="oauth-btn oauth-google" data-act="oauth-login" data-v="google" ${S.oauthLoading ? 'disabled' : ''}>
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.26-.97 2.33-2.06 3.05l3.33 2.58c1.94-1.79 3.06-4.43 3.06-7.55 0-.73-.07-1.43-.19-2.1H12z"/><path fill="#34A853" d="M12 22c2.77 0 5.1-.92 6.8-2.49l-3.33-2.58c-.92.62-2.1.99-3.47.99-2.67 0-4.93-1.8-5.74-4.22l-3.43 2.65C4.52 19.72 7.98 22 12 22z"/><path fill="#FBBC05" d="M6.26 13.7A6.04 6.04 0 0 1 5.94 12c0-.59.11-1.16.32-1.7L2.83 7.65A9.96 9.96 0 0 0 2 12c0 1.61.39 3.14 1.07 4.49l3.19-2.79z"/><path fill="#4285F4" d="M12 5.98c1.51 0 2.86.52 3.93 1.54l2.94-2.94C17.09 2.93 14.77 2 12 2 7.98 2 4.52 4.28 2.83 7.65l3.43 2.65C7.07 7.78 9.33 5.98 12 5.98z"/></svg>
+          <span>${S.oauthLoading === 'google' ? 'Connecting to Google…' : 'Continue with Google'}</span>
+        </button>
+      </div>
+      <div class="auth-or">or continue with email</div>
       <div class="auth-tabs auth-tabs-3" role="tablist">
         <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Sign In</button>
         <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Set Password</button>
@@ -4088,9 +4432,25 @@ function renderSettingsSheet() {
           <div id="coach-avatar-status" class="avatar-status"></div>
         </div>
       </div>` : ''}
+      ${S.mode === 'app' && !S.isCoach && isExplorerAccount() ? `<div class="sheet-divider"></div>
+      <div style="font-size:13px;font-weight:600;color:var(--accent);margin-bottom:4px">Already Coaching 1-on-1 With Coach Kyle?</div>
+      <p style="font-size:12px;color:var(--text-2);margin:0 0 8px;line-height:1.45">Signed in with Apple Hide My Email or a different Google email? Verify your coaching email once to link your custom split &amp; macros.</p>
+      <form id="link-coaching-form" style="display:grid;gap:8px">
+        <div style="display:flex;gap:8px;align-items:center">
+          <input name="coaching_email" type="email" required placeholder="Your coaching email" value="${esc(S.linkEmailTarget || '')}" ${S.linkEmailStep === 'verify' ? 'readonly style="flex:1;min-width:0;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:0 12px;font-size:13px;opacity:.8"' : 'style="flex:1;min-width:0;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:0 12px;font-size:13px"'}>
+          ${S.linkEmailStep === 'verify'
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-act="link-coach-reset" style="height:38px">Change</button>`
+            : `<button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 14px">Send Code</button>`}
+        </div>
+        ${S.linkEmailStep === 'verify' ? `<div style="display:flex;gap:8px;align-items:center">
+          <input name="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" required placeholder="6-digit code" style="flex:1;min-width:0;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:0 12px;font-size:14px;font-weight:700;letter-spacing:.16em;text-align:center">
+          <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 14px">Link Program</button>
+        </div>` : ''}
+      </form>
+      ${S.linkEmailMsg ? `<div class="avatar-status ${S.linkEmailTone === 'bad' ? 'bad' : 'ok'}" style="margin-top:6px">${esc(S.linkEmailMsg)}</div>` : ''}` : ''}
       ${S.mode === 'app' ? `<div class="sheet-divider"></div>
-      <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px">App Sign-In Password</div>
-      <p style="font-size:12px;color:var(--text-3);margin:0 0 8px;line-height:1.45">Set or update your password for <b>${esc(S.user?.email || '')}</b> so you can sign right into the iOS &amp; Android app with Face ID.</p>
+      <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px">App Sign-In Password <span style="font-weight:400;color:var(--text-3)">(Optional if using Apple/Google)</span></div>
+      <p style="font-size:12px;color:var(--text-3);margin:0 0 8px;line-height:1.45">Set or update a password for <b>${esc(S.user?.email || '')}</b> anytime.</p>
       <form id="sheet-pw-form" style="display:flex;gap:8px;align-items:center">
         <input name="password" type="password" minlength="6" required placeholder="New password (6+ chars)" autocomplete="new-password" style="flex:1;min-width:0;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:0 12px;font-size:13px">
         <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 14px">Save</button>
@@ -4118,30 +4478,18 @@ function renderSettingsSheet() {
 
       <div class="sheet-divider" id="wearables-section"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text)">${ic('watch')}Wearables &amp; Health Sync</div>
-        <span style="font-size:11px;color:var(--accent);font-weight:600">iOS + Android</span>
+        <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text)">${ic('watch')}Wearables &amp; Health Auto-Sync</div>
+        <span style="font-size:11px;color:${isHealthOptedIn(c?.id) || c?.last_wearable_source ? 'var(--accent)' : 'var(--text-3)'};font-weight:600">${isHealthOptedIn(c?.id) || c?.last_wearable_source ? 'Auto-Sync Active' : '1-Tap Setup'}</span>
       </div>
-      <p style="font-size:12px;color:var(--text-2);margin:5px 0 8px;line-height:1.45">
-        Auto-sync <b>Bodyweight, Steps, Sleep, Resting HR, HRV &amp; Active Burn</b> into your Readiness Score and 7-day trendlines.
+      <p style="font-size:12px;color:var(--text-2);margin:5px 0 10px;line-height:1.45">
+        Connect <b>${isAndroidPlat ? 'Android Health Connect' : 'Apple Health'}</b> in one tap to automatically sync <b>Steps, Sleep, Body Weight, Active Burn, Resting HR &amp; HRV</b> every time you open CLF Protocol. No API keys or manual setup needed.
       </p>
-      <div class="wear-tabs" role="tablist">
-        <button type="button" data-act="wear-plat" data-v="ios" aria-selected="${!isAndroidPlat}">iPhone · Apple Health</button>
-        <button type="button" data-act="wear-plat" data-v="android" aria-selected="${isAndroidPlat}">Android · Health Connect</button>
-      </div>
-      <div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px">Your 1-URL Sync Webhook (No headers required)</div>
-      <div class="code-box" style="font-size:11px">${esc(webhookUrl)}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:9px">
-        <button type="button" class="btn btn-primary btn-sm" data-act="copy-val" data-v="${esc(webhookUrl)}">${ic('copy')}Copy 1-URL Webhook</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-act="test-wearable">Test Connection</button>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <button type="button" class="btn btn-primary btn-sm" data-act="connect-native-health" ${S.wearableSyncing ? 'disabled' : ''}>
+          ${ic('heart')}${S.wearableSyncing ? 'Syncing Health Data…' : (isHealthOptedIn(c?.id) || c?.last_wearable_source ? `Sync ${isAndroidPlat ? 'Health Connect' : 'Apple Health'} Now` : `Connect ${isAndroidPlat ? 'Health Connect' : 'Apple Health'}`)}
+        </button>
       </div>
       <div id="wearable-test-status" class="avatar-status"></div>
-      ${!isAndroidPlat
-        ? `<p style="font-size:11.5px;color:var(--text-3);margin-top:8px;line-height:1.5">
-            <b>iPhone / Apple Watch / Whoop / Oura (60s setup):</b> Open <b>Shortcuts &rarr; Automation &rarr; Time of Day (8:30 AM, Run Immediately)</b>. Add <b>Find Health Samples</b> (Steps, Weight, Sleep, Resting HR, HRV) &rarr; <b>Get Contents of URL</b> (paste your 1-URL Webhook above, Method: <b>POST</b>, JSON keys: <code>weight</code>, <code>steps</code>, <code>sleep</code>, <code>resting_hr</code>, <code>hrv_ms</code>, <code>active_kcal</code>).
-          </p>`
-        : `<p style="font-size:11.5px;color:var(--text-3);margin-top:8px;line-height:1.5">
-            <b>Android / Google Pixel / Samsung / Garmin (Health Connect):</b> In <b>MacroDroid</b> or <b>Tasker</b> (with Health Connect plugin), add a daily trigger &rarr; <b>HTTP Request (POST)</b> to your 1-URL Webhook above with JSON keys <code>{"source":"health_connect","weight":...,"steps":...,"sleep":...,"resting_hr":...,"hrv_ms":...,"active_kcal":...}</code>.
-          </p>`}
 
       <div class="sheet-divider"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
@@ -4200,6 +4548,32 @@ function renderFutureWeekModal() {
   </dialog>`;
 }
 
+function renderHealthOptInModal() {
+  if (!S.showHealthOptIn || S.mode !== 'app' || !S.client) return '';
+  const isAndroid = /android/i.test(navigator.userAgent || '');
+  const platName = isAndroid ? 'Android Health Connect' : 'Apple Health';
+  return `<div class="health-optin-backdrop" data-act="health-optin-backdrop">
+    <div class="health-optin-card">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+        <div style="width:44px;height:44px;border-radius:12px;background:rgba(37,214,178,.12);border:1px solid var(--accent-line);display:grid;place-items:center;color:var(--accent);flex-shrink:0">${ic('heart')}</div>
+        <div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)">1-Tap Wearable Sync</div>
+          <div style="font-size:17px;font-weight:600;color:var(--text);margin-top:1px">Connect ${platName}?</div>
+        </div>
+      </div>
+      <p style="font-size:13px;color:var(--text-2);line-height:1.55;margin:0 0 14px">
+        Automatically pull your <b>Steps, Sleep, Body Weight, Active Burn, Resting HR &amp; HRV</b> straight into your daily check-in, CNS Readiness Score, and 7-day trendlines every time you open CLF Protocol.
+      </p>
+      <div style="display:grid;gap:8px">
+        <button type="button" class="btn btn-primary btn-block" data-act="connect-native-health" ${S.wearableSyncing ? 'disabled' : ''}>
+          ${S.wearableSyncing ? `Connecting ${platName}…` : `Connect ${platName} in 1 Tap`}
+        </button>
+        <button type="button" class="btn btn-secondary btn-block" data-act="health-optin-dismiss">Not now (enable anytime in Settings)</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function setClientRefreshing(on) {
   S.refreshing = on;
   const m = document.getElementById('main-slot');
@@ -4244,6 +4618,8 @@ function render(isTabSwitch = false) {
     });
     const sub = document.getElementById('hdr-sub');
     if (sub) sub.textContent = subLabel;
+    const hHost = document.getElementById('health-optin-host');
+    if (hHost) hHost.innerHTML = renderHealthOptInModal();
     updateChip();
   } else {
     root.dataset.cid = String(c.id);
@@ -4284,6 +4660,7 @@ function render(isTabSwitch = false) {
       </div>` : ''}
       <main id="main-slot"${S.refreshing ? ' class="is-refreshing" aria-busy="true"' : ''}>${mainHtml}</main>
       <div id="dock-host"></div>
+      <div id="health-optin-host">${renderHealthOptInModal()}</div>
       <nav class="tabbar">
         <button class="tab" data-act="tab" data-v="train" aria-current="${S.tab === 'train' ? 'page' : 'false'}">${ic('train')}Train</button>
         <button class="tab" data-act="tab" data-v="checkin" aria-current="${S.tab === 'checkin' ? 'page' : 'false'}">${ic('check')}Check-in</button>
@@ -4599,6 +4976,40 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'rest-add') { addRestSeconds(15); }
   else if (act === 'rest-close') { S.rest = null; clearInterval(restInt); restInt = null; cancelNativeRestNotif(); renderDock(); }
+  else if (act === 'oauth-login') { await signInWithOAuthProvider(v === 'apple' ? 'apple' : 'google'); }
+  else if (act === 'health-optin-dismiss' || (act === 'health-optin-backdrop' && e.target === btn)) {
+    S.showHealthOptIn = false;
+    if (S.client?.id) {
+      try { localStorage.setItem(getHealthOptInKey(S.client.id), 'dismissed'); } catch {}
+    }
+    render();
+  }
+  else if (act === 'connect-native-health') {
+    if (S.mode === 'demo') {
+      persistCheckin(S.checkDate, { steps: 10840, resting_hr: 55, hrv_ms: 71.5, active_kcal: 690, source: S.wearablePlatform === 'android' ? 'health_connect' : 'apple_health' });
+      setSheetAvatarStatus('wearable-test-status', 'Demo wearable auto-sync verified! Biometrics updated on Check-in & Progress.', 'ok');
+      toast('Wearable auto-sync active (demo)');
+      return;
+    }
+    if (hasNativeHealthBridge()) {
+      await syncNativeWearables({ silent: false });
+      return;
+    }
+    const isAndroid = /android/i.test(navigator.userAgent || '');
+    const msg = isNativeApp()
+      ? `Update CLF Protocol on ${isAndroid ? 'Google Play' : 'the App Store'} (v1.1) to unlock 1-tap ${isAndroid ? 'Health Connect' : 'Apple Health'} auto-sync.`
+      : `Open the CLF Protocol ${isAndroid ? 'Android' : 'iPhone'} app to connect ${isAndroid ? 'Health Connect' : 'Apple Health'} in one tap.`;
+    setSheetAvatarStatus('wearable-test-status', msg, 'ok');
+    toast(msg);
+  }
+  else if (act === 'link-coach-reset') {
+    S.linkEmailStep = 'idle';
+    S.linkEmailMsg = '';
+    const wasOpen = !!document.getElementById('settings-sheet')?.open;
+    document.getElementById('root').dataset.cid = '';
+    render();
+    if (wasOpen) document.getElementById('settings-sheet')?.showModal();
+  }
   else if (act === 'sync-wearables') { await syncNativeWearables(); }
   else if (act === 'wear-plat') {
     S.wearablePlatform = v === 'android' ? 'android' : 'ios';
@@ -4902,6 +5313,71 @@ document.addEventListener('submit', async e => {
     toast('Password saved! Ready for iOS & Android sign-in.');
     if (!S.client && S.user) await onSignedIn(S.user);
     else { document.getElementById('root').dataset.cid = ''; render(); }
+    return;
+  }
+  if (e.target.id === 'link-coaching-form') {
+    e.preventDefault();
+    const cEmail = String(e.target.elements.coaching_email?.value || '').trim().toLowerCase();
+    if (!cEmail || !cEmail.includes('@')) return;
+    const reopenSheet = () => {
+      document.getElementById('root').dataset.cid = '';
+      render();
+      document.getElementById('settings-sheet')?.showModal();
+    };
+    if (S.linkEmailStep !== 'verify') {
+      S.linkEmailTarget = cEmail;
+      S.linkEmailMsg = 'Sending 6-digit verification code…';
+      S.linkEmailTone = '';
+      reopenSheet();
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({ action: 'request_login_code', email: cEmail, purpose: 'code_only' }),
+      }).catch(() => null);
+      const j = res ? await res.json().catch(() => ({})) : {};
+      if (res?.ok && j.ok) {
+        S.linkEmailStep = 'verify';
+        S.linkEmailMsg = `6-digit code sent to ${cEmail}! Enter it above to link your program.`;
+        S.linkEmailTone = 'ok';
+      } else {
+        S.linkEmailMsg = j.error || 'Could not send verification code. Try again.';
+        S.linkEmailTone = 'bad';
+      }
+      reopenSheet();
+      return;
+    }
+    const code = String(e.target.elements.code?.value || '').replace(/\D+/g, '').trim();
+    if (code.length !== 6) {
+      S.linkEmailMsg = 'Enter the 6-digit code sent to ' + cEmail;
+      S.linkEmailTone = 'bad';
+      reopenSheet();
+      return;
+    }
+    S.linkEmailMsg = 'Linking your 1-on-1 coaching program…';
+    S.linkEmailTone = '';
+    reopenSheet();
+    const { data: { session } } = await sb.auth.getSession();
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${session?.access_token || ''}`,
+      },
+      body: JSON.stringify({ action: 'link_coaching_email', coaching_email: cEmail, code }),
+    }).catch(() => null);
+    const j = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok || !j.ok) {
+      S.linkEmailMsg = j.error || 'Could not link coaching profile.';
+      S.linkEmailTone = 'bad';
+      reopenSheet();
+      return;
+    }
+    S.linkEmailStep = 'idle';
+    S.linkEmailMsg = '';
+    document.getElementById('settings-sheet')?.close();
+    toast(`Linked ${j.full_name || 'your coaching program'}!`);
+    if (S.user) await onSignedIn(S.user);
     return;
   }
   if (e.target.id === 'sheet-pw-form') {
@@ -5228,11 +5704,17 @@ document.addEventListener('submit', async e => {
 });
 
 let _bootVer = '';
+let _lastSilentWearableTs = Date.now();
 fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
   .then(r => { _bootVer = r.headers.get('etag') || r.headers.get('last-modified') || ''; })
   .catch(() => {});
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
+  if (S.mode === 'app' && !S.isCoach && S.client && hasNativeHealthBridge() && isHealthOptedIn(S.client.id) && (Date.now() - _lastSilentWearableTs > 600000)) {
+    _lastSilentWearableTs = Date.now();
+    syncNativeWearables({ silent: true });
+    return;
+  }
   if (S.mode !== 'auth' || S.otpStep === 'verify' || !_bootVer) return;
   if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
   try {
