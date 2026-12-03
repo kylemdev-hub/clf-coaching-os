@@ -303,6 +303,7 @@ const ICONS = {
   check: '<polyline points="20 6 9 17 4 12"/>',
   trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 };
 
 function isCoachNativeApp() {
@@ -673,12 +674,20 @@ const S = {
   data: {}, // clientId -> { exercises, sets, checkins, measurements, notes, messages, photos, supplements, suppLogs }
   suppTableReady: true,
   suppOverlay: true,
-  view: 'triage', // 'triage' | 'overview' | 'inbox' | 'intake' | 'automations' | 'client'
+  view: 'triage', // 'triage' | 'overview' | 'inbox' | 'intake' | 'automations' | 'vault' | 'client'
   triageFilter: 'all', // 'all' | 'chat' | 'checkin' | 'readiness' | 'pr' | 'renewal'
   showHandledTriage: false,
   prefillChat: '',
   prefillNote: '',
   showInstallHelp: false,
+  vaultModules: [],
+  vaultLessons: [],
+  vaultSettings: { vault_pass_enabled: true, vault_pass_label: 'CLF Vault All-Access Pass', vault_pass_price_label: '$15/mo', vault_pass_stripe_url: '' },
+  vaultEntitlements: [],
+  vaultReady: true,
+  selVaultModId: null,
+  editVaultLessonId: null,
+  showSkoolImport: false,
   selId: null,
   tab: 'overview', // overview | program | training | nutrition | supplements | measurements | messages
   liftSel: 'all',
@@ -990,6 +999,17 @@ function loadDemo() {
     photos: [], supplements: [], suppLogs: {}
   };
   syncRosterBuckets([...S.clients, expDemo]);
+  S.vaultReady = true;
+  S.vaultModules = [
+    { id: 'vm-d1', slug: 'clf-hypertrophy-overload-playbook', title: 'The CLF Hypertrophy & Progressive Overload Playbook', subtitle: '3 to 4 focused gym hours/wk', category: 'Training', summary: 'Master RIR execution, double progression, and joint-friendly movement swaps.', access_mode: 'vault_or_single', price_cents: 1900, stripe_checkout_url: '', read_minutes: 14, sort_order: 10, published: true },
+    { id: 'vm-d2', slug: 'clf-practical-macros-tdee-guide', title: 'Practical Macros, Protein Timing & Dynamic TDEE', subtitle: 'Sustainable fat loss & recomp', category: 'Nutrition', summary: 'Hit daily calorie & protein anchors and read your 7-day true weight trend.', access_mode: 'vault_or_single', price_cents: 1900, stripe_checkout_url: '', read_minutes: 13, sort_order: 20, published: true },
+    { id: 'vm-d3', slug: 'clf-evidence-based-supplement-sleep-guide', title: 'Evidence-Based Supplements, Hydration & Sleep Recovery', subtitle: 'Free foundational guide', category: 'Supplements', summary: 'Tier-1 ergogenic stack, hydration math, and sleep anchors.', access_mode: 'free', price_cents: 0, stripe_checkout_url: '', read_minutes: 9, sort_order: 30, published: true }
+  ];
+  S.vaultLessons = [
+    { id: 'vl-d1', module_id: 'vm-d1', lesson_order: 1, title: 'Mechanical Tension, RIR & Why Junk Volume Stalls Busy Lifters', summary: 'How to gauge 1 to 2 Reps in Reserve.', read_minutes: 5, is_free_preview: true, video_url: '', body_md: '## Mechanical Tension Is the Primary Driver\n\nMuscle growth is driven by high-force mechanical tension taken within 1 to 2 RIR.' },
+    { id: 'vl-d2', module_id: 'vm-d1', lesson_order: 2, title: 'The Double-Progression System: When to Add Weight vs. Reps', summary: 'Earn the top of your rep window before adding load.', read_minutes: 5, is_free_preview: false, video_url: '', body_md: '## How Double Progression Eliminates Guesswork\n\nClear all working sets at the top of your rep range before adding 2.5 to 5 lb.' }
+  ];
+  S.selVaultModId = 'vm-d1';
   S.rosterFilter = 'active'; S.bulkMode = false; S.bulkIds = {};
   S.view = 'triage'; S.selId = null; S.editVideoId = null;
   render();
@@ -1117,13 +1137,17 @@ function startCoachLiveSync() {
 
 async function fetchAll() {
   if (S.mode === 'demo') return;
-  const [{ data: clients, error }, intakeRes, tplRes, expoRes, testRes, logRes] = await Promise.all([
+  const [{ data: clients, error }, intakeRes, tplRes, expoRes, testRes, logRes, vModRes, vLesRes, vSetRes, vEntRes] = await Promise.all([
     sb.from('clients').select('*').eq('coach_id', S.user.id).order('created_at'),
     sb.from('intake_submissions').select('*').order('created_at', { ascending: false }),
     sb.from('program_templates').select('*').eq('coach_id', S.user.id).order('created_at', { ascending: false }),
     sb.from('expo_leads').select('*').order('created_at', { ascending: false }).limit(60),
     sb.from('client_testimonials').select('*').order('created_at', { ascending: false }).limit(40),
     sb.from('automation_logs').select('*').order('created_at', { ascending: false }).limit(30),
+    sb.from('vault_modules').select('*').order('sort_order').order('created_at'),
+    sb.from('vault_lessons').select('*').order('lesson_order').order('created_at'),
+    sb.from('vault_settings').select('*').eq('id', 1).maybeSingle(),
+    sb.from('vault_entitlements').select('*').eq('active', true).order('created_at', { ascending: false }).limit(50),
   ]);
   if (error) { toast('Load error: ' + error.message); return; }
   syncRosterBuckets(clients || []);
@@ -1132,6 +1156,14 @@ async function fetchAll() {
   S.expoLeads = expoRes.error ? [] : (expoRes.data || []);
   S.testimonials = testRes.error ? [] : (testRes.data || []);
   S.autoLogs = logRes.error ? [] : (logRes.data || []);
+  S.vaultReady = !vModRes.error;
+  S.vaultModules = vModRes.error ? [] : (vModRes.data || []);
+  S.vaultLessons = vLesRes.error ? [] : (vLesRes.data || []);
+  if (!vSetRes.error && vSetRes.data) S.vaultSettings = { ...S.vaultSettings, ...vSetRes.data };
+  S.vaultEntitlements = vEntRes.error ? [] : (vEntRes.data || []);
+  if (S.vaultModules.length && (!S.selVaultModId || !S.vaultModules.some(m => m.id === S.selVaultModId))) {
+    S.selVaultModId = S.vaultModules[0].id;
+  }
   const ids = S.allRoster.map(c => c.id);
   if (!ids.length) { S.data = {}; render(); return; }
   const [exRes, setRes, chkRes, measRes, noteRes, msgRes, phRes, suppRes, slogRes] = await Promise.all([
@@ -2856,6 +2888,194 @@ function renderInstallModal() {
   </div>`;
 }
 
+function viewVaultStudio() {
+  const mods = S.vaultModules || [];
+  const selMod = mods.find(m => m.id === S.selVaultModId) || null;
+  const modLessons = selMod ? (S.vaultLessons || []).filter(l => l.module_id === selMod.id).sort((a, b) => (a.lesson_order || 1) - (b.lesson_order || 1)) : [];
+  const selLesson = S.editVaultLessonId === '__new__'
+    ? { id: '', lesson_order: modLessons.length + 1, title: '', summary: '', read_minutes: 4, is_free_preview: modLessons.length === 0, video_url: '', body_md: '' }
+    : (modLessons.find(l => l.id === S.editVaultLessonId) || modLessons[0] || null);
+
+  return `<div class="view">
+    <div class="page-head">
+      <div>
+        <div class="crumbs"><span>Member Vault</span><i>/</i><b>Catalog &amp; Skool Importer</b></div>
+        <h1>Member Vault Studio</h1>
+        <p class="sub">Publish courses, playbooks, and training material to clashlabfitness.com/vault.html and inside CLF Protocol.</p>
+      </div>
+      <div class="head-acts">
+        <a class="btn btn-sm" href="vault.html" target="_blank" rel="noopener">${ic('ext')}Open vault.html</a>
+        <button type="button" class="btn btn-sm" data-act="open-skool-import">${ic('dl')}Import Skool JSON</button>
+        <button type="button" class="btn btn-sm btn-accent" data-act="new-vault-mod">${ic('plus')}New Module</button>
+      </div>
+    </div>
+
+    ${!S.vaultReady ? `<div class="card card-pad" style="margin-top:16px;border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.07)">
+      <div style="font-weight:600;color:#FCD34D;margin-bottom:4px">One-Time Supabase SQL Step Needed</div>
+      <div style="font-size:13px;color:var(--text-2)">Run <code>supabase/clf_member_vault_migration.sql</code> inside your Supabase SQL Editor once so edits, Skool imports, and individual playbook unlocks persist live.</div>
+    </div>` : ''}
+
+    <div class="grid-2" style="margin-top:16px">
+      <div class="card card-pad">
+        <div style="font-weight:600;font-size:14.5px;margin-bottom:4px">All-Access Vault Pass Settings</div>
+        <div style="font-size:12.5px;color:var(--text-3);margin-bottom:10px">1-on-1 Coaching clients unlock 100% of the Vault automatically. Set an optional Stripe Payment Link for standalone Vault subscribers:</div>
+        <form id="vault-settings-form" style="display:grid;gap:8px">
+          <div class="modal-grid">
+            <label class="field" style="margin:0"><span>Pass Name</span><input name="vault_pass_label" value="${esc(S.vaultSettings.vault_pass_label || 'CLF Vault All-Access Pass')}"></label>
+            <label class="field" style="margin:0"><span>Price Label</span><input name="vault_pass_price_label" value="${esc(S.vaultSettings.vault_pass_price_label || '$15/mo')}" placeholder="$15/mo"></label>
+          </div>
+          <label class="field" style="margin:0"><span>Stripe Payment Link URL (optional)</span><input name="vault_pass_stripe_url" value="${esc(S.vaultSettings.vault_pass_stripe_url || '')}" placeholder="https://buy.stripe.com/..."></label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px">
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);cursor:pointer">
+              <input type="checkbox" name="vault_pass_enabled" ${S.vaultSettings.vault_pass_enabled !== false ? 'checked' : ''}> Show All-Access banner on vault.html
+            </label>
+            <button type="submit" class="btn btn-sm btn-accent">Save Pass Settings</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card card-pad">
+        <div style="font-weight:600;font-size:14.5px;margin-bottom:4px">Grant Member Access (OG Skool Migration)</div>
+        <div style="font-size:12.5px;color:var(--text-3);margin-bottom:10px">Unlock the entire Vault or a specific playbook for any email address immediately with zero charge:</div>
+        <form id="vault-grant-form" style="display:grid;gap:8px">
+          <label class="field" style="margin:0"><span>Member Email</span><input type="email" name="email" required placeholder="member@email.com"></label>
+          <div class="modal-grid">
+            <label class="field" style="margin:0"><span>Access Scope</span>
+              <select name="scope">
+                <option value="all_access">All-Access Vault (All Courses)</option>
+                ${mods.map(m => `<option value="mod:${esc(m.slug)}">Single: ${esc(m.title)}</option>`).join('')}
+              </select>
+            </label>
+            <div style="display:flex;align-items:end">
+              <button type="submit" class="btn btn-sm btn-accent" style="width:100%;height:42px;justify-content:center">Grant Access Now</button>
+            </div>
+          </div>
+        </form>
+        ${(S.vaultEntitlements || []).length ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--text-3)">Recent grants/purchases: ${(S.vaultEntitlements || []).slice(0, 4).map(e => `${esc(e.email)} (${e.scope === 'all_access' ? 'All-Access' : esc(e.module_slug || 'Module')})`).join(' · ')}</div>` : ''}
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Courses &amp; Playbooks (${mods.length})</div>
+          <div class="card-sub">Select any module below to edit its pricing, Stripe link, or multi-lesson curriculum.</div>
+        </div>
+      </div>
+      <div class="lift-pills" style="padding-bottom:12px">
+        ${mods.map(m => `<button type="button" class="lift-pill" data-act="sel-vault-mod" data-id="${esc(m.id)}" aria-selected="${selMod && selMod.id === m.id}">${esc(m.title)} (${(S.vaultLessons || []).filter(l => l.module_id === m.id).length})</button>`).join('')}
+      </div>
+
+      ${!selMod ? `<div class="card-pad" style="color:var(--text-3);font-size:13.5px">No modules yet. Click <b>+ New Module</b> or <b>Import Skool JSON</b> above to publish your first course.</div>` : `
+        <div class="card-pad" style="border-top:1px solid var(--line)">
+          <form id="vault-mod-form">
+            <input type="hidden" name="id" value="${esc(selMod.id)}">
+            <div class="modal-grid">
+              <label class="field" style="margin-top:0"><span>Module Title</span><input name="title" required value="${esc(selMod.title)}"></label>
+              <label class="field" style="margin-top:0"><span>URL Slug</span><input name="slug" required value="${esc(selMod.slug)}"></label>
+            </div>
+            <div class="modal-grid">
+              <label class="field"><span>Category</span>
+                <select name="category">
+                  ${['Training', 'Nutrition', 'Recovery & Joint Health', 'Supplements', 'Mindset & Habits'].map(cat => `<option value="${esc(cat)}" ${selMod.category === cat ? 'selected' : ''}>${esc(cat)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field"><span>Unlock Rule</span>
+                <select name="access_mode">
+                  <option value="vault_or_single" ${selMod.access_mode === 'vault_or_single' ? 'selected' : ''}>Coaching Free + Vault Pass + Individual Sale</option>
+                  <option value="free" ${selMod.access_mode === 'free' ? 'selected' : ''}>100% Free Lead-Magnet Guide</option>
+                  <option value="vault_only" ${selMod.access_mode === 'vault_only' ? 'selected' : ''}>Coaching Free + Vault Pass Only</option>
+                  <option value="coaching_only" ${selMod.access_mode === 'coaching_only' ? 'selected' : ''}>1-on-1 Coaching Clients Exclusive</option>
+                </select>
+              </label>
+            </div>
+            <div class="modal-grid">
+              <label class="field"><span>Individual Price ($ USD)</span><input type="number" step="1" min="0" name="price_usd" value="${Math.round((selMod.price_cents || 0) / 100)}"></label>
+              <label class="field"><span>Individual Stripe Payment Link (optional)</span><input name="stripe_checkout_url" value="${esc(selMod.stripe_checkout_url || '')}" placeholder="https://buy.stripe.com/..."></label>
+            </div>
+            <div class="modal-grid">
+              <label class="field"><span>Total Read Time (min)</span><input type="number" min="1" name="read_minutes" value="${selMod.read_minutes || 12}"></label>
+              <label class="field"><span>Sort Order (10, 20, 30...)</span><input type="number" name="sort_order" value="${selMod.sort_order || 10}"></label>
+            </div>
+            <label class="field"><span>Catalog Summary</span><textarea name="summary" style="min-height:60px">${esc(selMod.summary || '')}</textarea></label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px">
+              <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-2);cursor:pointer">
+                <input type="checkbox" name="published" ${selMod.published !== false ? 'checked' : ''}> Published on vault.html &amp; CLF Protocol app
+              </label>
+              <div style="display:flex;gap:8px">
+                <button type="button" class="btn btn-sm" style="color:var(--bad)" data-act="del-vault-mod" data-id="${esc(selMod.id)}">${ic('trash')}Delete Module</button>
+                <button type="submit" class="btn btn-sm btn-accent">Save Module Details</button>
+              </div>
+            </div>
+          </form>
+
+          <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+              <div style="font-weight:600;font-size:14.5px">Lessons Inside "${esc(selMod.title)}" (${modLessons.length})</div>
+              <button type="button" class="btn btn-sm" data-act="new-vault-lesson">${ic('plus')}Add Lesson</button>
+            </div>
+
+            <div class="lift-pills" style="padding:0 0 12px">
+              ${modLessons.map(l => `<button type="button" class="lift-pill" data-act="sel-vault-lesson" data-id="${esc(l.id)}" aria-selected="${selLesson && selLesson.id === l.id}">#${l.lesson_order} ${esc(l.title)}${l.is_free_preview ? ' (Free)' : ''}</button>`).join('')}
+              ${S.editVaultLessonId === '__new__' ? `<button type="button" class="lift-pill" aria-selected="true">+ New Lesson Draft</button>` : ''}
+            </div>
+
+            ${selLesson ? `
+              <form id="vault-lesson-form" style="padding:14px;border-radius:12px;background:var(--bg);border:1px solid var(--line-2)">
+                <input type="hidden" name="id" value="${esc(selLesson.id || '')}">
+                <input type="hidden" name="module_id" value="${esc(selMod.id)}">
+                <div class="modal-grid">
+                  <label class="field" style="margin-top:0"><span>Lesson Title</span><input name="title" required value="${esc(selLesson.title || '')}" placeholder="Lesson title"></label>
+                  <div class="modal-grid">
+                    <label class="field" style="margin-top:0"><span>Order #</span><input type="number" min="1" name="lesson_order" value="${selLesson.lesson_order || 1}"></label>
+                    <label class="field" style="margin-top:0"><span>Read Mins</span><input type="number" min="1" name="read_minutes" value="${selLesson.read_minutes || 4}"></label>
+                  </div>
+                </div>
+                <div class="modal-grid">
+                  <label class="field"><span>Short Subtitle / Takeaway</span><input name="summary" value="${esc(selLesson.summary || '')}" placeholder="1-sentence lesson takeaway"></label>
+                  <label class="field"><span>Optional Video URL (YouTube, Loom, or .mp4)</span><input name="video_url" value="${esc(selLesson.video_url || '')}" placeholder="https://www.youtube.com/watch?v=..."></label>
+                </div>
+                <label class="field"><span>Lesson Content (Markdown: ## Heading, * bullets, **bold**, > coach callout)</span>
+                  <textarea name="body_md" style="min-height:210px;font-family:var(--mono);font-size:12.5px;line-height:1.55">${esc(selLesson.body_md || '')}</textarea>
+                </label>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px">
+                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-2);cursor:pointer">
+                    <input type="checkbox" name="is_free_preview" ${selLesson.is_free_preview ? 'checked' : ''}> Unlock this lesson as a Free Preview teaser
+                  </label>
+                  <div style="display:flex;gap:8px">
+                    ${selLesson.id ? `<button type="button" class="btn btn-sm" style="color:var(--bad)" data-act="del-vault-lesson" data-id="${esc(selLesson.id)}">${ic('trash')}Delete Lesson</button>` : ''}
+                    <button type="submit" class="btn btn-sm btn-accent">${selLesson.id ? 'Save Lesson' : 'Create Lesson'}</button>
+                  </div>
+                </div>
+              </form>
+            ` : `<div style="font-size:13px;color:var(--text-3)">Click <b>+ Add Lesson</b> to write your first lesson in this module.</div>`}
+          </div>
+        </div>
+      `}
+    </div>
+  </div>`;
+}
+
+function renderSkoolImportModal() {
+  if (!S.showSkoolImport) return '';
+  return `<div style="position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.74);display:grid;place-items:center;padding:18px" data-act="close-skool-import-bg">
+    <div class="card card-pad" style="max-width:560px;width:100%" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">
+        <b style="font-size:16px">1-Click Import Skool Classroom JSON</b>
+        <button type="button" class="btn btn-sm" data-act="close-skool-import">Close</button>
+      </div>
+      <p style="font-size:13px;color:var(--text-2);margin:0 0 10px;line-height:1.5">Run the Skool Classroom Extractor prompt in Gemini in Chrome on your Skool Classroom tab, copy the JSON block it outputs, and paste it below to publish every course &amp; lesson into your Member Vault:</p>
+      <form id="skool-import-form">
+        <textarea name="skool_json" required placeholder='{"modules":[{"title":"Course Title","category":"Training","summary":"...","lessons":[{"title":"Lesson 1","is_free_preview":true,"body_md":"## Heading..."}]}]}' style="width:100%;min-height:190px;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);padding:10px;font:400 12px/1.45 var(--mono)"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+          <button type="button" class="btn btn-sm" data-act="close-skool-import">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-accent">Import All Modules &amp; Lessons</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+}
+
 function render() {
   const root = document.getElementById('root');
   if (S.mode === 'loading') { root.innerHTML = '<div class="auth-screen" style="color:var(--text-3)">Loading Coach HQ…</div>'; return; }
@@ -2903,9 +3123,11 @@ function render() {
         ? viewIntake()
         : S.view === 'automations'
           ? viewAutomations()
-          : sel
-            ? viewClient(sel)
-            : viewOverview();
+          : S.view === 'vault'
+            ? viewVaultStudio()
+            : sel
+              ? viewClient(sel)
+              : viewOverview();
 
   root.innerHTML = `<div class="mob-top-bar">
       <div style="display:flex;align-items:center;gap:9px;min-width:0">
@@ -2916,6 +3138,7 @@ function render() {
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px">
+        <button type="button" class="btn btn-sm${S.view === 'vault' ? ' btn-accent' : ''}" data-act="vault" title="Member Vault Studio">${ic('book')}Vault</button>
         <a class="btn btn-sm btn-ghost" href="client.html?preview=1" title="Preview Client App">${ic('ext')}Client</a>
         ${!isStandalonePwa() ? `<button type="button" class="btn btn-sm" data-act="install-pwa" title="Install Coach App">${ic('dl')}</button>` : ''}
         <button type="button" class="btn btn-sm" data-act="signout">${S.mode === 'demo' ? 'Exit' : 'Out'}</button>
@@ -2929,6 +3152,7 @@ function render() {
       <button class="nav-btn" data-act="overview" aria-current="${S.view === 'overview'}">${ic('users')}<span>Clients</span><span class="n" style="margin-left:auto;font-size:12px;color:var(--text-3)">${S.clients.length}</span></button>
       <button class="nav-btn" data-act="intake" aria-current="${S.view === 'intake'}">${ic('edit')}<span>Intake</span>${pendingCount ? `<span class="tag accent" style="margin-left:auto;height:20px">${pendingCount}</span>` : ''}</button>
       <button class="nav-btn" data-act="automations" aria-current="${S.view === 'automations'}">${ic('bolt')}<span>Automations</span>${openLeads ? `<span class="tag" style="margin-left:auto;height:20px">${openLeads}</span>` : ''}</button>
+      <button class="nav-btn" data-act="vault" aria-current="${S.view === 'vault'}">${ic('book')}<span>Member Vault</span><span class="n" style="margin-left:auto;font-size:12px;color:var(--text-3)">${(S.vaultModules || []).length}</span></button>
       <div class="side-label"><span>Active Roster</span><button class="mini-btn" data-act="add-client" title="Add client">${ic('plus')}</button></div>
       ${S.clients.map(c => {
         const uCnt = unreadClientMsgs(c.id);
@@ -2959,7 +3183,7 @@ function render() {
     <button type="button" class="coach-tab" data-act="intake" aria-current="${S.view === 'intake'}">${ic('edit')}<span>Intake</span>${pendingCount ? `<span class="coach-tab-badge">${pendingCount}</span>` : ''}</button>
     <button type="button" class="coach-tab" data-act="automations" aria-current="${S.view === 'automations'}">${ic('bolt')}<span>Ops</span>${openLeads ? `<span class="coach-tab-badge">${openLeads}</span>` : ''}</button>
   </nav>
-  ${renderClientModal()}${renderManageModal()}${renderInstallModal()}`;
+  ${renderClientModal()}${renderManageModal()}${renderInstallModal()}${renderSkoolImportModal()}`;
   S.prefillChat = '';
   S.prefillNote = '';
   /* Glide only on real navigation (view, client, or tab change), never on in-place re-renders */
@@ -2989,6 +3213,62 @@ document.addEventListener('click', async e => {
   else if (act === 'overview') { S.view = 'overview'; S.selId = null; S.editVideoId = null; render(); }
   else if (act === 'intake') { S.view = 'intake'; S.selId = null; S.editVideoId = null; render(); }
   else if (act === 'automations') { S.view = 'automations'; S.selId = null; S.editVideoId = null; render(); }
+  else if (act === 'vault') { S.view = 'vault'; S.selId = null; S.editVideoId = null; render(); }
+  else if (act === 'sel-vault-mod') { S.selVaultModId = btn.dataset.id; S.editVaultLessonId = null; render(); }
+  else if (act === 'sel-vault-lesson') { S.editVaultLessonId = btn.dataset.id; render(); }
+  else if (act === 'new-vault-lesson') { S.editVaultLessonId = '__new__'; render(); }
+  else if (act === 'open-skool-import') { S.showSkoolImport = true; render(); }
+  else if (act === 'close-skool-import' || act === 'close-skool-import-bg') { S.showSkoolImport = false; render(); }
+  else if (act === 'new-vault-mod') {
+    const slug = 'new-playbook-' + String(Date.now()).slice(-5);
+    const draft = { slug, title: 'New CLF Playbook', subtitle: '', category: 'Training', summary: 'Write a 1 to 2 sentence summary for the catalog.', access_mode: 'vault_or_single', price_cents: 1900, stripe_checkout_url: '', read_minutes: 10, sort_order: ((S.vaultModules?.length || 0) + 1) * 10, published: false };
+    if (S.mode === 'demo') {
+      const id = 'vm-' + Date.now();
+      S.vaultModules.push({ id, ...draft });
+      S.selVaultModId = id;
+      S.editVaultLessonId = '__new__';
+      toast('Created draft module (demo)');
+      render();
+    } else {
+      const { data, error } = await sb.from('vault_modules').insert(draft).select('*').single();
+      if (error) toast('Create failed (run clf_member_vault_migration.sql first): ' + error.message);
+      else {
+        S.selVaultModId = data.id;
+        S.editVaultLessonId = '__new__';
+        toast('Draft module created');
+        await fetchAll();
+      }
+    }
+  }
+  else if (act === 'del-vault-mod') {
+    const id = btn.dataset.id;
+    if (!id || !confirm('Delete this module and all lessons inside it?')) return;
+    if (S.mode === 'demo') {
+      S.vaultModules = S.vaultModules.filter(m => m.id !== id);
+      S.vaultLessons = S.vaultLessons.filter(l => l.module_id !== id);
+      S.selVaultModId = S.vaultModules[0]?.id || null;
+      toast('Module deleted (demo)');
+      render();
+    } else {
+      const { error } = await sb.from('vault_modules').delete().eq('id', id);
+      if (error) toast('Delete failed: ' + error.message);
+      else { S.selVaultModId = null; toast('Module deleted'); await fetchAll(); }
+    }
+  }
+  else if (act === 'del-vault-lesson') {
+    const id = btn.dataset.id;
+    if (!id || !confirm('Delete this lesson?')) return;
+    if (S.mode === 'demo') {
+      S.vaultLessons = S.vaultLessons.filter(l => l.id !== id);
+      S.editVaultLessonId = null;
+      toast('Lesson deleted (demo)');
+      render();
+    } else {
+      const { error } = await sb.from('vault_lessons').delete().eq('id', id);
+      if (error) toast('Delete failed: ' + error.message);
+      else { S.editVaultLessonId = null; toast('Lesson deleted'); await fetchAll(); }
+    }
+  }
   else if (act === 'triage-filter') { S.triageFilter = btn.dataset.v || 'all'; render(); }
   else if (act === 'toggle-handled-triage') { S.showHandledTriage = !S.showHandledTriage; render(); }
   else if (act === 'triage-done') { toggleTriageDone(btn.dataset.id); render(); }
@@ -3700,6 +3980,141 @@ document.addEventListener('submit', async e => {
     }
     if (error) toast('Save failed: ' + error.message);
     else { toast(S.editClient?.id ? 'Client updated' : 'Client added'); await fetchAll(); }
+  }
+  if (e.target.id === 'vault-settings-form') {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const payload = {
+      id: 1,
+      vault_pass_label: String(f.get('vault_pass_label') || '').trim() || 'CLF Vault All-Access Pass',
+      vault_pass_price_label: String(f.get('vault_pass_price_label') || '').trim() || '$15/mo',
+      vault_pass_stripe_url: String(f.get('vault_pass_stripe_url') || '').trim(),
+      vault_pass_enabled: f.get('vault_pass_enabled') === 'on',
+      updated_at: new Date().toISOString()
+    };
+    if (S.mode === 'demo') { S.vaultSettings = { ...S.vaultSettings, ...payload }; toast('Vault settings saved (demo)'); render(); return; }
+    const { error } = await sb.from('vault_settings').upsert(payload);
+    if (error) toast('Save failed: ' + error.message);
+    else { toast('Vault Pass settings saved'); await fetchAll(); }
+  }
+  if (e.target.id === 'vault-grant-form') {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const email = String(f.get('email') || '').trim().toLowerCase();
+    const rawScope = String(f.get('scope') || 'all_access');
+    const isAll = rawScope === 'all_access';
+    const modSlug = isAll ? null : rawScope.replace(/^mod:/, '');
+    if (S.mode === 'demo') {
+      S.vaultEntitlements.unshift({ email, scope: isAll ? 'all_access' : 'module', module_slug: modSlug });
+      e.target.reset();
+      toast(`Granted Vault access to ${email} (demo)`);
+      render();
+      return;
+    }
+    const { error } = await sb.rpc('coach_grant_vault_access', { p_email: email, p_scope: isAll ? 'all_access' : 'module', p_module_slug: modSlug });
+    if (error) toast('Grant failed: ' + error.message);
+    else { e.target.reset(); toast(`Granted Vault access to ${email}`); await fetchAll(); }
+  }
+  if (e.target.id === 'vault-mod-form') {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const id = String(f.get('id') || '').trim();
+    const cleanSlug = String(f.get('slug') || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'playbook-' + Date.now();
+    const payload = {
+      title: String(f.get('title') || '').trim(),
+      slug: cleanSlug,
+      category: String(f.get('category') || 'Training'),
+      access_mode: String(f.get('access_mode') || 'vault_or_single'),
+      price_cents: Math.max(0, Math.round(Number(f.get('price_usd') || 0) * 100)),
+      stripe_checkout_url: String(f.get('stripe_checkout_url') || '').trim(),
+      read_minutes: Math.max(1, Number(f.get('read_minutes') || 10)),
+      sort_order: Number(f.get('sort_order') || 10),
+      summary: String(f.get('summary') || '').trim(),
+      published: f.get('published') === 'on',
+      updated_at: new Date().toISOString()
+    };
+    if (S.mode === 'demo') {
+      const m = S.vaultModules.find(x => x.id === id);
+      if (m) Object.assign(m, payload);
+      toast('Module saved (demo)');
+      render();
+      return;
+    }
+    const { error } = await sb.from('vault_modules').update(payload).eq('id', id);
+    if (error) toast('Save failed: ' + error.message);
+    else { toast('Module saved'); await fetchAll(); }
+  }
+  if (e.target.id === 'vault-lesson-form') {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const id = String(f.get('id') || '').trim();
+    const payload = {
+      module_id: String(f.get('module_id') || '').trim(),
+      title: String(f.get('title') || '').trim(),
+      lesson_order: Math.max(1, Number(f.get('lesson_order') || 1)),
+      read_minutes: Math.max(1, Number(f.get('read_minutes') || 4)),
+      summary: String(f.get('summary') || '').trim(),
+      video_url: String(f.get('video_url') || '').trim(),
+      body_md: String(f.get('body_md') || ''),
+      is_free_preview: f.get('is_free_preview') === 'on',
+      updated_at: new Date().toISOString()
+    };
+    if (S.mode === 'demo') {
+      if (id) {
+        const l = S.vaultLessons.find(x => x.id === id);
+        if (l) Object.assign(l, payload);
+      } else {
+        const newId = 'vl-' + Date.now();
+        S.vaultLessons.push({ id: newId, ...payload });
+        S.editVaultLessonId = newId;
+      }
+      toast('Lesson saved (demo)');
+      render();
+      return;
+    }
+    if (id) {
+      const { error } = await sb.from('vault_lessons').update(payload).eq('id', id);
+      if (error) toast('Save failed: ' + error.message);
+      else { toast('Lesson updated'); await fetchAll(); }
+    } else {
+      const { data, error } = await sb.from('vault_lessons').insert(payload).select('*').single();
+      if (error) toast('Create failed: ' + error.message);
+      else { S.editVaultLessonId = data.id; toast('Lesson added'); await fetchAll(); }
+    }
+  }
+  if (e.target.id === 'skool-import-form') {
+    e.preventDefault();
+    const rawTxt = String(new FormData(e.target).get('skool_json') || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    let parsed;
+    try {
+      parsed = JSON.parse(rawTxt);
+    } catch (err) {
+      toast('Invalid JSON pasted: ' + err.message);
+      return;
+    }
+    if (S.mode === 'demo') {
+      const arr = Array.isArray(parsed) ? parsed : (parsed.modules || parsed.courses || []);
+      arr.forEach((m, idx) => {
+        const mid = 'vm-imp-' + Date.now() + '-' + idx;
+        S.vaultModules.push({ id: mid, slug: m.slug || ('skool-' + idx), title: m.title || 'Imported Course', category: m.category || 'Training', summary: m.summary || '', access_mode: m.access_mode || 'vault_or_single', price_cents: m.price_cents ?? 1900, stripe_checkout_url: '', read_minutes: m.read_minutes || 12, sort_order: (idx + 1) * 10, published: true });
+        (m.lessons || []).forEach((l, li) => {
+          S.vaultLessons.push({ id: mid + '-l' + li, module_id: mid, lesson_order: li + 1, title: l.title || ('Lesson ' + (li + 1)), summary: l.summary || '', read_minutes: l.read_minutes || 4, is_free_preview: l.is_free_preview ?? (li === 0), video_url: l.video_url || '', body_md: l.body_md || l.content || '' });
+        });
+        S.selVaultModId = mid;
+      });
+      S.showSkoolImport = false;
+      toast(`Imported ${arr.length} Skool modules (demo)`);
+      render();
+      return;
+    }
+    const { data, error } = await sb.rpc('coach_import_skool_vault', { p_payload: parsed });
+    if (error) {
+      toast('Import failed (run clf_member_vault_migration.sql first): ' + error.message);
+      return;
+    }
+    S.showSkoolImport = false;
+    toast(`Imported ${data?.modules_imported || 0} modules & ${data?.lessons_imported || 0} lessons from Skool!`);
+    await fetchAll();
   }
 });
 
