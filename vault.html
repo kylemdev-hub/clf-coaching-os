@@ -325,7 +325,7 @@ dialog.v-modal::backdrop{background:rgba(0,0,0,.68);-webkit-backdrop-filter:blur
   const FALLBACK_SETTINGS = {
     vault_pass_enabled: true,
     vault_pass_label: 'CLF Vault All-Access Pass',
-    vault_pass_price_label: '$15/mo',
+    vault_pass_price_label: '7-Day Free Trial, then $15/mo',
     vault_pass_stripe_url: 'https://buy.stripe.com/fZu14neBbeMOcCzcNvaR204',
     hero_subtitle: 'Evidence-based strength, hypertrophy, nutrition, and recovery playbooks authored by Coach Kyle de Vroede. Included free with 1-on-1 coaching, or unlock individual guides anytime.'
   };
@@ -758,6 +758,9 @@ dialog.v-modal::backdrop{background:rgba(0,0,0,.68);-webkit-backdrop-filter:blur
           S.isCoachingClient = Boolean(data.is_coaching_client);
           S.hasAllAccess = Boolean(data.has_all_access);
           S.settings = { ...FALLBACK_SETTINGS, ...(data.settings || {}) };
+          if (S.settings.vault_pass_price_label === '$15/mo') {
+            S.settings.vault_pass_price_label = '7-Day Free Trial, then $15/mo';
+          }
           S.modules = data.modules;
           if (Array.isArray(data.completed_lesson_ids)) {
             const merged = { ...S.doneMap };
@@ -961,7 +964,7 @@ dialog.v-modal::backdrop{background:rgba(0,0,0,.68);-webkit-backdrop-filter:blur
             <ul class="benefit-list">
               <li><span class="benefit-check">01</span><span><b>Included Free With 1-on-1 Coaching:</b> Active Clash Lab Fitness coaching clients unlock every playbook, course, and future drop automatically.</span></li>
               <li><span class="benefit-check">02</span><span><b>Structured Multi-Lesson Courses:</b> Track completed lessons across desktop, mobile web, and inside the live CLF Protocol iPhone &amp; Android apps.</span></li>
-              <li><span class="benefit-check">03</span><span><b>Flexible Unlock Options:</b> Read free foundational lessons right now, buy individual playbooks for life, or unlock the All-Access Vault Pass.</span></li>
+              <li><span class="benefit-check">03</span><span><b>7-Day Free Trial Available:</b> Try the All-Access Vault Pass free for 7 days ($15/mo after, cancel anytime), or buy individual playbooks for life.</span></li>
             </ul>
           </div>
 
@@ -1014,11 +1017,11 @@ dialog.v-modal::backdrop{background:rgba(0,0,0,.68);-webkit-backdrop-filter:blur
         ${!S.hasAllAccess && !S.isCoachingClient && !S.isCoach && S.settings.vault_pass_enabled ? `
           <div class="pass-banner">
             <div>
-              <h2>Want every playbook unlocked under one roof?</h2>
-              <p>1-on-1 Coaching ($50/mo or $100 8-Week) includes 100% of the Member Vault free${passStripeLink ? `, or grab the standalone ${esc(S.settings.vault_pass_label)} (${esc(S.settings.vault_pass_price_label)})` : ''}.</p>
+              <h2>Try the entire CLF Member Vault free for 7 days.</h2>
+              <p>$0 today, then $15/mo (${esc(S.settings.vault_pass_label)}; card required, 1 trial per member, cancel anytime). Or unlock 100% of the Vault permanently free with 1-on-1 Coaching ($50/mo or $100 8-Week).</p>
             </div>
             <div class="pass-actions">
-              ${passStripeLink ? `<a class="btn btn-primary" href="${esc(passStripeLink)}" target="_blank" rel="noopener">Unlock Vault Pass (${esc(S.settings.vault_pass_price_label)}) &rarr;</a>` : ''}
+              ${passStripeLink ? `<a class="btn btn-primary" href="${esc(passStripeLink)}" target="_blank" rel="noopener">Start 7-Day Free Trial ($0 Today) &rarr;</a>` : ''}
               <a class="btn${passStripeLink ? '' : ' btn-primary'}" href="apply.html">Apply for 1-on-1 Coaching &rarr;</a>
             </div>
           </div>
@@ -1156,25 +1159,25 @@ dialog.v-modal::backdrop{background:rgba(0,0,0,.68);-webkit-backdrop-filter:blur
                   <h3>Unlock the rest of "${esc(mod.title)}"</h3>
                   <p>This lesson is part of the Clash Lab Fitness Member Vault. Choose how you want to unlock instant access across web, iPhone, and Android:</p>
                   <div class="unlock-opts">
-                    ${mod.access_mode === 'vault_or_single' ? `
+                    ${S.settings.vault_pass_enabled && passStripeUrl ? `
                       <div class="unlock-opt highlight">
                         <div>
-                          <div class="unlock-opt-title">Buy This Playbook Individually (${formatPrice(mod.price_cents || 1900)} One-Time)</div>
-                          <div class="unlock-opt-sub">Permanent lifetime access to all ${lessons.length} lessons in this guide.</div>
+                          <div class="unlock-opt-title">Start 7-Day Free Trial: ${esc(S.settings.vault_pass_label)}</div>
+                          <div class="unlock-opt-sub">$0 today, then $15/mo. Unlocks every course, nutrition playbook, and training guide immediately (card required, 1 trial per member, cancel anytime).</div>
                         </div>
-                        ${singleStripeUrl
-                          ? `<a class="btn btn-primary" href="${esc(singleStripeUrl)}" target="_blank" rel="noopener">Unlock Playbook (${formatPrice(mod.price_cents || 1900)}) &rarr;</a>`
-                          : `<a class="btn btn-primary" href="contact.html?topic=${encodeURIComponent('Purchase Playbook: ' + mod.title)}">Request Instant Link (${formatPrice(mod.price_cents || 1900)}) &rarr;</a>`}
+                        <a class="btn btn-primary" href="${esc(passStripeUrl)}" target="_blank" rel="noopener">Start 7-Day Free Trial &rarr;</a>
                       </div>
                     ` : ''}
 
-                    ${S.settings.vault_pass_enabled && passStripeUrl ? `
-                      <div class="unlock-opt">
+                    ${mod.access_mode === 'vault_or_single' ? `
+                      <div class="unlock-opt${!passStripeUrl ? ' highlight' : ''}">
                         <div>
-                          <div class="unlock-opt-title">${esc(S.settings.vault_pass_label)} (${esc(S.settings.vault_pass_price_label)})</div>
-                          <div class="unlock-opt-sub">Unlocks every course, nutrition guide, and training module in the catalog.</div>
+                          <div class="unlock-opt-title">Buy This Playbook Individually (${formatPrice(mod.price_cents || 1900)} One-Time)</div>
+                          <div class="unlock-opt-sub">Permanent lifetime access to all ${lessons.length} lessons in this guide with no monthly subscription.</div>
                         </div>
-                        <a class="btn" href="${esc(passStripeUrl)}" target="_blank" rel="noopener">Get All-Access (${esc(S.settings.vault_pass_price_label)}) &rarr;</a>
+                        ${singleStripeUrl
+                          ? `<a class="btn${!passStripeUrl ? ' btn-primary' : ''}" href="${esc(singleStripeUrl)}" target="_blank" rel="noopener">Buy Playbook (${formatPrice(mod.price_cents || 1900)}) &rarr;</a>`
+                          : `<a class="btn${!passStripeUrl ? ' btn-primary' : ''}" href="contact.html?topic=${encodeURIComponent('Purchase Playbook: ' + mod.title)}">Request Instant Link (${formatPrice(mod.price_cents || 1900)}) &rarr;</a>`}
                       </div>
                     ` : ''}
 
