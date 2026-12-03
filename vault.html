@@ -1,0 +1,1466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#08090A">
+<meta name="apple-itunes-app" content="app-id=6840378009">
+<link rel="icon" type="image/png" href="email-logo.png">
+<link rel="apple-touch-icon" href="email-logo.png">
+<title>CLF Member Vault | Training &amp; Nutrition Playbooks | Clash Lab Fitness</title>
+<meta name="description" content="Clash Lab Fitness Member Vault: evidence-based strength, hypertrophy, macro, and recovery courses authored by Coach Kyle de Vroede. Free for 1-on-1 coaching clients or unlock individual playbooks.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://clashlabfitness.com/vault.html">
+<meta property="og:title" content="CLF Member Vault | Clash Lab Fitness Educational Library">
+<meta property="og:description" content="Sign in to read Coach Kyle's training, nutrition, and recovery playbooks. Included free with 1-on-1 coaching or available individually.">
+<meta property="og:image" content="https://clashlabfitness.com/og-image.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="clf-ui.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;color-scheme:dark;background:#08090A}
+body{
+  --bg:#08090A;
+  --surface:#0D0F12;
+  --surface-2:#111317;
+  --surface-3:#181B21;
+  --well:#050608;
+  --line:rgba(255,255,255,.075);
+  --line-2:rgba(255,255,255,.13);
+  --text:#F0F2F5;
+  --text-2:#9CA6B0;
+  --text-3:#65707B;
+  --accent:#2DD4BF;
+  --accent-text:#5EEAD4;
+  --accent-tint:rgba(45,212,191,.10);
+  --accent-line:rgba(45,212,191,.32);
+  --on-accent:#02201C;
+  --ok:#4ADE80;
+  --warn:#FBBF24;
+  --bad:#F87171;
+  --font:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  font-size:15px;
+  line-height:1.58;
+  overflow-x:clip;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1120px;margin:0 auto;padding:0 calc(22px + env(safe-area-inset-right)) 0 calc(22px + env(safe-area-inset-left))}
+
+/* Site Navigation */
+.nav{position:sticky;top:0;z-index:45;padding-top:env(safe-area-inset-top);background:rgba(8,9,10,.88);-webkit-backdrop-filter:saturate(150%) blur(18px);backdrop-filter:saturate(150%) blur(18px);border-bottom:1px solid var(--line)}
+.nav-in{height:64px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand{display:inline-flex;align-items:center;gap:11px;flex:none}
+.mark{width:38px;height:38px;border-radius:10px;display:block;object-fit:cover;border:1px solid var(--line-2)}
+.brand-name{font-weight:600;font-size:15px;letter-spacing:-.02em;line-height:1.15}
+.brand-sub{font-size:11.5px;color:var(--text-3)}
+.nav-links{display:flex;align-items:center;gap:20px;font-size:13.5px;color:var(--text-2)}
+.nav-links a{transition:color .15s}
+.nav-links a:hover{color:var(--text)}
+.nav-act{display:flex;align-items:center;gap:8px}
+.menu-btn{display:none;width:38px;height:38px;border-radius:9px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);place-items:center}
+.mob-nav{display:none;border-top:1px solid var(--line);background:var(--surface);padding:10px 22px 16px}
+.mob-nav.open{display:flex;flex-direction:column;gap:2px}
+.mob-nav a,.mob-nav button{padding:10px 4px;font-size:14.5px;color:var(--text-2);border:0;background:transparent;text-align:left;border-bottom:1px solid rgba(255,255,255,.04)}
+.mob-nav a.active{color:var(--accent-text);font-weight:600}
+
+/* Buttons */
+.btn{height:38px;padding:0 15px;border-radius:9px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);white-space:nowrap;transition:background-color .15s,border-color .15s,transform .12s var(--ease)}
+.btn:hover{border-color:rgba(255,255,255,.24);background:var(--surface-3)}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn-primary:hover{background:#45DEC9;border-color:#45DEC9}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.btn-ghost:hover{background:rgba(255,255,255,.05);color:var(--text);border-color:transparent}
+.btn-sm{height:33px;padding:0 11px;font-size:12.5px;border-radius:8px}
+
+/* Vault Hero & Member Access Hub */
+.vault-hero{padding:42px 0 28px;border-bottom:1px solid var(--line)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr);gap:32px;align-items:start}
+.kicker{font:600 11px/1 var(--mono);color:var(--accent-text);letter-spacing:.07em;text-transform:uppercase;margin-bottom:12px}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.08;letter-spacing:-.038em;font-weight:600;margin:0}
+.hero-lead{font-size:15.5px;color:var(--text-2);margin:14px 0 22px;max-width:580px;line-height:1.6}
+.benefit-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.benefit-list li{display:flex;align-items:flex-start;gap:10px;font-size:13.5px;color:var(--text-2)}
+.benefit-check{width:20px;height:20px;border-radius:6px;background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent);font:700 11.5px/1 var(--mono);display:grid;place-items:center;flex:none;margin-top:2px}
+.benefit-list b{color:var(--text);font-weight:600}
+
+/* Auth & Member Status Panel */
+.auth-panel,.member-panel{background:var(--surface-2);border:1px solid var(--line-2);border-radius:16px;padding:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 18px 42px rgba(0,0,0,.42)}
+.panel-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.panel-title{font-size:15.5px;font-weight:600;letter-spacing:-.015em}
+.tier-badge{font:600 10.5px/1 var(--mono);padding:5px 8px;border-radius:6px;background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent-text);text-transform:uppercase;letter-spacing:.04em}
+.tier-badge.neutral{background:var(--surface-3);border-color:var(--line-2);color:var(--text-2)}
+.oauth-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.oauth-btn{height:39px;border-radius:9px;border:1px solid var(--line-2);background:var(--surface-3);color:var(--text);font-size:12.8px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px;transition:border-color .15s,background-color .15s}
+.oauth-btn:hover{border-color:rgba(255,255,255,.26)}
+.oauth-btn.apple{background:#F0F2F5;color:#08090A;border-color:#F0F2F5}
+.auth-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:9px;background:var(--well);border:1px solid var(--line);margin-bottom:11px}
+.auth-tab{height:30px;border:0;border-radius:6px;background:transparent;color:var(--text-2);font-size:12px;font-weight:500}
+.auth-tab[aria-selected="true"]{background:var(--surface-3);color:var(--text);font-weight:600}
+.f-stack{display:grid;gap:8px}
+.f-in{width:100%;height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line-2);background:var(--well);color:var(--text);font-size:14px;outline:none}
+.f-in:focus{border-color:var(--accent)}
+.auth-msg{font-size:12px;margin-top:8px;min-height:16px;color:var(--text-2)}
+.auth-msg.err{color:var(--bad)}
+.auth-msg.ok{color:var(--ok)}
+
+/* Member Progress & Perks Strip */
+.prog-track{height:5px;border-radius:999px;background:var(--well);overflow:hidden;margin:10px 0 14px}
+.prog-track > i{display:block;height:100%;background:var(--accent);transition:width .25s var(--ease)}
+.perks-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.perk-chip{padding:9px 11px;border-radius:10px;background:var(--well);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;text-align:left}
+.perk-chip:hover{border-color:var(--line-2)}
+.perk-chip b{color:var(--accent-text);font-family:var(--mono)}
+
+/* Catalog Controls & Grid */
+.catalog-sec{padding:30px 0 64px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.cat-pills{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;max-width:100%}
+.cat-pills::-webkit-scrollbar{display:none}
+.cat-pill{height:34px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text-2);font-size:12.5px;font-weight:500;white-space:nowrap;flex:none;transition:border-color .15s,color .15s,background-color .15s}
+.cat-pill[aria-selected="true"]{background:var(--accent-tint);border-color:var(--accent-line);color:var(--accent-text);font-weight:600}
+.search-in{height:36px;width:240px;max-width:100%;padding:0 12px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);color:var(--text);font-size:13px;outline:none}
+.search-in:focus{border-color:var(--accent)}
+
+.mod-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.mod-card{background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:transform .18s var(--ease),border-color .18s,background-color .18s;cursor:pointer}
+.mod-card:hover{transform:translateY(-2px);border-color:var(--line-2);background:var(--surface-3)}
+.mod-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mod-cat{font:600 11px/1 var(--mono);color:var(--text-3);text-transform:uppercase;letter-spacing:.06em}
+.mod-pill{font:600 10.5px/1 var(--mono);padding:4px 8px;border-radius:6px;letter-spacing:.03em}
+.mod-pill.unlocked{background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.32);color:var(--ok)}
+.mod-pill.free{background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent-text)}
+.mod-pill.paid{background:var(--well);border:1px solid var(--line-2);color:var(--text-2)}
+.mod-title{font-size:18.5px;font-weight:600;letter-spacing:-.022em;line-height:1.25;margin:10px 0 6px}
+.mod-sum{font-size:13.5px;color:var(--text-2);margin:0;line-height:1.55}
+.mod-lessons-preview{display:grid;gap:5px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mlp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--text-2)}
+.mlp-left{display:flex;align-items:center;gap:7px;min-width:0}
+.mlp-left span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlp-num{font:600 10.5px/1 var(--mono);color:var(--text-3);width:18px;flex:none}
+.mlp-tag{font:500 10px/1 var(--mono);color:var(--accent-text);flex:none}
+.mod-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.mod-stats{font:500 12px/1 var(--mono);color:var(--text-3)}
+.mod-cta{font-size:13px;font-weight:600;color:var(--accent-text);display:inline-flex;align-items:center;gap:5px}
+
+/* Vault Pass Upsell Banner */
+.pass-banner{margin-bottom:22px;padding:18px 20px;border-radius:15px;background:var(--surface-2);border:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pass-banner h2{font-size:16.5px;font-weight:600;letter-spacing:-.018em;margin:0 0 3px}
+.pass-banner p{font-size:13px;color:var(--text-2);margin:0}
+.pass-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Skool Classroom Reader View */
+.reader-shell{padding:24px 0 72px}
+.reader-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.reader-grid{display:grid;grid-template-columns:290px minmax(0,1fr);gap:26px;align-items:start}
+.curr-card{position:sticky;top:84px;background:var(--surface-2);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.curr-head{padding:15px 16px;border-bottom:1px solid var(--line)}
+.curr-title{font-size:14px;font-weight:600;line-height:1.3}
+.curr-sub{font:500 11.5px/1 var(--mono);color:var(--text-3);margin-top:6px}
+.curr-list{display:flex;flex-direction:column}
+.curr-item{display:flex;align-items:flex-start;gap:10px;width:100%;padding:12px 15px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;transition:background-color .15s}
+.curr-item:last-child{border-bottom:0}
+.curr-item:hover{background:rgba(255,255,255,.03)}
+.curr-item[aria-current="true"]{background:var(--accent-tint)}
+.curr-dot{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line-2);background:var(--well);color:var(--text-3);font:600 10.5px/1 var(--mono);display:grid;place-items:center;flex:none;margin-top:1px}
+.curr-dot.done{background:var(--ok);border-color:var(--ok);color:#032210}
+.curr-item[aria-current="true"] .curr-dot:not(.done){border-color:var(--accent);color:var(--accent-text)}
+.curr-name{font-size:13px;font-weight:500;color:var(--text);line-height:1.35}
+.curr-meta{font:500 11px/1 var(--mono);color:var(--text-3);margin-top:4px;display:flex;align-items:center;gap:6px}
+
+.lesson-card{background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:28px 32px;min-width:0}
+.lesson-kicker{font:600 11px/1 var(--mono);color:var(--accent-text);text-transform:uppercase;letter-spacing:.06em}
+.lesson-h1{font-size:clamp(22px,3vw,30px);font-weight:600;letter-spacing:-.03em;line-height:1.18;margin:8px 0 6px}
+.lesson-sub{font-size:14px;color:var(--text-2);margin:0 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.video-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--well);border:1px solid var(--line-2);margin-bottom:22px}
+.video-frame iframe,.video-frame video{width:100%;height:100%;border:0;display:block}
+
+/* Formatted Markdown Article Typography */
+.prose{font-size:15.5px;line-height:1.72;color:#D6DDE4;max-width:68ch}
+.prose h2{font-size:20px;font-weight:600;letter-spacing:-.022em;color:var(--text);margin:26px 0 10px;line-height:1.25}
+.prose h2:first-child{margin-top:4px}
+.prose h3{font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--text);margin:20px 0 8px}
+.prose p{margin:0 0 14px}
+.prose ul,.prose ol{margin:0 0 16px;padding-left:20px}
+.prose li{margin-bottom:7px}
+.prose strong,.prose b{color:var(--text);font-weight:600}
+.prose code{font:500 13px/1 var(--mono);padding:2px 6px;border-radius:5px;background:var(--well);border:1px solid var(--line-2);color:var(--accent-text)}
+.prose blockquote{margin:18px 0;padding:14px 16px;border-radius:11px;background:var(--well);border:1px solid var(--line-2);border-left:3px solid var(--accent);color:var(--text-2);font-size:14.2px;line-height:1.6}
+.prose table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+.prose th,.prose td{padding:9px 11px;border:1px solid var(--line-2);text-align:left}
+.prose th{background:var(--well);color:var(--text);font-weight:600}
+
+.lesson-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+
+/* Paywall Lock Card Inside Reader */
+.paywall-box{margin-top:8px;padding:24px;border-radius:14px;background:var(--well);border:1px solid var(--line-2)}
+.paywall-box h3{font-size:19px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+.paywall-box p{font-size:14px;color:var(--text-2);margin:0 0 18px;max-width:560px}
+.unlock-opts{display:grid;gap:10px}
+.unlock-opt{padding:14px 16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.unlock-opt.highlight{border-color:var(--accent-line);background:rgba(45,212,191,.06)}
+.unlock-opt-title{font-size:14.5px;font-weight:600;color:var(--text)}
+.unlock-opt-sub{font-size:12.5px;color:var(--text-2);margin-top:2px}
+
+/* Auth Modal */
+dialog.v-modal{border:0;padding:0;border-radius:16px;width:min(440px,calc(100% - 28px));background:var(--surface-2);color:var(--text);box-shadow:0 24px 64px rgba(0,0,0,.72),0 0 0 1px var(--line-2)}
+dialog.v-modal::backdrop{background:rgba(0,0,0,.68);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.v-modal-in{padding:22px}
+
+/* Footer & Toast */
+.foot{border-top:1px solid var(--line);padding:32px 0 calc(36px + env(safe-area-inset-bottom));font-size:13px;color:var(--text-3)}
+.foot-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.foot-links{display:flex;gap:16px;flex-wrap:wrap}
+.foot-links a:hover{color:var(--text)}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,12px);opacity:0;pointer-events:none;z-index:80;background:var(--text);color:var(--bg);padding:9px 15px;border-radius:9px;font-size:13px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.55);transition:opacity .18s,transform .18s var(--ease);max-width:calc(100% - 32px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:920px){
+  .nav-links{display:none}
+  .menu-btn{display:grid}
+  .hero-grid,.mod-grid,.reader-grid{grid-template-columns:1fr}
+  .curr-card{position:static}
+}
+@media (max-width:560px){
+  .wrap{padding:0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left))}
+  .vault-hero{padding:26px 0 22px}
+  .lesson-card{padding:20px 18px}
+  .oauth-row,.perks-grid{grid-template-columns:1fr}
+  .search-in{width:100%}
+  .f-in,.search-in{font-size:16px}
+}
+</style>
+<link rel="stylesheet" href="clf-system.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="index.html">
+        <img class="mark" src="email-logo.png" alt="Clash Lab Fitness" width="38" height="38">
+        <div>
+          <div class="brand-name">Clash Lab Fitness</div>
+          <div class="brand-sub">CLF Member Vault</div>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="index.html#results">Results</a>
+        <a href="index.html#plans">Programs</a>
+        <a href="expo.html">Macro Audit</a>
+        <a href="vault.html" style="color:var(--accent-text);font-weight:600">Member Vault</a>
+        <a href="about.html">About</a>
+        <a href="contact.html">Contact</a>
+      </nav>
+      <div class="nav-act" id="hdr-actions">
+        <button type="button" class="btn btn-ghost" id="hdr-signin-btn">Member Login</button>
+        <a class="btn btn-primary" href="apply.html">Apply Now</a>
+        <button type="button" class="menu-btn" id="menuBtn" aria-label="Toggle menu" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="mob-nav" id="mobNav" aria-label="Mobile">
+      <a href="index.html">Home</a>
+      <a href="vault.html" class="active">Member Vault &amp; Playbooks</a>
+      <a href="client.html">Workout App Login</a>
+      <a href="expo.html">Free Macro &amp; Split Audit</a>
+      <a href="index.html#plans">1-on-1 Coaching Plans</a>
+      <a href="about.html">About Coach Kyle</a>
+      <a href="contact.html">Contact Us</a>
+    </nav>
+  </header>
+
+  <main id="vault-app" class="wrap"></main>
+
+  <dialog class="v-modal" id="auth-modal">
+    <div class="v-modal-in">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+        <div style="font-size:17px;font-weight:600;letter-spacing:-.02em">Sign In to CLF Member Vault</div>
+        <button type="button" class="btn btn-sm btn-ghost" id="close-auth-modal">Close</button>
+      </div>
+      <div id="modal-auth-slot"></div>
+    </div>
+  </dialog>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <div>&copy; 2026 Clash Lab Fitness LLC &middot; Coach Kyle de Vroede</div>
+      <div class="foot-links">
+        <a href="index.html">Home</a>
+        <a href="client.html">Workout App</a>
+        <a href="apply.html">1-on-1 Coaching</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="support.html">Support</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SUPABASE_URL = 'https://rvktkrodnkfktvpbleib.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_XZPmucPNraOaPCYXy-fjGQ_6xakqTNS';
+  const EDGE_URL = `${SUPABASE_URL}/functions/v1/clf-automations`;
+  const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+  /* Built-in Foundational Catalog Fallback (works out-of-the-box and merges seamlessly with Supabase RPC) */
+  const FALLBACK_SETTINGS = {
+    vault_pass_enabled: true,
+    vault_pass_label: 'CLF Vault All-Access Pass',
+    vault_pass_price_label: '$15/mo',
+    vault_pass_stripe_url: 'https://buy.stripe.com/fZu14neBbeMOcCzcNvaR204',
+    hero_subtitle: 'Evidence-based strength, hypertrophy, nutrition, and recovery playbooks authored by Coach Kyle de Vroede. Included free with 1-on-1 coaching, or unlock individual guides anytime.'
+  };
+
+  const FALLBACK_MODULES = [
+    {
+      id: 'fb-m0',
+      slug: 'pinned-coaching-guides',
+      title: 'Pinned Coaching Guides',
+      subtitle: 'Direct from the Lab: holiday glycogen resets, peptide mechanics, protein TEF, RPE training intensity, Sunday systems & creatine purity',
+      category: 'Training',
+      summary: 'Core Clash Lab Fitness community guides covering holiday weight rebounds, peptide protocols, protein thermogenesis, RPE training intensity, Sunday planning systems, and creatine supplementation.',
+      access_mode: 'vault_or_single',
+      price_cents: 1900,
+      stripe_checkout_url: 'https://buy.stripe.com/bJeeVdgJj8oq8mjdRzaR205',
+      read_minutes: 18,
+      sort_order: 5,
+      published: true,
+      lessons: [
+        {
+          id: 'fb-m0-l1',
+          lesson_order: 1,
+          title: 'The Post-Easter Audit: Flush the Glycogen, Reset the Baseline',
+          summary: 'Understand the physiology behind post-holiday scale spikes and execute a 48-hour fluid and glycogen reset protocol.',
+          read_minutes: 3,
+          is_free_preview: true,
+          video_url: '',
+          body_md: `## Lab Members\n\nEaster is behind us. For many of you, that means the scale took a jump this morning, and you're feeling "soft" or sluggish. Before you spiral into a "guilt cycle" or decide to fast for three days to "make up for it": stop.\n\nLet's look at the actual science of the holiday rebound so we can get back to high-fidelity execution.\n\n> **The "Scale Jump" is an accounting error.**\n\nIf you're up 3 to 5 lbs today, I promise you didn't gain 5 lbs of adipose tissue (fat) over a few slices of ham and some Reese's eggs. To gain 5 lbs of actual fat, you would have needed to eat 17,500 calories ABOVE your maintenance. What you're actually seeing is the following:\n\n* **Glycogen Supercompensation:** Every gram of carbohydrate you ate pulled 3 to 4 grams of water into your muscles.\n* **Systemic Inflammation:** Sugar and processed seed oils cause transient inflammation (water retention).\n* **Sodium Spikes:** Holiday meals are salt bombs, causing your body to hold onto fluid to maintain electrolyte balance.\n\n### The Protocol for the Reset\n\nWe don't "punish" ourselves for holidays; we simply return to the data. Here is your 48-hour flush protocol:\n\n1. **Hydration Overload:** Drink 1 gallon+ of water today. It sounds counterintuitive, but the best way to drop water retention is to signal to your body that it has an abundance of fluid coming in.\n2. **Hit Your Protein Floor:** Prioritize TEF (Thermic Effect of Food) today to get the metabolic engine revving again.\n3. **The "Sweat" Session:** Get in the gym and put that extra glycogen to use. You've got a full tank of fuel: this is the day to chase a PR or hit a high-intensity session.\n4. **Sodium Management:** Keep the added salt low for the next 48 hours to let the fluid balance normalize.\n\nDon't let a 48-hour detour turn into a 4-week slide. The scale will normalize by Thursday if you lock back into the protocol today.\n\n### Need a Reset Boost?\n\n* **Liver & Metabolic Support:** [Ekkovision Official Store](https://ekkovision.com/?ref=Clashlab) (Code: \`CLASHLAB10\`)\n* **Clean Research Materials:** [Nova Peptide Supply](https://novapeptidesupply.com/?ref=Clashlab) (Code: \`CLASHLAB\`)`
+        },
+        {
+          id: 'fb-m0-l2',
+          lesson_order: 2,
+          title: 'The Research Lab: Optimizing Your Peptide Protocol',
+          summary: 'Key educational mechanics for research peptides including reconstitution, dosing calculations, titration, storage, and sourcing standards.',
+          read_minutes: 3,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Optimizing Your Peptide Protocol\n\nI've been seeing a lot of chatter in the community lately about advanced research protocols: specifically, Retatrutide and Tesamorelin. As we push toward these summer goals, I want to reiterate that I am here as a resource for your educational needs.\n\nWhile I do not provide medical advice, I can certainly dive into the weeds with you on the mechanics of these compounds, including:\n\n* **Reconstitution:** How to properly mix your bacteriostatic water without damaging the lyophilized powder.\n* **Dosing Calculations:** Ensuring precise mcg-to-unit conversions.\n* **Titration Schedules:** How to safely scale a protocol to manage side effects while maximizing metabolic signaling.\n* **Storage & Stability:** Maintaining the integrity of your research materials.\n\n> Purity is the difference between a successful research phase and a total waste of capital (or worse, a systemic inflammatory response).\n\nIf you are going to invest in these compounds, the "bargain bin" is the last place you should look. I personally back Nova Peptide Supply for two reasons that should be your "gold standard" for any source:\n\n1. **US-Based Manufacturing:** Everything is produced right here in the States.\n2. **Verified Transparency:** They provide a COA (Certificate of Analysis) for every batch, confirming purity and concentration before it ever hits your door.\n\n### Optimizing Your Stack\n\nIf you are looking into Retatrutide for its triple-agonist metabolic punch or Tesamorelin for targeted visceral fat loss and GH secretion, let's make sure your protocol is actually "Lab-Approved."\n\nUse the link below to get 15% OFF your research materials from Nova:\n\n* [Nova Peptide Supply](https://novapeptidesupply.com/?ref=Clashlab)`
+        },
+        {
+          id: 'fb-m0-l3',
+          lesson_order: 3,
+          title: 'The Metabolic Tax: Why Protein is Your Highest-ROI Macro',
+          summary: 'How the Thermic Effect of Food (TEF), nitrogen balance, glucagon signaling, and satiety make protein non-negotiable for fat loss and muscle retention.',
+          read_minutes: 3,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Understanding TEF (Thermic Effect of Food)\n\nIf you are struggling to drop body fat while maintaining muscle, you are likely treating all calories as equal. In the Lab, we know better. To optimize the hardware, you have to understand TEF (Thermic Effect of Food).\n\n### The Science: What is TEF?\n\nTEF represents the energy required for your body to digest, absorb, and process nutrients. Think of it as a "processing fee" your body pays every time you eat.\n\n* **Fats:** 0 to 3% TEF (Extremely efficient; almost no energy required to store).\n* **Carbohydrates:** 5 to 10% TEF (Moderate effort).\n* **Protein:** 20 to 30% TEF.\n\n### The Math\n\nIf you consume 1,000 calories of pure protein, your body effectively only "nets" about 700 to 800 calories after the digestive work is done. If you consume 1,000 calories of fats, you net nearly all 1,000.\n\n> **High-Fidelity Takeaway:** By hitting a high protein floor, you are essentially increasing your Passive Caloric Burn without doing a single extra minute of cardio.\n\n### Why the "Protein Floor" is Non-Negotiable\n\nWe don't just track protein for "gainz." We track it for Metabolic Protection.\n\n1. **Nitrogen Balance:** Protein is the only macro that contains nitrogen. To stay in an anabolic (building) state rather than a catabolic (wasting) state, your nitrogen balance must remain positive. If you drop below your floor, your body will harvest its own muscle tissue for amino acids.\n2. **Glucagon vs. Insulin:** Protein intake stimulates the release of glucagon, the antagonist to insulin. While insulin is your "storage" hormone, glucagon tells the body to mobilize stored energy (fat) for fuel.\n3. **Satiety Signaling:** Protein suppresses Ghrelin (the hunger hormone) and stimulates PYY and GLP-1 (fullness hormones). A high-protein diet is the most effective "biohack" for appetite control.\n\n### The "Lab-Approved" Hack: Protein Pudding\n\nTo hit these high floors (1.2g to 1.5g per lb of lean mass) without feeling like you're eating dry chicken all day, you need low-friction solutions.\n\n* **My Daily Protocol:** Mix Non-Fat Greek Yogurt (high casein content for slow release) with a high-quality Isolate.`
+        },
+        {
+          id: 'fb-m0-l4',
+          lesson_order: 4,
+          title: 'The Science of RPE: Stimulus vs. Fatigue',
+          summary: 'Learn how to gauge Rate of Perceived Exertion (RPE) via Reps In Reserve (RIR) to maximize hypertrophy stimulus without risking burnout or injury.',
+          read_minutes: 3,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Defining RPE and RIR\n\nRPE (Rate of Perceived Exertion) is a subjective measure of how hard a set felt, scaled from 1 to 10. In the lab, we use the RIR (Reps In Reserve) method to define it.\n\nIf you finish a set of 10 and could have done 2 more with good form, that is an RPE 8 (2 reps in reserve). If you finish and couldn't have done a single micro-inch more, that is an RPE 10.\n\n### Effective Reps vs. Junk Fatigue\n\nMuscle hypertrophy (growth) is triggered by mechanical tension. Not all reps are created equal.\n\n* **Reps 1 to 5 of a 10-rep set** are "low-tension" reps. They primarily burn glycogen and move the weight.\n* **Reps 8 to 10 (the ones near failure)** are the effective reps. These are the reps that recruit high-threshold motor units and cause the actual micro-tears necessary for hardware upgrades.\n\nIf you log an RPE 2 or RPE 5, you essentially did a warm-up. You accumulated fatigue without providing the stimulus required for growth. You're getting tired for no reason.\n\n### Autoregulation: Fixed Weight vs. RPE Training\n\nYour strength isn't linear. Sleep, stress, and systemic inflammation (like the infections some of you are fighting) change your "100%" every single day.\n\n* **Fixed Weight Training:** If I tell you to lift 225 lbs for 10 reps, but you only slept 3 hours, that 225 lbs might be an RPE of 11 (failure). You risk injury.\n* **RPE Training:** If I tell you to hit an RPE 9, you pick the weight that pushes you to that edge today. It allows us to train at the redline without blowing the engine.\n\nWithout RPE, I am flying blind. If your weight stays the same for 3 weeks but your RPE drops from a 9 to a 7, that is progressive overload. It means your hardware became more efficient. If I don't see that RPE number, I don't know if I need to increase your calories, change your volume, or adjust your "research" materials.\n\n> **Stop "Moving" and Start "Training." If it's not an 8 or a 9, it didn't happen.**\n\n### Optimize the Stimulus\n\nTo hit these RPE 9 targets, your neurological drive needs to be at its peak. Don't go into the hole empty-handed:\n\n* **Pre-Workout/Intra-Workout:** [Ekkovision Official Store](https://ekkovision.com/?ref=Clashlab) (Code: \`CLASHLAB10\`)\n* **Neurological Recovery:** [Nova Peptide Supply](https://novapeptidesupply.com/?ref=Clashlab) (Code: \`CLASHLAB\`)\n* **The Hardware Essentials:** [Clash Lab Amazon Storefront](https://www.amazon.com/shop/clashlabfitness)`
+        },
+        {
+          id: 'fb-m0-l5',
+          lesson_order: 5,
+          title: "The Sunday Audit: Data Doesn't Rest",
+          summary: 'A 3-step Sunday night planning protocol to lock in logs, meal logistics, and training blocks so Monday execution is automatic.',
+          read_minutes: 2,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## The Reality Check\n\nMonday morning isn't the start of your week; Sunday night is. If you wake up tomorrow, "figuring out" what to eat or when to train, you're already behind. In this Lab, we don't rely on "feeling motivated": we rely on the protocol.\n\n### Your Sunday Night Protocol\n\nBefore you shut it down tonight, run a quick hardware audit to make sure your system is primed for tomorrow:\n\n1. **Close the Loops:** Is all your weekend data logged in your protocol? We can't pivot what we don't measure. Even if the numbers aren't perfect, get them in there.\n2. **Clear the Path:** Do you know exactly how you're hitting your Protein Floor tomorrow? If you don't have a plan for your first few meals, you're leaving your progress up to chance.\n3. **Secure the Session:** Look at your calendar. When are you stepping into the Lab this week? Block that time out now. Treat your training like a non-negotiable appointment.\n\n> **The Logic:** Progress is 20% Grit and 80% Logistics. We don't hope for a good week; we engineer one.\n\nWhen the plan is set on Sunday, the execution on Monday becomes automatic.`
+        },
+        {
+          id: 'fb-m0-l6',
+          lesson_order: 6,
+          title: 'Creatine Is Important: What You Need to Know and Avoiding Industry Scams',
+          summary: 'Why 5g of daily creatine monohydrate powder accelerates hypertrophy and lean mass, plus how to avoid fraudulent creatine gummies.',
+          read_minutes: 4,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Upgrading Your Hardware with Creatine Monohydrate\n\nIf you want to upgrade your hardware, creatine monohydrate is the most research-backed option available. It isn't just "gym bro" science; it is biological logic.\n\n### The Science of the Gains\n\n* **Muscle Hypertrophy:** Creatine helps you build muscle approximately 1/3 faster than training without it.\n* **Performance Output:** It helps you gain roughly 2 to 3 extra pounds of lean mass by improving your ATP (energy) production during heavy lifts.\n* **The Protocol:** You need 5g per day, every day. Timing doesn't matter; consistency does.\n\n### Warning: The Creatine Gummy Scandal\n\nConvenience usually comes at a cost, and in the supplement industry, it often leads to fraudulent activity. A massive investigation into creatine gummies has uncovered a multi-million-dollar fraud. Many popular brands selling "delicious gummies" are essentially just selling high-priced candy with zero actual creatine inside.\n\n* **The Lab Results:** Brands like Push, Overload, and Gains Nutrition were tested and found to contain less than 2% of their claimed creatine content.\n* **The Rebrand Trap:** Scammers constantly change company names and run aggressive social media ads to target "visual learners" who want a shortcut.\n* **The Texture Test:** Real creatine has a slight "grittiness" to it. If your gummy tastes like a perfect, smooth sweet, it's likely a waste of money.\n\n### How to Navigate the Lab\n\nTransparency and third-party verification are mandatory.\n\n* **Credible Creatine Source (Amazon):** [Ekkovision Creatine on Amazon](https://www.amazon.com/dp/B0DQF8FW57/ref=twister_B0DX84D8TP?_encoding=UTF8&th=1)\n* **Direct Partner Store (15% off with code CLASHLAB10):** [Ekkovision Official Store](https://ekkovision.com/?ref=Clashlab)\n* **Portable Daily Food Scale:** [Recommended Travel Food Scale](https://a.co/d/gqp54ba)\n\n1. **Third-Party Testing:** Always use brands that are third-party tested. Ekkovision provides a certificate of testing upon request to prove their "Protein Floor" and supplement purity.\n2. **Opt for Powder:** Don't compromise on results for convenience. High-quality, unflavored monohydrate powder is the only way to ensure you get your full 5g dose without the "supplement noise."\n3. **Data Over Hype:** If a product seems too good to be true (like eating candy to get jacked), the data usually says it is.`
+        }
+      ]
+    },
+    {
+      id: 'fb-m1',
+      slug: 'clf-hypertrophy-overload-playbook',
+      title: 'The CLF Hypertrophy & Progressive Overload Playbook',
+      subtitle: 'How we turn 3 to 4 focused gym hours a week into measurable strength and muscle',
+      category: 'Training',
+      summary: 'Master RIR execution, double progression, smart rest intervals, and joint-friendly movement selection so every working set drives real adaptation without junk volume.',
+      access_mode: 'vault_or_single',
+      price_cents: 1900,
+      stripe_checkout_url: 'https://buy.stripe.com/bJeeVdgJj8oq8mjdRzaR205',
+      read_minutes: 14,
+      sort_order: 10,
+      published: true,
+      lessons: [
+        {
+          id: 'fb-m1-l1',
+          lesson_order: 1,
+          title: 'Mechanical Tension, RIR & Why Junk Volume Stalls Busy Lifters',
+          summary: 'How to gauge 1 to 2 Reps in Reserve so every working set counts.',
+          read_minutes: 5,
+          is_free_preview: true,
+          video_url: '',
+          body_md: `## Mechanical Tension Is the Primary Driver\n\nMuscle growth is not a reward for leaving the gym exhausted. Hypertrophy is driven by **high-force mechanical tension** across full, controlled ranges of motion taken close to muscular failure.\n\nWhen you only have 45 to 60 minutes to train between work and family, chasing pump circuits or 25 sets per body part backfires. Instead, 6 to 12 hard, high-precision sets per muscle group per week outperform marathon workouts every single time.\n\n### Reading Reps in Reserve (RIR) Accurately\n* **2 RIR (RPE 8):** Bar or dumbbell speed noticeably slows on the final two reps, yet form stays locked in. You could grind out 2 more clean reps if spotted.\n* **1 RIR (RPE 9):** Bar speed slows significantly. You have 1 clean rep left in the tank before form breakdown.\n* **0 RIR (True Task Failure):** You cannot complete another concentric rep without hip shift, torso heave, or shortened range. Save 0 RIR for stable machines, cables, and final isolation sets.\n\n> **Coach Kyle Takeaway:** Most lifters underload compounds by 4+ reps and compensate by adding extra sets. Standardize your tempo (2-second controlled lowering, brief pause in the stretch, explosive drive up) and live in the **1 to 2 RIR** pocket.`
+        },
+        {
+          id: 'fb-m1-l2',
+          lesson_order: 2,
+          title: 'The Double-Progression System: When to Add Weight vs. Reps',
+          summary: 'The exact math behind adding 2.5 to 5 lb without wrecking your joints.',
+          read_minutes: 5,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## How Double Progression Eliminates Guesswork\n\nEvery movement inside your CLF Protocol program gives you a **rep window** (for example, \`8 to 10 reps\` across \`3 working sets\`). Your job is to earn the top of that window before touching heavier iron.\n\n### Step-by-Step Progression Loop\n1. **Week A:** You press \`75 lb\` dumbbells for \`9, 8, 8\` reps at 1 to 2 RIR. Keep \`75 lb\` next week.\n2. **Week B:** You hit \`10, 9, 9\` reps with identical depth and tempo. Keep \`75 lb\` one more session.\n3. **Week C:** You clear \`10, 10, 10\` across all working sets at <= 9 RPE.\n4. **Week D (Load Jump):** Move up to \`80 lb\` dumbbells (or \`+2.5 to 5 lb\` on barbells/cables), drop back to \`8, 8, 8\`, and repeat the climb.\n\n### Rest Intervals Are Part of the Prescription\nCutting rest to 45 seconds turns a hypertrophy set into a conditioning test and drops next-set motor-unit recruitment. Take a full **90 to 120 seconds** on isolations/cables and **2 to 3 minutes** on heavy presses, rows, squats, and hinges.`
+        },
+        {
+          id: 'fb-m1-l3',
+          lesson_order: 3,
+          title: 'Joint-Safe Biomechanics & Smart Autoregulation',
+          summary: 'Swapping movements cleanly when elbows, shoulders, or lower back feel beat up.',
+          read_minutes: 4,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Train the Target Muscle, Not Your Ego\n\nNo single barbell exercise is mandatory for building a strong, athletic physique. If flat barbell bench irritates your AC joint or conventional deadlifts fry your lower back before a Jiu-Jitsu session, forcing them costs months of consistency.\n\n### High-Stimulus Joint-Friendly Swaps\n* **Shoulder-Saver Pressing:** Swap flat straight-bar bench for a \`15 to 30 degree\` Incline Neutral/45-Degree Dumbbell Press or Converging Chest Press.\n* **Spine-Friendly Pulling:** Swap unsupported bent-over barbell rows for Chest-Supported T-Bar or Incline Bench Dumbbell Rows so your lats and upper back fail before your lumbar erectors.\n* **Knee & Hip Friendly Quads:** Elevate heels slightly on Hack Squat, Pendulum Squat, or Goblet/Split Squats to maximize knee flexion while keeping your torso upright.\n\n> **Autoregulation Rule:** When your CLF Daily Readiness Strip reads below \`62/100\` after a short night of sleep, keep your scheduled lift, shave 1 set per movement, and cap top sets at **RPE 7.5 to 8**.`
+        }
+      ]
+    },
+    {
+      id: 'fb-m2',
+      slug: 'clf-practical-macros-tdee-guide',
+      title: 'Practical Macros, Protein Timing & Dynamic TDEE',
+      subtitle: 'Sustainable fat loss and lean recomposition without living out of Tupperware',
+      category: 'Nutrition',
+      summary: 'Learn how to hit your daily calorie and protein targets on a hectic schedule, navigate restaurants and travel, and read your 7-day true weight trend without panicking over scale water spikes.',
+      access_mode: 'vault_or_single',
+      price_cents: 1900,
+      stripe_checkout_url: 'https://buy.stripe.com/bJeeVdgJj8oq8mjdRzaR205',
+      read_minutes: 13,
+      sort_order: 20,
+      published: true,
+      lessons: [
+        {
+          id: 'fb-m2-l1',
+          lesson_order: 1,
+          title: 'The Two-Number Priority: Calories & Daily Protein',
+          summary: 'Why nailing total calories and protein delivers 90% of your body composition results.',
+          read_minutes: 4,
+          is_free_preview: true,
+          video_url: '',
+          body_md: `## Simplify Nutrition Into Two Non-Negotiables\n\nMost people quit tracking macros within 10 days because they stress over hitting carbs and fats to the exact gram at 9:30 PM. Unless you are stepping onto a physique stage, **two numbers drive 90% of your outcome**:\n\n1. **Daily Calorie Target (\`+- 100 kcal\`):** Controls the rate of tissue loss or gain.\n2. **Daily Protein Floor (\`0.8 to 1.0g per lb\` of goal bodyweight):** Protects lean muscle in a deficit, maximizes muscle protein synthesis, and keeps hunger low.\n\n### The 4-Anchor Protein Distribution\nSplitting \`160g to 200g\` of protein across **3 meals + 1 high-protein shake/snack** (\`40g to 50g\` per feeding) is effortless compared to trying to cram \`110g\` into dinner:\n* **Breakfast Anchor:** 3 whole eggs + 1 cup liquid egg whites (or Greek yogurt bowl + whey scoop) = \`~45g protein\`\n* **Lunch Anchor:** 6 to 7 oz cooked chicken breast, lean ground beef, or Deli turkey wrap = \`~45 to 50g protein\`\n* **Afternoon / Post-Lift Anchor:** Whey isolate + fruit or Fairlife/Core Power shake = \`~40g protein\`\n* **Family Dinner Anchor:** 6 to 8 oz lean steak, salmon, pork tenderloin, or fajita chicken with normal family sides = \`~45 to 55g protein\``
+        },
+        {
+          id: 'fb-m2-l2',
+          lesson_order: 2,
+          title: 'Reading Your 7-Day True Weight Trend vs. Scale Noise',
+          summary: 'Why single-day scale jumps lie and how CLF calculates your real TDEE.',
+          read_minutes: 5,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Never React to a Single Morning Weigh-In\n\nYour morning scale weight can swing **2 to 4 pounds overnight** from zero fat gain:\n* **Sodium & Restaurant Meals:** Extra sodium holds extracellular water for 24 to 48 hours.\n* **Higher Carb Refeeds:** Every \`1g\` of stored muscle glycogen binds roughly \`3g\` of water inside the muscle belly.\n* **Hard Lower-Body Sessions & Poor Sleep:** Local muscle inflammation and elevated cortisol temporarily retain fluid.\n* **Starting Creatine (\`5g/day\`):** Pulls \`1.5 to 3 lb\` of intracellular water directly into muscle cells during your first 21 days.\n\n### How We Adjust Macros Inside CLF Protocol\nInside your **Progress** tab, CLF smooths daily noise into a **7-Day True Weight Trend** and computes your **Implied Dynamic Maintenance (\`kcal/day\`)**. We only adjust daily intake by \`100 to 150 kcal\` when two full weeks of rolling averages stall while check-in adherence is \`85%+\`.`
+        },
+        {
+          id: 'fb-m2-l3',
+          lesson_order: 3,
+          title: 'Dining Out, Travel & Weekend Buffer Protocol',
+          summary: 'How to enjoy Friday date night or family pizza without erasing Mon-to-Thu deficit.',
+          read_minutes: 4,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Weekends Make or Break Fat Loss\n\nA \`500 kcal\` daily deficit Monday through Thursday creates \`-2,000 kcal\` of progress. Two untracked \`3,800 kcal\` weekend days erase the entire week by Sunday night, leaving you feeling like you are dieting forever without moving the scale.\n\n### The 3-Step Restaurant & Social Playbook\n1. **Bank a Protein-Only Buffer Earlier in the Day:** Have two lean \`45g\` protein feedings before a big restaurant dinner so you arrive with \`1,100 to 1,300 kcal\` of headroom.\n2. **Pick One Indulgence Category (Not All Three):** Choose **either** the appetizer/chips, **or** 1 to 2 drinks, **or** dessert, alongside a double-protein entree.\n3. **Log an Honest Estimate in 30 Seconds:** Overestimate restaurant oils/sauces by \`200 kcal\`, hit your water target before bed, and get right back on your normal breakfast Saturday morning.`
+        }
+      ]
+    },
+    {
+      id: 'fb-m3',
+      slug: 'clf-evidence-based-supplement-sleep-guide',
+      title: 'Evidence-Based Supplements, Hydration & Sleep Recovery',
+      subtitle: 'Free foundational guide: what actually moves the needle and what wastes money',
+      category: 'Supplements',
+      summary: 'Cut through supplement industry hype with a strict tier list of proven ergogenic aids, daily hydration math, and high-leverage sleep habits that directly raise HRV and gym output.',
+      access_mode: 'free',
+      price_cents: 0,
+      stripe_checkout_url: '',
+      read_minutes: 9,
+      sort_order: 30,
+      published: true,
+      lessons: [
+        {
+          id: 'fb-m3-l1',
+          lesson_order: 1,
+          title: 'The Tier-1 Supplement Stack (Keep Your Money on the Rest)',
+          summary: 'Creatine monohydrate, protein convenience, electrolytes, and targeted micronutrients.',
+          read_minutes: 5,
+          is_free_preview: true,
+          video_url: '',
+          body_md: `## Supplements Are the Top 5% of the Pyramid\n\nNo powder compensates for inconsistent lifting, \`100g\` of daily protein, or \`5.5 hours\` of broken sleep. Once training and macros are locked in, only a handful of compounds hold repeatable human peer-reviewed evidence:\n\n### Tier 1: Daily Staples That Pay Rent\n* **Creatine Monohydrate (\`5g\` daily, any time of day):** The single most studied strength and lean-mass compound on earth. No loading phase needed, no cycling required. Stack a daily streak inside your CLF Check-in tab.\n* **Whey Isolate or Casein/Plant Blend:** Purely a convenient, cost-effective whole-food protein tool to hit your daily gram target.\n* **Electrolytes (\`Sodium + Potassium + Magnesium\`):** Crucial if you train early morning, sweat heavily on the mats, or eat mostly minimally processed whole foods.\n* **Caffeine (\`100 to 250mg\` pre-lift, cut off 8 to 10 hours before bed):** Reliable acute strength and RPE booster, provided it never steals deep sleep tonight.\n\n> **Member Perk:** Grab \`10% off\` clean essentials at **Ekkovision** anytime with code \`clashlab10\`.`
+        },
+        {
+          id: 'fb-m3-l2',
+          lesson_order: 2,
+          title: 'Sleep Hygiene, Hydration & Reading HRV / Resting HR',
+          summary: 'Simple evening anchors that add reps to your barbell and improve recovery scores.',
+          read_minutes: 4,
+          is_free_preview: true,
+          video_url: '',
+          body_md: `## Recovery Happens Between Sessions\n\nWhen sleep drops from \`7.5 hours\` to \`5.5 hours\` for three nights in a row, insulin sensitivity dips, perceived effort at the exact same barbell weight spikes by \`1 to 1.5 RPE\`, and hunger hormones climb sharply.\n\n### Four Realistic Sleep & Hydration Anchors\n1. **Front-Load Daily Water (\`0.5 to 0.6 oz per lb\` bodyweight):** Knock out 60% of your water goal before 3:00 PM so bathroom trips do not wake you at 2:00 AM.\n2. **Consistent Wake Window (\`+- 45 min\`):** Anchors circadian cortisol and melatonin rhythms even after a chaotic evening.\n3. **Cool, Dark Room + 20-Minute Screen Buffer:** Drop bedroom temperature (\`65 to 68 F\`) and dim overhead lights after putting kids down.\n4. **Sync Apple Health or Android Health Connect:** Let CLF track your 14-day **Resting HR** and **HRV** baseline automatically so we spot cumulative fatigue before a tweak or plateau happens.`
+        }
+      ]
+    },
+    {
+      id: 'fb-m4',
+      slug: 'clf-busy-lifter-bjj-integration',
+      title: 'Training Around Shift Work, Family & Jiu-Jitsu',
+      subtitle: 'How parents, shift workers, and grapplers build year-round strength without burning out',
+      category: 'Recovery & Joint Health',
+      summary: 'Blueprint for 3-day high-output splits, balancing heavy lifting with mat rounds, and executing 30-minute travel or hotel workouts so a crazy week never turns into a lost month.',
+      access_mode: 'vault_or_single',
+      price_cents: 1900,
+      stripe_checkout_url: 'https://buy.stripe.com/bJeeVdgJj8oq8mjdRzaR205',
+      read_minutes: 12,
+      sort_order: 40,
+      published: true,
+      lessons: [
+        {
+          id: 'fb-m4-l1',
+          lesson_order: 1,
+          title: 'The 3-Day Minimum Effective Dose Split',
+          summary: 'Why Full Body or Upper / Lower / Full Body crushes 6-day bro splits on a busy calendar.',
+          read_minutes: 4,
+          is_free_preview: true,
+          video_url: '',
+          body_md: `## Consistency Beats Theoretical Perfection\n\nA 6-day Push/Pull/Legs split looks great on paper until a late meeting, sick kid, or travel day knocks out Wednesday and throws your whole rotation off.\n\n### Why 3-Day & 4-Day Hypertrophy Splits Win\n* **2x Weekly Muscle Frequency:** Hitting every major movement pattern (\`Horizontal Push\`, \`Vertical/Horizontal Pull\`, \`Squat/Knee-Dominant\`, \`Hinge\`) twice every 7 days keeps muscle protein synthesis elevated without living at the gym.\n* **Built-In Slide Days:** If Tuesday blows up, sliding your lift to Wednesday costs zero missed muscle groups for the week.\n* **Antagonist Paired Sets:** Pairing a chest-supported row with an incline dumbbell press (\`90s\` rest between each) cuts session duration to **42 minutes** with zero loss in load moved.`
+        },
+        {
+          id: 'fb-m4-l2',
+          lesson_order: 2,
+          title: 'Balancing Strength Training & Jiu-Jitsu / Grappling',
+          summary: 'Managing grip fatigue, lower-back volume, and sore joints across mat and gym days.',
+          read_minutes: 4,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Lifting to Stay Dangerous and Durable on the Mats\n\nGrappling already taxes isometric grip, spinal flexion, and lactic conditioning. Your lifting program should **armor your joints and build force production**, not leave you too sore to frame or hip-escape.\n\n### Four Rules for Lifters Who Roll\n1. **Use Straps on Heavy Hinges & Rows:** Save finger/forearm tendon mileage for grips and wrist control.\n2. **Cap Axial Spinal Fatigue:** Favor Trap-Bar Deadlifts, RDLs (\`2 RIR\`), Belt/Pendulum Squats, and Chest-Supported Rows over max-effort straight-bar pulls before hard sparring nights.\n3. **Separate Heavy Lower Body From Hard Sparring by 24h When Possible:** Keep recovery days true recovery days.\n4. **Prioritize Scapular, Neck & Hip Mobility in Warm-Ups:** Two crisp ramp-up sets through full active range beat 20 minutes of passive foam rolling.`
+        },
+        {
+          id: 'fb-m4-l3',
+          lesson_order: 3,
+          title: 'The 25-Minute Hotel & Chaotic Week Emergency Protocol',
+          summary: 'What to execute when all you have is a pair of 50 lb hotel dumbbells.',
+          read_minutes: 4,
+          is_free_preview: false,
+          video_url: '',
+          body_md: `## Never Let a Busy Week Become Zero\n\nMuscle mass and neural strength adaptations require roughly one-third of your normal set volume to **maintain 100%**, as long as sets approach 1 to 2 RIR.\n\n### The 25-Minute Hotel Dumbbell Template\nWhen travel gives you only light-to-moderate dumbbells (\`<= 50 lb\`), slow the eccentric to **3 to 4 seconds**, add a **1.5-rep pause** at the bottom, and take sets to **1 RIR**:\n1. **Bulgarian Split Squat (or Heel-Elevated Goblet Squat):** \`2 to 3 sets x 10 to 15 reps/leg\`\n2. **DB Romanian Deadlift (1.5-sec stretch pause):** \`2 to 3 sets x 10 to 15 reps\`\n3. **Incline DB Press paired w/ Single-Arm DB Row:** \`3 rounds x 10 to 15 reps each\`\n4. **Lateral Raise paired w/ Deficit Push-Ups:** \`2 rounds near failure\``
+        }
+      ]
+    }
+  ];
+
+  const LOCAL_DONE_KEY = 'clf_vault_done_v1';
+  const loadLocalDone = () => {
+    try { return JSON.parse(localStorage.getItem(LOCAL_DONE_KEY) || '{}') || {}; } catch { return {}; }
+  };
+  const saveLocalDone = (m) => {
+    try { localStorage.setItem(LOCAL_DONE_KEY, JSON.stringify(m)); } catch {}
+  };
+
+  const S = {
+    user: null,
+    memberTier: 'guest',
+    isCoach: false,
+    isCoachingClient: false,
+    hasAllAccess: false,
+    settings: { ...FALLBACK_SETTINGS },
+    modules: [],
+    doneMap: loadLocalDone(),
+    cat: 'All',
+    query: '',
+    activeSlug: '',
+    activeLessonIdx: 0,
+    authMode: 'password',
+    codeSentTo: '',
+    authMsg: '',
+    authErr: false,
+    loading: true
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2300);
+  }
+
+  function copyCode(code, label) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {}
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+    showToast(`Copied ${label}: ${code}`);
+  }
+
+  function formatPrice(cents) {
+    const n = Number(cents || 0) / 100;
+    return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+  }
+
+  function buildVaultStripeLink(rawUrl, refTag) {
+    const base = String(rawUrl || '').trim();
+    if (!base) return '';
+    try {
+      const u = new URL(base);
+      if (S.user?.email) u.searchParams.set('prefilled_email', S.user.email);
+      if (refTag) u.searchParams.set('client_reference_id', refTag);
+      return u.toString();
+    } catch {
+      return base;
+    }
+  }
+
+  function formatInlineMd(str) {
+    return esc(str)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^"\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:var(--accent-text);text-decoration:underline;text-underline-offset:3px">$1</a>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  }
+
+  function renderMarkdown(md) {
+    const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let inUl = false, inOl = false, inQuote = false;
+    const closeLists = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (inQuote) { out.push('</blockquote>'); inQuote = false; }
+    };
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const raw = lines[i];
+      const line = raw.trim();
+      if (!line) {
+        closeLists();
+        continue;
+      }
+      if (line.startsWith('### ')) {
+        closeLists();
+        out.push(`<h3>${formatInlineMd(line.slice(4))}</h3>`);
+      } else if (line.startsWith('## ')) {
+        closeLists();
+        out.push(`<h2>${formatInlineMd(line.slice(3))}</h2>`);
+      } else if (line.startsWith('# ')) {
+        closeLists();
+        out.push(`<h2>${formatInlineMd(line.slice(2))}</h2>`);
+      } else if (line.startsWith('> ')) {
+        if (inUl || inOl) closeLists();
+        if (!inQuote) { out.push('<blockquote>'); inQuote = true; }
+        out.push(`<div>${formatInlineMd(line.slice(2))}</div>`);
+      } else if (/^[-*•]\s+/.test(line)) {
+        if (inOl || inQuote) closeLists();
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push(`<li>${formatInlineMd(line.replace(/^[-*•]\s+/, ''))}</li>`);
+      } else if (/^\d+\.\s+/.test(line)) {
+        if (inUl || inQuote) closeLists();
+        if (!inOl) { out.push('<ol>'); inOl = true; }
+        out.push(`<li>${formatInlineMd(line.replace(/^\d+\.\s+/, ''))}</li>`);
+      } else {
+        closeLists();
+        out.push(`<p>${formatInlineMd(line)}</p>`);
+      }
+    }
+    closeLists();
+    return out.join('\n');
+  }
+
+  function renderVideoEmbed(url) {
+    const v = String(url || '').trim();
+    if (!v) return '';
+    const yt = v.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+    if (yt) {
+      return `<div class="video-frame"><iframe src="https://www.youtube.com/embed/${esc(yt[1])}?rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Lesson video"></iframe></div>`;
+    }
+    const loom = v.match(/loom\.com\/(?:share|embed)\/([a-zA-Z0-9]+)/);
+    if (loom) {
+      return `<div class="video-frame"><iframe src="https://www.loom.com/embed/${esc(loom[1])}" allowfullscreen title="Lesson walkthrough"></iframe></div>`;
+    }
+    if (/\.mp4(\?|$)/i.test(v)) {
+      return `<div class="video-frame"><video controls playsinline preload="metadata" src="${esc(v)}"></video></div>`;
+    }
+    return '';
+  }
+
+  function hydrateFallbackEntitlements(modules, fullAccess) {
+    return modules.map((m) => {
+      const modUnlocked = m.access_mode === 'free' || fullAccess;
+      return {
+        ...m,
+        unlocked: modUnlocked,
+        lessons: (m.lessons || []).map((l) => {
+          const canRead = modUnlocked || Boolean(l.is_free_preview);
+          return {
+            ...l,
+            locked: !canRead,
+            body_md: canRead ? l.body_md : null
+          };
+        })
+      };
+    });
+  }
+
+  async function loadCatalog() {
+    S.loading = true;
+    if (sb) {
+      try {
+        const { data: sessData } = await sb.auth.getSession();
+        S.user = sessData?.session?.user || null;
+      } catch {}
+
+      try {
+        const { data, error } = await sb.rpc('get_vault_catalog');
+        if (!error && data && Array.isArray(data.modules) && data.modules.length > 0) {
+          S.memberTier = data.member_tier || (S.user ? 'member' : 'guest');
+          S.isCoach = Boolean(data.is_coach);
+          S.isCoachingClient = Boolean(data.is_coaching_client);
+          S.hasAllAccess = Boolean(data.has_all_access);
+          S.settings = { ...FALLBACK_SETTINGS, ...(data.settings || {}) };
+          S.modules = data.modules;
+          if (Array.isArray(data.completed_lesson_ids)) {
+            const merged = { ...S.doneMap };
+            data.completed_lesson_ids.forEach((id) => { merged[id] = true; });
+            S.doneMap = merged;
+            saveLocalDone(merged);
+          }
+          S.loading = false;
+          render();
+          return;
+        }
+      } catch {}
+
+      /* Fallback client-status check if get_vault_catalog SQL migration has not been run yet */
+      let fullAccess = false;
+      if (S.user) {
+        const email = String(S.user.email || '').toLowerCase();
+        if (email === 'kyle@clashlabfitness.com' || email === 'clashlabfitness@gmail.com') {
+          S.isCoach = true;
+          S.memberTier = 'coach';
+          fullAccess = true;
+        } else {
+          try {
+            const { data: cRows } = await sb.from('clients').select('id,active,account_tier,billing_status,vault_access').limit(3);
+            const activeRow = (cRows || []).find((c) => c.active || c.vault_access || (c.account_tier === 'coaching' && c.billing_status === 'active'));
+            if (activeRow) {
+              S.isCoachingClient = Boolean(activeRow.active || activeRow.account_tier === 'coaching');
+              S.hasAllAccess = true;
+              S.memberTier = S.isCoachingClient ? 'coaching' : 'vault_pass';
+              fullAccess = true;
+            } else {
+              S.memberTier = 'member';
+            }
+          } catch {
+            S.memberTier = 'member';
+          }
+        }
+      } else {
+        S.memberTier = 'guest';
+        S.isCoach = false;
+        S.isCoachingClient = false;
+        S.hasAllAccess = false;
+      }
+      S.modules = hydrateFallbackEntitlements(FALLBACK_MODULES, fullAccess);
+    } else {
+      S.modules = hydrateFallbackEntitlements(FALLBACK_MODULES, false);
+    }
+    S.loading = false;
+    render();
+  }
+
+  function parseUrlState() {
+    const qs = new URLSearchParams(window.location.search);
+    const mod = qs.get('module') || '';
+    const les = Number(qs.get('lesson') || '1');
+    S.activeSlug = mod;
+    S.activeLessonIdx = Math.max(0, (Number.isFinite(les) ? les : 1) - 1);
+    if (qs.get('unlocked')) {
+      showToast('Access unlocked! Sign in with your checkout email if needed.');
+    }
+  }
+
+  function syncUrlState() {
+    const url = new URL(window.location.href);
+    if (S.activeSlug) {
+      url.searchParams.set('module', S.activeSlug);
+      url.searchParams.set('lesson', String(S.activeLessonIdx + 1));
+    } else {
+      url.searchParams.delete('module');
+      url.searchParams.delete('lesson');
+    }
+    url.searchParams.delete('login');
+    url.searchParams.delete('unlocked');
+    window.history.replaceState({}, '', url.toString());
+  }
+
+  function renderAuthWidget(prefix) {
+    const mode = S.authMode;
+    return `
+      <div class="oauth-row">
+        <button type="button" class="oauth-btn apple" data-act="oauth" data-prov="apple">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/></svg>
+          Sign in with Apple
+        </button>
+        <button type="button" class="oauth-btn" data-act="oauth" data-prov="google">
+          <svg width="15" height="15" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"/></svg>
+          Google Sign-In
+        </button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab" data-act="auth-mode" data-m="password" aria-selected="${mode === 'password'}">Password</button>
+        <button type="button" class="auth-tab" data-act="auth-mode" data-m="code" aria-selected="${mode === 'code'}">6-Digit Code</button>
+        <button type="button" class="auth-tab" data-act="auth-mode" data-m="signup" aria-selected="${mode === 'signup'}">Free Account</button>
+      </div>
+
+      ${mode === 'password' ? `
+        <form class="f-stack" data-form="pw-login">
+          <input class="f-in" type="email" name="email" placeholder="Member email address" autocomplete="email" required id="${prefix}-pw-email">
+          <input class="f-in" type="password" name="password" placeholder="Password" autocomplete="current-password" required id="${prefix}-pw-pass">
+          <button type="submit" class="btn btn-primary" style="width:100%">Sign In to Member Vault</button>
+        </form>
+      ` : mode === 'code' ? `
+        <form class="f-stack" data-form="code-login">
+          <input class="f-in" type="email" name="email" placeholder="Member email address" value="${esc(S.codeSentTo)}" autocomplete="email" required id="${prefix}-code-email">
+          ${S.codeSentTo ? `
+            <input class="f-in mono" type="text" name="code" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit code from email" required id="${prefix}-code-val">
+            <div style="display:flex;gap:8px">
+              <button type="submit" class="btn btn-primary" style="flex:1">Verify &amp; Unlock</button>
+              <button type="button" class="btn" data-act="resend-code">Resend</button>
+            </div>
+          ` : `
+            <button type="submit" class="btn btn-primary" style="width:100%">Email Me a 6-Digit Code</button>
+          `}
+        </form>
+      ` : `
+        <form class="f-stack" data-form="free-signup">
+          <input class="f-in" type="text" name="full_name" placeholder="First &amp; last name" autocomplete="name" required id="${prefix}-su-name">
+          <input class="f-in" type="email" name="email" placeholder="Email address" autocomplete="email" required id="${prefix}-su-email">
+          <input class="f-in" type="password" name="password" minlength="6" placeholder="Create password (6+ chars)" autocomplete="new-password" required id="${prefix}-su-pass">
+          <button type="submit" class="btn btn-primary" style="width:100%">Create Free Member Account</button>
+        </form>
+      `}
+      <div class="auth-msg${S.authErr ? ' err' : S.authMsg ? ' ok' : ''}">${esc(S.authMsg || 'Same login works across clashlabfitness.com and the CLF Protocol iOS/Android app.')}</div>
+    `;
+  }
+
+  function renderHeaderActions() {
+    const hdr = document.getElementById('hdr-actions');
+    if (!hdr) return;
+    const menuBtnHtml = `<button type="button" class="menu-btn" id="menuBtn" aria-label="Toggle menu" aria-expanded="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>`;
+
+    if (S.user) {
+      hdr.innerHTML = `
+        ${S.isCoach ? `<a class="btn btn-sm" href="coach.html">Coach HQ</a>` : ''}
+        <a class="btn btn-sm" href="client.html">Workout App</a>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="signout">Sign Out</button>
+        ${menuBtnHtml}
+      `;
+    } else {
+      hdr.innerHTML = `
+        <button type="button" class="btn btn-ghost" data-act="open-auth">Member Login</button>
+        <a class="btn btn-primary" href="apply.html">Apply Now</a>
+        ${menuBtnHtml}
+      `;
+    }
+    const mb = document.getElementById('menuBtn');
+    const mn = document.getElementById('mobNav');
+    if (mb && mn) {
+      mb.onclick = () => {
+        const open = mn.classList.toggle('open');
+        mb.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+    }
+  }
+
+  function countProgress() {
+    let total = 0, done = 0;
+    S.modules.forEach((m) => {
+      (m.lessons || []).forEach((l) => {
+        total += 1;
+        if (S.doneMap[l.id]) done += 1;
+      });
+    });
+    return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
+  }
+
+  function renderCatalogView() {
+    const prog = countProgress();
+    const categories = ['All', 'Unlocked', ...Array.from(new Set(S.modules.map((m) => m.category).filter(Boolean)))];
+    const q = S.query.trim().toLowerCase();
+
+    const filtered = S.modules.filter((m) => {
+      if (S.cat === 'Unlocked' && !m.unlocked) return false;
+      if (S.cat !== 'All' && S.cat !== 'Unlocked' && m.category !== S.cat) return false;
+      if (!q) return true;
+      const inMod = `${m.title} ${m.subtitle} ${m.summary} ${m.category}`.toLowerCase().includes(q);
+      const inLes = (m.lessons || []).some((l) => `${l.title} ${l.summary}`.toLowerCase().includes(q));
+      return inMod || inLes;
+    });
+
+    const tierLabel = S.isCoach
+      ? 'Coach Admin · All Unlocked'
+      : S.isCoachingClient
+        ? '1-on-1 Coaching · All Unlocked'
+        : S.hasAllAccess
+          ? 'Vault Pass · All Unlocked'
+          : 'Free Member Account';
+
+    const passStripeLink = buildVaultStripeLink(S.settings.vault_pass_stripe_url, 'vault_all_access');
+
+    return `
+      <section class="vault-hero">
+        <div class="hero-grid">
+          <div>
+            <div class="kicker">CLF MEMBER VAULT &amp; EDUCATIONAL LIBRARY</div>
+            <h1>No-fluff training &amp; nutrition playbooks.</h1>
+            <p class="hero-lead">${esc(S.settings.hero_subtitle || FALLBACK_SETTINGS.hero_subtitle)}</p>
+            <ul class="benefit-list">
+              <li><span class="benefit-check">01</span><span><b>Included Free With 1-on-1 Coaching:</b> Active Clash Lab Fitness coaching clients unlock every playbook, course, and future drop automatically.</span></li>
+              <li><span class="benefit-check">02</span><span><b>Structured Multi-Lesson Courses:</b> Track completed lessons across desktop, mobile web, and inside the live CLF Protocol iPhone &amp; Android apps.</span></li>
+              <li><span class="benefit-check">03</span><span><b>Flexible Unlock Options:</b> Read free foundational lessons right now, buy individual playbooks for life, or unlock the All-Access Vault Pass.</span></li>
+            </ul>
+          </div>
+
+          <div>
+            ${S.user ? `
+              <div class="member-panel">
+                <div class="panel-top">
+                  <div>
+                    <div class="panel-title">${esc(S.user.user_metadata?.full_name || S.user.email)}</div>
+                    <div style="font-size:12px;color:var(--text-3)">${esc(S.user.email)}</div>
+                  </div>
+                  <span class="tier-badge${S.hasAllAccess || S.isCoachingClient || S.isCoach ? '' : ' neutral'}">${esc(tierLabel)}</span>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-2)">
+                  <span>Library Completion</span>
+                  <span class="mono">${prog.done} / ${prog.total} lessons (${prog.pct}%)</span>
+                </div>
+                <div class="prog-track"><i style="width:${prog.pct}%"></i></div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <a class="btn btn-primary btn-sm" href="client.html">Open Workout App &rarr;</a>
+                  ${!S.isCoachingClient && !S.isCoach ? `<a class="btn btn-sm" href="apply.html">Upgrade to 1-on-1 Coaching</a>` : ''}
+                  ${S.isCoach ? `<a class="btn btn-sm" href="coach.html">Manage Vault in Coach HQ</a>` : ''}
+                </div>
+
+                <div class="perks-grid">
+                  <button type="button" class="perk-chip" data-act="copy-perk" data-code="clashlab10" data-label="Ekkovision 10% Off">
+                    <span>Ekkovision Perks</span><b>clashlab10</b>
+                  </button>
+                  <button type="button" class="perk-chip" data-act="copy-perk" data-code="clashlab" data-label="Goblin Gear Discount">
+                    <span>Goblin Gear Perks</span><b>clashlab</b>
+                  </button>
+                </div>
+              </div>
+            ` : `
+              <div class="auth-panel" id="member-login-card">
+                <div class="panel-top">
+                  <div class="panel-title">Member Sign In</div>
+                  <span class="tier-badge">Web + iOS + Android</span>
+                </div>
+                ${renderAuthWidget('inline')}
+              </div>
+            `}
+          </div>
+        </div>
+      </section>
+
+      <section class="catalog-sec">
+        ${!S.hasAllAccess && !S.isCoachingClient && !S.isCoach && S.settings.vault_pass_enabled ? `
+          <div class="pass-banner">
+            <div>
+              <h2>Want every playbook unlocked under one roof?</h2>
+              <p>1-on-1 Coaching ($50/mo or $100 8-Week) includes 100% of the Member Vault free${passStripeLink ? `, or grab the standalone ${esc(S.settings.vault_pass_label)} (${esc(S.settings.vault_pass_price_label)})` : ''}.</p>
+            </div>
+            <div class="pass-actions">
+              ${passStripeLink ? `<a class="btn btn-primary" href="${esc(passStripeLink)}" target="_blank" rel="noopener">Unlock Vault Pass (${esc(S.settings.vault_pass_price_label)}) &rarr;</a>` : ''}
+              <a class="btn${passStripeLink ? '' : ' btn-primary'}" href="apply.html">Apply for 1-on-1 Coaching &rarr;</a>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="toolbar">
+          <div class="cat-pills" role="tablist" aria-label="Filter playbooks by category">
+            ${categories.map((c) => `<button type="button" class="cat-pill" data-act="cat" data-c="${esc(c)}" aria-selected="${S.cat === c}">${esc(c)}</button>`).join('')}
+          </div>
+          <input type="search" class="search-in" id="vault-search" placeholder="Search guides &amp; lessons..." value="${esc(S.query)}" aria-label="Search guides and lessons">
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div style="padding:44px 20px;text-align:center;border:1px solid var(--line);border-radius:15px;background:var(--surface)">
+            <div style="font-size:16px;font-weight:600;margin-bottom:6px">No matching playbooks found</div>
+            <div style="font-size:13.5px;color:var(--text-2);margin-bottom:14px">Try clearing your search filter or switching back to All categories.</div>
+            <button type="button" class="btn btn-sm" data-act="reset-filter">Show All Playbooks</button>
+          </div>
+        ` : `
+          <div class="mod-grid">
+            ${filtered.map((m) => {
+              const lessons = m.lessons || [];
+              const doneCnt = lessons.filter((l) => S.doneMap[l.id]).length;
+              const freePrevCnt = lessons.filter((l) => l.is_free_preview).length;
+              let badgeClass = 'paid', badgeText = `${formatPrice(m.price_cents || 1900)}`;
+              if (m.access_mode === 'free') {
+                badgeClass = 'free';
+                badgeText = 'Free Guide';
+              } else if (m.unlocked) {
+                badgeClass = 'unlocked';
+                badgeText = 'Unlocked';
+              } else if (m.access_mode === 'coaching_only') {
+                badgeText = '1-on-1 Coaching';
+              } else if (freePrevCnt > 0) {
+                badgeText = `Lesson 1 Free · ${formatPrice(m.price_cents || 1900)}`;
+              }
+
+              return `
+                <article class="mod-card" data-act="open-mod" data-slug="${esc(m.slug)}" id="mod-${esc(m.slug)}">
+                  <div>
+                    <div class="mod-meta">
+                      <span class="mod-cat">${esc(m.category || 'Training')}</span>
+                      <span class="mod-pill ${badgeClass}">${esc(badgeText)}</span>
+                    </div>
+                    <h2 class="mod-title">${esc(m.title)}</h2>
+                    <p class="mod-sum">${esc(m.summary || m.subtitle)}</p>
+
+                    <div class="mod-lessons-preview">
+                      ${lessons.slice(0, 3).map((l, idx) => `
+                        <div class="mlp-row">
+                          <div class="mlp-left">
+                            <span class="mlp-num">${String(idx + 1).padStart(2, '0')}</span>
+                            <span>${esc(l.title)}</span>
+                          </div>
+                          ${S.doneMap[l.id]
+                            ? `<span class="mlp-tag" style="color:var(--ok)">Done</span>`
+                            : (!l.locked && !m.unlocked ? `<span class="mlp-tag">Free Preview</span>` : `<span class="mono" style="font-size:11px;color:var(--text-3)">${l.read_minutes || 4}m</span>`)}
+                        </div>
+                      `).join('')}
+                      ${lessons.length > 3 ? `<div style="font-size:11.5px;color:var(--text-3);padding-top:2px">+ ${lessons.length - 3} more lessons inside</div>` : ''}
+                    </div>
+                  </div>
+
+                  <div class="mod-foot">
+                    <span class="mod-stats">${lessons.length} ${lessons.length === 1 ? 'lesson' : 'lessons'} &middot; ${m.read_minutes || 10} min${doneCnt ? ` &middot; ${doneCnt}/${lessons.length} done` : ''}</span>
+                    <span class="mod-cta">${m.unlocked || m.access_mode === 'free' ? 'Open Course' : 'Preview &amp; Unlock'} &rarr;</span>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  function renderReaderView(mod) {
+    const lessons = mod.lessons || [];
+    const idx = Math.min(Math.max(0, S.activeLessonIdx), Math.max(0, lessons.length - 1));
+    const les = lessons[idx] || null;
+    const doneCnt = lessons.filter((l) => S.doneMap[l.id]).length;
+    const isDone = les ? Boolean(S.doneMap[les.id]) : false;
+
+    const singleStripeUrl = buildVaultStripeLink(mod.stripe_checkout_url, `vault_module:${mod.slug}`);
+    const passStripeUrl = buildVaultStripeLink(S.settings.vault_pass_stripe_url, 'vault_all_access');
+
+    return `
+      <section class="reader-shell">
+        <div class="reader-top">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm" data-act="back-catalog">&larr; All Playbooks</button>
+            <div>
+              <div style="font-size:14.5px;font-weight:600">${esc(mod.title)}</div>
+              <div class="mono" style="font-size:11.5px;color:var(--text-3)">${esc(mod.category)} &middot; ${doneCnt} of ${lessons.length} completed</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            ${!S.user ? `<button type="button" class="btn btn-sm btn-primary" data-act="open-auth">Member Sign In</button>` : `<a class="btn btn-sm" href="client.html">Open Workout App</a>`}
+          </div>
+        </div>
+
+        <div class="reader-grid">
+          <aside class="curr-card" aria-label="Course curriculum">
+            <div class="curr-head">
+              <div class="curr-title">Course Curriculum</div>
+              <div class="curr-sub">${lessons.length} Lessons &middot; ${mod.read_minutes || 12} min total</div>
+            </div>
+            <div class="curr-list">
+              ${lessons.map((l, i) => {
+                const lDone = Boolean(S.doneMap[l.id]);
+                return `
+                  <button type="button" class="curr-item" data-act="pick-lesson" data-idx="${i}" aria-current="${i === idx}">
+                    <span class="curr-dot${lDone ? ' done' : ''}">${lDone ? '&#10003;' : String(i + 1).padStart(2, '0')}</span>
+                    <div style="min-width:0;flex:1">
+                      <div class="curr-name">${esc(l.title)}</div>
+                      <div class="curr-meta">
+                        <span>${l.read_minutes || 4} min</span>
+                        ${l.locked ? `<span style="color:var(--warn)">Locked</span>` : (!mod.unlocked && l.is_free_preview ? `<span style="color:var(--accent-text)">Free Preview</span>` : '')}
+                      </div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </aside>
+
+          <article class="lesson-card">
+            ${!les ? `<p style="color:var(--text-2)">No lessons added to this module yet.</p>` : `
+              <div class="lesson-kicker">Lesson ${idx + 1} of ${lessons.length}${!mod.unlocked && les.is_free_preview ? ' · Free Preview' : ''}</div>
+              <h1 class="lesson-h1">${esc(les.title)}</h1>
+              <p class="lesson-sub">${esc(les.summary || mod.subtitle)}</p>
+
+              ${les.locked ? `
+                <div class="paywall-box">
+                  <h3>Unlock the rest of "${esc(mod.title)}"</h3>
+                  <p>This lesson is part of the Clash Lab Fitness Member Vault. Choose how you want to unlock instant access across web, iPhone, and Android:</p>
+                  <div class="unlock-opts">
+                    ${mod.access_mode === 'vault_or_single' ? `
+                      <div class="unlock-opt highlight">
+                        <div>
+                          <div class="unlock-opt-title">Buy This Playbook Individually (${formatPrice(mod.price_cents || 1900)} One-Time)</div>
+                          <div class="unlock-opt-sub">Permanent lifetime access to all ${lessons.length} lessons in this guide.</div>
+                        </div>
+                        ${singleStripeUrl
+                          ? `<a class="btn btn-primary" href="${esc(singleStripeUrl)}" target="_blank" rel="noopener">Unlock Playbook (${formatPrice(mod.price_cents || 1900)}) &rarr;</a>`
+                          : `<a class="btn btn-primary" href="contact.html?topic=${encodeURIComponent('Purchase Playbook: ' + mod.title)}">Request Instant Link (${formatPrice(mod.price_cents || 1900)}) &rarr;</a>`}
+                      </div>
+                    ` : ''}
+
+                    ${S.settings.vault_pass_enabled && passStripeUrl ? `
+                      <div class="unlock-opt">
+                        <div>
+                          <div class="unlock-opt-title">${esc(S.settings.vault_pass_label)} (${esc(S.settings.vault_pass_price_label)})</div>
+                          <div class="unlock-opt-sub">Unlocks every course, nutrition guide, and training module in the catalog.</div>
+                        </div>
+                        <a class="btn" href="${esc(passStripeUrl)}" target="_blank" rel="noopener">Get All-Access (${esc(S.settings.vault_pass_price_label)}) &rarr;</a>
+                      </div>
+                    ` : ''}
+
+                    <div class="unlock-opt">
+                      <div>
+                        <div class="unlock-opt-title">Included 100% Free With 1-on-1 Remote Coaching</div>
+                        <div class="unlock-opt-sub">Custom 8-week gym/home split, macro targets, direct Coach Kyle chat, and full Member Vault access ($50/mo or $100 8-Week).</div>
+                      </div>
+                      <a class="btn${!singleStripeUrl && !passStripeUrl ? ' btn-primary' : ''}" href="apply.html">Apply for Coaching &rarr;</a>
+                    </div>
+
+                    ${!S.user ? `
+                      <div class="unlock-opt">
+                        <div>
+                          <div class="unlock-opt-title">Already a CLF Client or Purchased This Guide?</div>
+                          <div class="unlock-opt-sub">Sign in with Google, Apple, password, or a 6-digit email code to unlock immediately.</div>
+                        </div>
+                        <button type="button" class="btn" data-act="open-auth">Member Sign In</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+              ` : `
+                ${renderVideoEmbed(les.video_url)}
+                <div class="prose">${renderMarkdown(les.body_md || '')}</div>
+
+                <div class="lesson-foot">
+                  <button type="button" class="btn${isDone ? '' : ' btn-primary'}" data-act="toggle-done" data-lid="${esc(les.id)}">
+                    ${isDone ? '&#10003; Completed (Tap to Undo)' : 'Mark Lesson Complete'}
+                  </button>
+                  <div style="display:flex;gap:8px">
+                    ${idx > 0 ? `<button type="button" class="btn" data-act="pick-lesson" data-idx="${idx - 1}">&larr; Previous</button>` : ''}
+                    ${idx < lessons.length - 1 ? `<button type="button" class="btn btn-primary" data-act="pick-lesson" data-idx="${idx + 1}">Next Lesson &rarr;</button>` : `<button type="button" class="btn" data-act="back-catalog">Finish &amp; Back to Vault</button>`}
+                  </div>
+                </div>
+              `}
+            `}
+          </article>
+        </div>
+      </section>
+    `;
+  }
+
+  function render() {
+    renderHeaderActions();
+    const app = document.getElementById('vault-app');
+    if (!app) return;
+
+    const modalSlot = document.getElementById('modal-auth-slot');
+    if (modalSlot) modalSlot.innerHTML = renderAuthWidget('modal');
+
+    const activeMod = S.activeSlug ? S.modules.find((m) => m.slug === S.activeSlug) : null;
+    app.innerHTML = activeMod ? renderReaderView(activeMod) : renderCatalogView();
+
+    const searchEl = document.getElementById('vault-search');
+    if (searchEl && !activeMod) {
+      searchEl.oninput = (e) => {
+        const pos = e.target.selectionStart;
+        S.query = e.target.value;
+        render();
+        const nextEl = document.getElementById('vault-search');
+        if (nextEl) {
+          nextEl.focus();
+          try { nextEl.setSelectionRange(pos, pos); } catch {}
+        }
+      };
+    }
+  }
+
+  async function toggleLessonComplete(lessonId) {
+    if (!lessonId) return;
+    const nextDone = !S.doneMap[lessonId];
+    if (nextDone) S.doneMap[lessonId] = true;
+    else delete S.doneMap[lessonId];
+    saveLocalDone(S.doneMap);
+    render();
+
+    if (sb && S.user && !String(lessonId).startsWith('fb-')) {
+      try {
+        if (nextDone) {
+          await sb.from('vault_progress').upsert({ user_id: S.user.id, lesson_id: lessonId });
+        } else {
+          await sb.from('vault_progress').delete().eq('user_id', S.user.id).eq('lesson_id', lessonId);
+        }
+      } catch {}
+    }
+    showToast(nextDone ? 'Lesson marked complete!' : 'Completion cleared');
+  }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+
+    if (act === 'open-auth') {
+      S.authMsg = '';
+      S.authErr = false;
+      render();
+      document.getElementById('auth-modal')?.showModal();
+    } else if (act === 'auth-mode') {
+      S.authMode = btn.dataset.m || 'password';
+      S.authMsg = '';
+      S.authErr = false;
+      render();
+    } else if (act === 'oauth') {
+      if (!sb) return;
+      const provider = btn.dataset.prov;
+      const redirectTo = window.location.origin + '/vault.html' + (S.activeSlug ? `?module=${encodeURIComponent(S.activeSlug)}` : '');
+      const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo } });
+      if (error) {
+        S.authErr = true;
+        S.authMsg = error.message;
+        render();
+      }
+    } else if (act === 'resend-code') {
+      S.codeSentTo = '';
+      S.authMsg = 'Enter your email to request a fresh 6-digit code.';
+      S.authErr = false;
+      render();
+    } else if (act === 'signout') {
+      if (sb) await sb.auth.signOut();
+      S.user = null;
+      await loadCatalog();
+      showToast('Signed out');
+    } else if (act === 'cat') {
+      S.cat = btn.dataset.c || 'All';
+      render();
+    } else if (act === 'reset-filter') {
+      S.cat = 'All';
+      S.query = '';
+      render();
+    } else if (act === 'open-mod') {
+      S.activeSlug = btn.dataset.slug || '';
+      S.activeLessonIdx = 0;
+      syncUrlState();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'back-catalog') {
+      S.activeSlug = '';
+      S.activeLessonIdx = 0;
+      syncUrlState();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'pick-lesson') {
+      S.activeLessonIdx = Number(btn.dataset.idx || 0);
+      syncUrlState();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'toggle-done') {
+      await toggleLessonComplete(btn.dataset.lid);
+    } else if (act === 'copy-perk') {
+      copyCode(btn.dataset.code || '', btn.dataset.label || 'Code');
+    }
+  });
+
+  document.getElementById('close-auth-modal')?.addEventListener('click', () => {
+    document.getElementById('auth-modal')?.close();
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-form]');
+    if (!form || !sb) return;
+    e.preventDefault();
+    const kind = form.dataset.form;
+    const fd = new FormData(form);
+
+    if (kind === 'pw-login') {
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const password = String(fd.get('password') || '');
+      S.authMsg = 'Signing in...';
+      S.authErr = false;
+      render();
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        S.authErr = true;
+        S.authMsg = error.message.includes('Invalid login')
+          ? 'Invalid password or first time signing in. Switch to "6-Digit Code" to sign in via email!'
+          : error.message;
+        render();
+        return;
+      }
+      document.getElementById('auth-modal')?.close();
+      S.authMsg = '';
+      await loadCatalog();
+      showToast('Signed in to CLF Member Vault!');
+    } else if (kind === 'code-login') {
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const code = String(fd.get('code') || '').trim();
+      if (!S.codeSentTo) {
+        S.authMsg = 'Sending 6-digit code...';
+        S.authErr = false;
+        render();
+        try {
+          const res = await fetch(EDGE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'request_login_code', email, purpose: 'code_only' })
+          });
+          const out = await res.json();
+          if (!res.ok || !out.ok) throw new Error(out.error || 'Could not send code.');
+          S.codeSentTo = email;
+          S.authErr = false;
+          S.authMsg = `Sent a 6-digit code to ${email}. Enter it above.`;
+        } catch (err) {
+          S.authErr = true;
+          S.authMsg = err.message || 'Could not send code.';
+        }
+        render();
+      } else {
+        S.authMsg = 'Verifying 6-digit code...';
+        S.authErr = false;
+        render();
+        try {
+          const res = await fetch(EDGE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'verify_login_code', email: S.codeSentTo, code })
+          });
+          const out = await res.json();
+          if (!res.ok || !out.ok || !out.token_hash) throw new Error(out.error || 'Invalid or expired code.');
+          const { error } = await sb.auth.verifyOtp({ token_hash: out.token_hash, type: 'magiclink' });
+          if (error) throw error;
+          try { await sb.rpc('ensure_client_account', { p_full_name: '', p_goal: 'recomp' }); } catch {}
+          S.codeSentTo = '';
+          S.authMsg = '';
+          document.getElementById('auth-modal')?.close();
+          await loadCatalog();
+          showToast('Verified & signed in!');
+        } catch (err) {
+          S.authErr = true;
+          S.authMsg = err.message || 'Invalid code.';
+          render();
+        }
+      }
+    } else if (kind === 'free-signup') {
+      const fullName = String(fd.get('full_name') || '').trim();
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const password = String(fd.get('password') || '');
+      S.authMsg = 'Creating your free member account...';
+      S.authErr = false;
+      render();
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName, goal: 'recomp' } }
+      });
+      if (error) {
+        S.authErr = true;
+        S.authMsg = error.message;
+        render();
+        return;
+      }
+      if (data?.session) {
+        try { await sb.rpc('ensure_client_account', { p_full_name: fullName, p_goal: 'recomp' }); } catch {}
+        document.getElementById('auth-modal')?.close();
+        S.authMsg = '';
+        await loadCatalog();
+        showToast('Welcome inside the CLF Member Vault!');
+      } else {
+        S.authMode = 'code';
+        S.authErr = false;
+        S.authMsg = 'Account created! Use 6-Digit Code or check your email to finish signing in.';
+        render();
+      }
+    }
+  });
+
+  if (sb) {
+    sb.auth.onAuthStateChange((_event, session) => {
+      const prevId = S.user?.id || null;
+      const nextId = session?.user?.id || null;
+      if (prevId !== nextId) {
+        S.user = session?.user || null;
+        loadCatalog();
+      }
+    });
+  }
+
+  parseUrlState();
+  loadCatalog().then(() => {
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get('login') === '1' && !S.user) {
+      document.getElementById('auth-modal')?.showModal();
+    }
+  });
+})();
+</script>
+</body>
+</html>
