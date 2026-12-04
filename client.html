@@ -550,6 +550,8 @@ const ICONS = {
   bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   watch: '<circle cx="12" cy="12" r="7"/><polyline points="12 9 12 12 13.5 13.5"/><path d="M16.51 17.35l-.35 3.83a2 2 0 0 1-2 1.82H9.83a2 2 0 0 1-2-1.82l-.35-3.83m.01-10.7l.35-3.83A2 2 0 0 1 9.83 1h4.35a2 2 0 0 1 2 1.82l.35 3.83"/>',
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  info: '<circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4.5M12 8h.01"/>',
+  ext: '<path d="M7 17L17 7"/><polyline points="8 7 17 7 17 16"/>',
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 
@@ -4037,7 +4039,10 @@ function renderTrainReadinessStrip() {
         <div style="font-size:12px;color:var(--text-2);margin-top:2px;line-height:1.35">${esc(intel.readinessCue)}</div>
       </div>
     </div>
-    <button type="button" class="link-btn" style="font-size:11.5px;flex:none" data-act="tab" data-v="progress">Trends &rarr;</button>
+    <div style="display:flex;align-items:center;gap:10px;flex:none">
+      <button type="button" class="link-btn" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px;color:var(--text-2)" data-act="open-sources" aria-label="Scientific Sources &amp; Medical Disclaimer">${ic('info')}Sources</button>
+      <button type="button" class="link-btn" style="font-size:11.5px" data-act="tab" data-v="progress">Trends &rarr;</button>
+    </div>
   </div>`;
 }
 
@@ -4095,6 +4100,10 @@ function renderProtocolIntelSection() {
         <div class="intel-tile-v num">${esc(fourthVal)}</div>
         <div class="intel-tile-s">${esc(fourthSub)}</div>
       </div>
+    </div>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <span style="font-size:11.5px;color:var(--text-3);line-height:1.35">Informational fitness metrics only, not medical advice.</span>
+      <button type="button" class="link-btn" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px" data-act="open-sources">${ic('info')}Scientific Sources &amp; Disclaimer &rarr;</button>
     </div>
   </div>`;
 }
@@ -4353,6 +4362,10 @@ function viewCheckin() {
       ${metricRow('resting_hr', 'Resting heart rate', 'bpm', 1, null)}
       ${metricRow('hrv_ms', 'Heart rate variability (HRV)', 'ms', 1, null)}
       ${metricRow('active_kcal', 'Active calories burned', 'kcal', 50, null)}
+      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span style="font-size:11.5px;color:var(--text-3);line-height:1.35">Targets &amp; biometrics are informational only, not medical advice.</span>
+        <button type="button" class="link-btn" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px" data-act="open-sources">${ic('info')}Sources &amp; Medical Disclaimer &rarr;</button>
+      </div>
     </div>
 
     <div class="card">
@@ -4453,6 +4466,10 @@ function viewProgress() {
         <span><i class="line" style="background:repeating-linear-gradient(90deg,#2DD4BF 0 4px,transparent 4px 7px)"></i>Trajectory to W${c.weeks || 8}</span>
         ${hasSupps && S.suppOverlay ? `<span><i class="line" style="background:#FBBF24"></i>Supplement start &amp; &ge;85% wks</span>` : ''}
       </div>
+      <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-3)">
+        <span>Est. 1RM uses the Epley formula: Weight &times; (1 + Reps &divide; 30).</span>
+        <button type="button" class="link-btn" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px" data-act="open-sources">${ic('info')}Citations &rarr;</button>
+      </div>
     </div>
 
     ${prRows.length ? `<div class="section-label"><span>Personal records &amp; logged lifts</span><span>${prRows.length} tracked</span></div>
@@ -4522,39 +4539,40 @@ function viewProgress() {
 
 const CLIENT_FALLBACK_VAULT = [
   {
-    id: 'fb-m0', slug: 'pinned-coaching-guides', title: 'Pinned Coaching Guides', category: 'Training',
-    summary: 'Core Clash Lab Fitness community guides covering holiday weight rebounds, protein thermogenesis, RPE training intensity, Sunday planning systems, and creatine supplementation.', access_mode: 'vault_or_single', read_minutes: 18,
+    id: 'fb-m0', slug: 'pinned-coaching-guides', title: 'Practical Field Guides: Plateaus, Hunger Control & Weekly Prep', category: 'Guides',
+    summary: 'Clear post-weekend scale spikes in 48 hours, break stubborn fat-loss plateaus, stay full in a calorie deficit, gauge gym effort, and simplify weekly prep.', access_mode: 'vault_or_single', read_minutes: 26,
     lessons: [
-      { id: 'fb-m0-l1', lesson_order: 1, title: 'The Post-Easter Audit: Flush the Glycogen, Reset the Baseline', summary: 'Understand the physiology behind post-holiday scale spikes and execute a 48-hour fluid and glycogen reset protocol.', read_minutes: 3, is_free_preview: true, body_md: '## Lab Members\n\nEaster is behind us. If you are up 3 to 5 lbs after a holiday meal, you did not gain 5 lbs of fat (which requires 17,500 calories above maintenance).\n\n> **The "Scale Jump" is an accounting error.**\n\n* **Glycogen Supercompensation:** Every gram of carb pulls 3 to 4 grams of water into muscle.\n* **Systemic Inflammation:** Sugar and processed oils cause transient water retention.\n* **Sodium Spikes:** Salty holiday meals hold temporary fluid.\n\n### Your 48-Hour Flush Protocol\n1. **Hydration Overload:** Drink 1 gallon+ of water today.\n2. **Hit Your Protein Floor:** Prioritize TEF to get the metabolic engine revving.\n3. **The "Sweat" Session:** Put that extra muscle glycogen to work in the gym.\n4. **Sodium Management:** Keep added salt moderate for 48 hours.' },
-      { id: 'fb-m0-l3', lesson_order: 2, title: 'The Metabolic Tax: Why Protein is Your Highest-ROI Macro', summary: 'How the Thermic Effect of Food (TEF), nitrogen balance, glucagon signaling, and satiety make protein non-negotiable.', read_minutes: 3, is_free_preview: false, body_md: '## Understanding TEF (Thermic Effect of Food)\n\n* **Fats:** 0 to 3% TEF.\n* **Carbohydrates:** 5 to 10% TEF.\n* **Protein:** 20 to 30% TEF.\n\n> **High-Fidelity Takeaway:** Hitting a high protein floor increases Passive Caloric Burn without an extra minute of cardio.\n\n1. **Positive Nitrogen Balance:** Protects muscle tissue in a deficit.\n2. **Glucagon vs. Insulin:** Helps mobilize stored energy.\n3. **Satiety Signaling:** Suppresses ghrelin and boosts PYY and GLP-1.\n* **Lab-Approved Hack:** Mix Non-Fat Greek Yogurt with high-quality Whey Isolate.' },
-      { id: 'fb-m0-l4', lesson_order: 3, title: 'The Science of RPE: Stimulus vs. Fatigue', summary: 'Gauge Rate of Perceived Exertion (RPE) via Reps In Reserve (RIR) to maximize hypertrophy without burnout.', read_minutes: 3, is_free_preview: false, body_md: '## Defining RPE and RIR\n\nFinishing a set of 10 with 2 clean reps left in the tank is **RPE 8 (2 RIR)**. One rep left is **RPE 9 (1 RIR)**.\n\n* **Reps 1 to 5** move the weight and burn glycogen.\n* **The final reps near failure** recruit high-threshold motor units and trigger growth.\n\n> **Stop "Moving" and Start "Training." Live in the RPE 8 to 9 pocket.**' },
-      { id: 'fb-m0-l5', lesson_order: 4, title: "The Sunday Audit: Data Doesn't Rest", summary: 'A 3-step Sunday night planning protocol so Monday execution is automatic.', read_minutes: 2, is_free_preview: false, body_md: '## Your Sunday Night Protocol\n\n1. **Close the Loops:** Log all weekend check-ins and weigh-ins.\n2. **Clear the Path:** Lock in how you are hitting your Protein Floor tomorrow.\n3. **Secure the Session:** Block your gym sessions on your calendar right now.\n\n> **The Logic:** Progress is 20% Grit and 80% Logistics.' },
-      { id: 'fb-m0-l6', lesson_order: 5, title: 'Creatine Is Important: What You Need to Know and Avoiding Industry Scams', summary: 'Why 5g of daily creatine monohydrate powder accelerates hypertrophy and why to skip fraudulent gummies.', read_minutes: 4, is_free_preview: false, body_md: '## Upgrading Your Hardware with Creatine Monohydrate\n\n* **Muscle Hypertrophy:** Builds lean mass faster by saturating phosphocreatine ATP stores.\n* **The Protocol:** `5g` per day, every day. Consistency beats timing.\n* **Skip Creatine Gummies:** Independent lab tests found many popular creatine gummies contained `<2%` of claimed creatine. Stick to third-party-tested unflavored monohydrate powder.' }
+      { id: 'fb-m0-l1', lesson_order: 1, title: 'The 48-Hour Post-Weekend Reset: Clear Water Weight Without Crash Dieting', summary: 'Separate temporary carb and sodium water weight from real fat gain and return to baseline in 48 hours.', read_minutes: 4, is_free_preview: true, body_md: '## The Bottom Line\n\nA 3 to 5 lb jump on the scale Monday morning after a holiday or restaurant weekend is temporary water and food volume, not body fat (5 lbs of fat requires ~17,500 extra calories).\n\n### Your 48-Hour Reset Plan\n1. **Drink Plenty of Water (`90 to 120 oz`):** Flushes retained sodium naturally.\n2. **Hit Your Normal Protein Goal:** Keeps blood sugar steady and stops cravings.\n3. **Lift as Scheduled:** Put extra stored muscle carbs to work in the gym.\n4. **Cook Whole Foods at Home:** Potassium from potatoes, fruit, and greens balances weekend salt.' },
+      { id: 'fb-m0-l2', lesson_order: 2, title: 'Breaking Fat-Loss Plateaus: Why the Scale Stalls & How to Fix It', summary: 'Diagnose water masking vs. silent calorie creep vs. lower daily steps before cutting food.', read_minutes: 5, is_free_preview: false, body_md: '## The Bottom Line\n\nCompare 7-day weekly averages across two full weeks, weigh cooking oils and snacks in grams, and keep daily steps above 7,500 before trimming 150 to 200 calories.' },
+      { id: 'fb-m0-l3', lesson_order: 3, title: 'Why Protein Is Your Secret Weapon for Fat Loss & Muscle Tone', summary: 'Use protein digestion burn, muscle protection, and hunger control to get lean sustainably.', read_minutes: 5, is_free_preview: false, body_md: '## The Bottom Line\n\n* **Fats:** 0 to 3% digestion burn.\n* **Carbohydrates:** 5 to 10% digestion burn.\n* **Protein:** 20 to 30% digestion burn, protects muscle in a deficit, and keeps hunger low for hours.' },
+      { id: 'fb-m0-l4', lesson_order: 4, title: 'How Hard Should You Actually Push? RPE & Reps in Reserve Made Simple', summary: 'Leave 1 to 2 clean reps in the tank so your workouts build muscle without joint pain.', read_minutes: 4, is_free_preview: false, body_md: '## The Bottom Line\n\nFinishing a set with 2 clean reps left in the tank is **RPE 8 (2 RIR)**. One rep left is **RPE 9 (1 RIR)**. Most growth happens on those slow, focused final 3 reps.' },
+      { id: 'fb-m0-l5', lesson_order: 5, title: 'The 15-Minute Sunday Reset: Set Up a Stress-Free Week', summary: 'Eliminate weekday meal and workout stress in 15 minutes every Sunday evening.', read_minutes: 4, is_free_preview: false, body_md: '## The Bottom Line\n\n1. **Review Last Week (5 min):** Check weekly weight and step averages.\n2. **Prep Two Easy Proteins (5 min):** Thaw or cook 2 bulk proteins.\n3. **Block Workouts on Your Calendar (5 min):** Treat workouts like real appointments.' },
+      { id: 'fb-m0-l6', lesson_order: 6, title: 'Creatine Made Simple: Benefits, Myths & Avoiding Gummy Scams', summary: 'Why 5g daily creatine monohydrate powder works for men and women and why gummies fail lab tests.', read_minutes: 4, is_free_preview: false, body_md: '## The Bottom Line\n\nTake `5g` of third-party-tested micronized creatine monohydrate powder daily (including rest days) for strength, muscle tone, and focus. Skip overpriced creatine gummies.' }
     ]
   },
   {
-    id: 'fb-m1', slug: 'clf-hypertrophy-overload-playbook', title: 'The CLF Hypertrophy & Progressive Overload Playbook', category: 'Training',
-    summary: 'Master RIR execution, double progression, smart rest intervals, and joint-friendly movement selection.', access_mode: 'vault_or_single', read_minutes: 14,
+    id: 'fb-m1', slug: 'clf-hypertrophy-overload-playbook', title: 'Strength & Muscle-Building Playbook', category: 'Training',
+    summary: 'Build muscle efficiently in 8 to 12 weekly sets, add weight and reps without guesswork, and swap exercises cleanly to protect your joints.', access_mode: 'vault_or_single', read_minutes: 18,
     lessons: [
-      { id: 'fb-m1-l1', lesson_order: 1, title: 'Mechanical Tension, RIR & Why Junk Volume Stalls Busy Lifters', summary: 'How to gauge 1 to 2 Reps in Reserve so every working set counts.', read_minutes: 5, is_free_preview: true, body_md: '## Mechanical Tension Is the Primary Driver\n\nMuscle growth is driven by **high-force mechanical tension** across full, controlled ranges of motion taken close to muscular failure.\n\n* **2 RIR (RPE 8):** Bar speed slows on the final two reps; 2 clean reps left.\n* **1 RIR (RPE 9):** 1 clean rep left before form breakdown.\n* **0 RIR:** Save true task failure for stable machines, cables, and final isolation sets.' },
-      { id: 'fb-m1-l2', lesson_order: 2, title: 'The Double-Progression System: When to Add Weight vs. Reps', summary: 'Earn the top of your rep window before touching heavier iron.', read_minutes: 5, is_free_preview: false, body_md: '## How Double Progression Eliminates Guesswork\n\nClear the top of your prescribed rep range across all working sets at <= 9 RPE before adding `2.5 to 5 lb`.\n\n1. **Build Reps First:** Turn `8, 8, 8` into `10, 10, 10` with identical depth and tempo.\n2. **Earn the Load Jump:** Add `2.5 to 5 lb`, drop back to `8, 8, 8`, and repeat.\n3. **Respect Rest Intervals:** Take `90 to 120s` on isolations and `2 to 3 min` on heavy compounds.' },
-      { id: 'fb-m1-l3', lesson_order: 3, title: 'Joint-Safe Biomechanics & Smart Autoregulation', summary: 'Swapping movements cleanly when joints feel beat up.', read_minutes: 4, is_free_preview: false, body_md: '## Train the Target Muscle, Not Your Ego\n\n* **Shoulders:** Favor 15 to 30 degree Incline DB Press or Converging Press over painful flat barbell benching.\n* **Lower Back:** Favor Chest-Supported Rows so your lats fail before lumbar erectors.\n* **Low Readiness Days (<62/100):** Shave 1 set per movement and cap top sets at RPE 7.5 to 8.' }
+      { id: 'fb-m1-l1', lesson_order: 1, title: 'Quality Over Junk Volume: Weekly Set Targets & Clean Form', summary: 'Build more muscle in 8 to 12 focused weekly sets per muscle group than in 20 rushed sets.', read_minutes: 6, is_free_preview: true, body_md: '## The Bottom Line\n\nAim for `8 to 12` hard working sets per muscle group per week with a controlled 2-second lowering phase, brief bottom stretch pause, and 1 to 2 clean reps left in reserve.' },
+      { id: 'fb-m1-l2', lesson_order: 2, title: 'Double Progression & Rest Periods: Exactly When to Add Weight', summary: 'Build reps to the top of your rep range before adding 2.5 to 5 lbs, and rest 2 to 3 minutes on big lifts.', read_minutes: 6, is_free_preview: false, body_md: '## The Bottom Line\n\nTurn `8, 8, 8` into `10, 10, 10` with strict form before adding `2.5 to 5 lb`, and rest `2 to 3 min` on big compound lifts.' },
+      { id: 'fb-m1-l3', lesson_order: 3, title: 'Joint-Friendly Exercise Swaps & Adjusting on Low-Energy Days', summary: 'Swap movements cleanly when joints ache and trim 1 set on low-sleep days.', read_minutes: 6, is_free_preview: false, body_md: '## The Bottom Line\n\nSwap painful lifts 1-for-1 within the same pattern, and on `<5.5 hr` sleep days drop 1 set per exercise and cap effort at `RPE 8`.' }
     ]
   },
   {
-    id: 'fb-m2', slug: 'clf-practical-macros-tdee-guide', title: 'Practical Macros, Protein Timing & Dynamic TDEE', category: 'Nutrition',
-    summary: 'Hit daily calorie & protein targets on a busy schedule and read your 7-day true weight trend.', access_mode: 'vault_or_single', read_minutes: 13,
+    id: 'fb-m2', slug: 'clf-practical-macros-tdee-guide', title: 'Practical Macros, Calorie Targets & Dining Out', category: 'Nutrition',
+    summary: 'Focus on calories and protein first, read 7-day weight averages without stress, and use the simple restaurant buffer on weekends.', access_mode: 'vault_or_single', read_minutes: 17,
     lessons: [
-      { id: 'fb-m2-l1', lesson_order: 1, title: 'The Two-Number Priority: Calories & Daily Protein', summary: 'Why calories and protein deliver 90% of body composition results.', read_minutes: 4, is_free_preview: true, body_md: '## Simplify Nutrition Into Two Non-Negotiables\n\n1. **Daily Calorie Target (`+- 100 kcal`):** Controls rate of fat loss or lean gain.\n2. **Daily Protein Floor (`0.8 to 1.0g/lb` goal weight):** Protects lean muscle and keeps hunger low across 3 to 4 feedings of `40 to 50g`.' },
-      { id: 'fb-m2-l2', lesson_order: 2, title: 'Reading Your 7-Day True Weight Trend vs. Scale Noise', summary: 'Why single-day scale jumps lie and how CLF calculates real TDEE.', read_minutes: 5, is_free_preview: false, body_md: '## Never React to a Single Morning Weigh-In\n\nSodium, carb glycogen (`1g` carb binds `~3g` water), sore legs, and starting `5g` daily creatine swing morning scale weight `2 to 4 lb` with zero fat gain. Only adjust intake after 2 full weeks of flat 7-day averages at `85%+` adherence.' }
+      { id: 'fb-m2-l1', lesson_order: 1, title: 'The Two-Number Priority: Daily Calories & Protein Without Obsession', summary: 'Get 90% of your nutrition results by focusing on total calories and daily protein.', read_minutes: 6, is_free_preview: true, body_md: '## The Bottom Line\n\n1. **Daily Calorie Target (`+- 75 to 100 kcal`):** Controls pace of fat loss or lean gain.\n2. **Daily Protein (`0.8 to 1.0g/lb` goal weight):** Protects muscle and keeps hunger low.' },
+      { id: 'fb-m2-l2', lesson_order: 2, title: 'Why Daily Weigh-Ins Fluctuate: Reading Your 7-Day Average', summary: 'Compare weekly rolling averages instead of reacting to normal overnight water swings.', read_minutes: 6, is_free_preview: false, body_md: '## The Bottom Line\n\nSalty meals, extra carbs, and sore muscles swing morning weight `2 to 4 lb` without fat gain. Compare Week 1 average vs. Week 2 average.' }
     ]
   },
   {
-    id: 'fb-m3', slug: 'clf-evidence-based-supplement-sleep-guide', title: 'Evidence-Based Supplements, Hydration & Sleep Recovery', category: 'Supplements',
-    summary: 'Free foundational guide: Tier-1 supplements, hydration math, and high-leverage sleep habits.', access_mode: 'free', read_minutes: 9,
+    id: 'fb-m4', slug: 'clf-evidence-based-supplement-sleep-guide', title: 'Sleep Quality, Daily Hydration & Smart Recovery', category: 'Recovery',
+    summary: 'Free foundational guide: realistic sleep habits, daily water and electrolyte math, and knowing when to push hard vs. deload.', access_mode: 'free', read_minutes: 15,
     lessons: [
-      { id: 'fb-m3-l1', lesson_order: 1, title: 'The Tier-1 Supplement Stack', summary: 'Creatine monohydrate, protein convenience, and electrolytes.', read_minutes: 5, is_free_preview: true, body_md: '## Tier-1 Staples That Actually Work\n\n* **Creatine Monohydrate (`5g` daily):** Most proven strength and lean-mass compound on earth.\n* **Whey Isolate / Protein Powder:** Convenient whole-food protein tool.\n* **Electrolytes:** Essential for early lifters and grapplers.' },
-      { id: 'fb-m3-l2', lesson_order: 2, title: 'Sleep Hygiene & Reading HRV / Resting HR', summary: 'Simple evening anchors that improve gym output.', read_minutes: 4, is_free_preview: true, body_md: '## Four Sleep & Hydration Anchors\n\n1. Knock out 60% of daily water (`0.5 to 0.6 oz/lb`) before 3:00 PM.\n2. Keep wake time within `+- 45 min`.\n3. Cool bedroom (`65 to 68 F`).\n4. Sync Apple Health or Health Connect to track 14-day RHR & HRV.' }
+      { id: 'fb-m4-l1', lesson_order: 1, title: 'Better Sleep for Faster Fat Loss, Energy & Muscle Recovery', summary: 'Four realistic evening habits that keep hunger low and workouts strong.', read_minutes: 5, is_free_preview: true, body_md: '## The Bottom Line\n\nCut caffeine 8 to 10 hours before bed, keep a consistent wake window, cool your bedroom to `65-68 F`, and finish heavy meals 90 to 120 minutes before lights out.' },
+      { id: 'fb-m4-l2', lesson_order: 2, title: 'Daily Hydration & Electrolytes for Energy and Gym Performance', summary: 'Hit daily water and electrolyte targets by finishing two-thirds of your water before 3:00 PM.', read_minutes: 5, is_free_preview: true, body_md: '## The Bottom Line\n\nMultiply bodyweight by `0.55` for daily baseline water ounces (`+20 oz` on workout days) and finish two-thirds before 3:00 PM so overnight sleep stays unbroken.' }
     ]
   }
 ];
@@ -4954,6 +4972,15 @@ function renderSettingsSheet() {
       </div>
       <div id="wearable-test-status" class="avatar-status"></div>
 
+      <div class="sheet-divider" id="methodology-section"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text)">${ic('info')}Methodology &amp; Medical Sources</div>
+          <div style="font-size:11.5px;color:var(--text-3);margin-top:2px;line-height:1.4">Peer-reviewed citations (NIH/PubMed, ISSN, ACSM) &amp; medical disclaimer.</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="open-sources">Sources &amp; Disclaimer</button>
+      </div>
+
       <div class="sheet-divider"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
         <span style="font-size:12.5px;color:var(--text-2)">Personal Friend Invite Link</span>
@@ -4996,6 +5023,62 @@ function renderSettingsSheet() {
         <a href="privacy.html" target="_blank">Privacy Policy</a>
         <a href="support.html" target="_blank">Support</a>
       </div>
+    </div>
+  </dialog>`;
+}
+
+function renderSourcesSheet() {
+  const citeLink = (label, citation, url) => `<a href="${url}" data-cite-url="${url}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:9px 11px;margin-top:7px;border-radius:9px;background:var(--bg);border:1px solid var(--line-2);color:var(--text);text-decoration:none">
+    <div style="min-width:0;flex:1">
+      <div style="font-size:12.2px;font-weight:600;color:var(--accent);line-height:1.3">${label}</div>
+      <div style="font-size:11.2px;color:var(--text-2);margin-top:2px;line-height:1.35">${citation}</div>
+    </div>
+    <span style="flex:none;color:var(--accent);display:inline-flex;align-items:center">${ic('ext')}</span>
+  </a>`;
+
+  return `<dialog class="sheet" id="sources-sheet" aria-label="Methodology, Scientific Sources and Medical Disclaimer">
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <div class="sheet-head">
+        <h2 style="font-size:17.5px">Methodology &amp; Medical Sources</h2>
+        <button type="button" class="icon-btn" data-act="close-sources" aria-label="Close">${ic('x')}</button>
+      </div>
+
+      <div style="margin-top:12px;padding:12px 13px;border-radius:11px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.28);font-size:12.3px;line-height:1.52;color:var(--text)">
+        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#FBBF24;margin-bottom:4px">Medical Disclaimer</div>
+        CLF Protocol provides general strength, fitness, recovery, and nutrition calculations for educational and informational purposes only and is not a medical device. Nothing in this app constitutes medical advice, clinical diagnosis, or treatment; always consult a qualified physician or healthcare professional before starting or modifying any exercise, nutrition, or dietary supplement program.
+      </div>
+
+      <div style="margin-top:14px;display:grid;gap:12px">
+        <div style="padding:12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)">
+          <div style="font-size:13px;font-weight:600;color:var(--text)">1. Readiness Score (HRV, Resting HR &amp; Sleep)</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:3px;line-height:1.45">Compares morning Heart Rate Variability (HRV), Resting Heart Rate (RHR), sleep duration, and self-reported recovery against your personal 14-day rolling average to highlight day-to-day recovery trends.</div>
+          ${citeLink('NIH PubMed (PMID: 23852425)', 'Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M (2013). Training adaptation and heart rate variability in elite endurance athletes. Sports Medicine.', 'https://pubmed.ncbi.nlm.nih.gov/23852425/')}
+        </div>
+
+        <div style="padding:12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)">
+          <div style="font-size:13px;font-weight:600;color:var(--text)">2. Estimated 1-Rep Max (e1RM) &amp; Strength Progression</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:3px;line-height:1.45">Estimates submaximal 1-repetition maximum strength from logged weight and reps via the standard Epley prediction formula: <span class="num">Weight &times; (1 + Reps &divide; 30)</span>.</div>
+          ${citeLink('ACSM Position Stand (NIH PubMed: 19204579)', 'American College of Sports Medicine (2009). Progression models in resistance training for healthy adults. Med Sci Sports Exerc.', 'https://pubmed.ncbi.nlm.nih.gov/19204579/')}
+          ${citeLink('NIH PubMed Central (PMC3525823)', 'Seo DI et al. (2012). Reliability of 1-repetition maximum estimation for upper and lower body muscular strength measurement. J Sports Sci Med.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3525823/')}
+        </div>
+
+        <div style="padding:12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)">
+          <div style="font-size:13px;font-weight:600;color:var(--text)">3. Rolling Weight Trend, Energy Balance &amp; Macros</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:3px;line-height:1.45">Uses 7-day rolling bodyweight averages, implied energy balance from logged calorie intake, and evidence-based daily protein ranges tailored to your training goal.</div>
+          ${citeLink('ISSN Protein Position Stand (NIH PMC5477153)', 'Jager R et al. (2017). International Society of Sports Nutrition Position Stand: protein and exercise. J Int Soc Sports Nutr.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5477153/')}
+          ${citeLink('NIH PubMed (PMID: 24864135)', 'Helms ER, Aragon AA, Fitschen PJ (2014). Evidence-based recommendations for natural bodybuilding contest preparation: nutrition and supplementation. JISSN.', 'https://pubmed.ncbi.nlm.nih.gov/24864135/')}
+        </div>
+
+        <div style="padding:12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line)">
+          <div style="font-size:13px;font-weight:600;color:var(--text)">4. Hydration, Sleep &amp; Dietary Supplement Tracking</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:3px;line-height:1.45">Tracks daily fluid intake, sleep duration, and optional evidence-based supplement consistency streaks.</div>
+          ${citeLink('ISSN Creatine Position Stand (NIH PMC5469049)', 'Kreider RB et al. (2017). International Society of Sports Nutrition position stand: safety and efficacy of creatine supplementation. JISSN.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5469049/')}
+          ${citeLink('NIH Office of Dietary Supplements', 'National Institutes of Health (NIH): Dietary Supplement Fact Sheets & Safety Profiles.', 'https://ods.od.nih.gov/factsheets/list-all/')}
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-act="close-sources">Done</button>
     </div>
   </dialog>`;
 }
@@ -5145,6 +5228,7 @@ function render(isTabSwitch = false) {
         <button class="tab" data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat${chatBadgeHtml}</button>
       </nav>
       ${renderSettingsSheet()}
+      ${renderSourcesSheet()}
       ${renderFutureWeekModal()}
     `;
     renderDock();
@@ -5197,9 +5281,33 @@ document.addEventListener('cancel', e => {
 }, true);
 
 document.addEventListener('click', async e => {
+  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet')) {
+    e.target.close();
+    return;
+  }
+  const citeAnchor = e.target.closest('[data-cite-url]');
+  if (citeAnchor) {
+    const url = citeAnchor.getAttribute('data-cite-url');
+    const capBrowser = window.Capacitor?.Plugins?.Browser;
+    if (isNativeApp() && url && capBrowser && typeof capBrowser.open === 'function') {
+      e.preventDefault();
+      try { await capBrowser.open({ url }); } catch { window.open(url, '_blank', 'noopener,noreferrer'); }
+    }
+    return;
+  }
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act, v = btn.dataset.v;
+  if (act === 'open-sources') {
+    const setSh = document.getElementById('settings-sheet');
+    if (setSh?.open) setSh.close();
+    document.getElementById('sources-sheet')?.showModal();
+    return;
+  }
+  if (act === 'close-sources') {
+    document.getElementById('sources-sheet')?.close();
+    return;
+  }
   if (act === 'auth-tab') {
     const curTyped = document.getElementById('auth-email-input')?.value?.trim();
     if (curTyped) S.otpEmail = curTyped;
