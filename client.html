@@ -4620,34 +4620,95 @@ function renderClientVaultMd(md) {
         : `<a href="${url}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px">${lbl}</a>`
     ))
     .replace(/`([^`]+)`/g, '<code style="padding:1px 5px;border-radius:4px;background:var(--bg);border:1px solid var(--line-2);color:var(--accent-text);font-family:var(--mono);font-size:12px">$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b style="color:var(--text)">$1</b>');
+    .replace(/\*\*([^*]+)\*\*/g, '<b style="color:var(--text)">$1</b>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+  const isSep = s => {
+    const c = s.trim().replace(/\|/g, '').replace(/:/g, '').replace(/\s+/g, '');
+    return c.length >= 3 && /^-+$/.test(c);
+  };
+  const splitRow = s => {
+    let t = s.trim();
+    if (t.startsWith('|')) t = t.slice(1);
+    if (t.endsWith('|')) t = t.slice(0, -1);
+    return t.split('|').map(x => x.trim());
+  };
+
   const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
   const out = [];
-  let inUl = false, inOl = false;
-  const close = () => {
-    if (inUl) { out.push('</ul>'); inUl = false; }
-    if (inOl) { out.push('</ol>'); inOl = false; }
-  };
-  lines.forEach(raw => {
-    const line = raw.trim();
-    if (!line) { close(); return; }
-    if (line.startsWith('### ')) { close(); out.push(`<h3 style="font-size:15px;margin:16px 0 6px;color:var(--text)">${fmtIn(line.slice(4))}</h3>`); }
-    else if (line.startsWith('## ') || line.startsWith('# ')) { close(); out.push(`<h2 style="font-size:17px;margin:18px 0 8px;color:var(--text)">${fmtIn(line.replace(/^#+\s+/, ''))}</h2>`); }
-    else if (line.startsWith('> ')) { close(); out.push(`<div style="margin:12px 0;padding:10px 12px;border-radius:9px;background:var(--bg);border-left:3px solid var(--accent);font-size:13px;color:var(--text-2)">${fmtIn(line.slice(2))}</div>`); }
-    else if (/^[-*•]\s+/.test(line)) {
-      if (inOl) close();
-      if (!inUl) { out.push('<ul style="margin:0 0 12px;padding-left:18px;display:grid;gap:5px">'); inUl = true; }
-      out.push(`<li>${fmtIn(line.replace(/^[-*•]\s+/, ''))}</li>`);
-    } else if (/^\d+\.\s+/.test(line)) {
-      if (inUl) close();
-      if (!inOl) { out.push('<ol style="margin:0 0 12px;padding-left:18px;display:grid;gap:5px">'); inOl = true; }
-      out.push(`<li>${fmtIn(line.replace(/^\d+\.\s+/, ''))}</li>`);
-    } else {
-      close();
-      out.push(`<p style="margin:0 0 11px">${fmtIn(line)}</p>`);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) { i += 1; continue; }
+
+    if (line.startsWith('|') && i + 1 < lines.length && isSep(lines[i + 1])) {
+      const hdrs = splitRow(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        rows.push(splitRow(lines[i]));
+        i += 1;
+      }
+      out.push(`<div class="table-wrap" style="overflow-x:auto;margin:12px 0;border:1px solid var(--line-2);border-radius:9px;background:var(--bg)"><table style="width:100%;min-width:420px;border-collapse:collapse;font-size:12.5px"><thead><tr>${hdrs.map(h => `<th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--line-2);color:var(--text-3);font:600 10px/1.2 var(--mono);text-transform:uppercase">${fmtIn(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${hdrs.map((_, ci) => `<td style="padding:8px 10px;border-bottom:1px solid var(--line);color:var(--text-2);vertical-align:top">${fmtIn(r[ci] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
     }
-  });
-  close();
+
+    if (line.startsWith('>')) {
+      const q = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        q.push(lines[i].trim().replace(/^>\s?/, ''));
+        i += 1;
+      }
+      const first = q[0] || '';
+      if (first.startsWith('[!RESOURCE]')) {
+        const [rTitle = 'Resource', rDesc = '', rCode = '', rUrl = ''] = first.replace('[!RESOURCE]', '').split('|').map(x => x.trim());
+        const showCode = rCode && !['FREE', 'SHOP', 'AMAZON', 'WEB'].includes(rCode.toUpperCase());
+        out.push(`<div style="margin:10px 0;padding:11px 12px;border-radius:9px;background:var(--bg);border:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><div style="font-size:13px;font-weight:600;color:var(--text)">${esc(rTitle)}</div>${rDesc ? `<div style="font-size:12px;color:var(--text-3);margin-top:2px">${esc(rDesc)}</div>` : ''}</div><div style="display:flex;align-items:center;gap:6px">${showCode ? `<span style="padding:3px 7px;border-radius:5px;border:1px dashed var(--accent-line);color:var(--accent-text);font:600 11px/1 var(--mono)">Code: ${esc(rCode)}</span>` : ''}${!isNativeApp() && rUrl ? `<a class="btn btn-secondary btn-sm" href="${esc(rUrl)}" target="_blank" rel="noopener">Open &rarr;</a>` : ''}</div></div>`);
+        continue;
+      }
+      const m = first.match(/^\[!(NOTE|WARN|WARNING|ACTION)\]\s*(.*)$/i);
+      const borderCol = m ? (m[1].toUpperCase().startsWith('WARN') ? 'var(--warn)' : m[1].toUpperCase() === 'ACTION' ? 'var(--ok)' : 'var(--accent)') : 'var(--accent)';
+      const headLbl = m ? (m[2].trim() || (m[1].toUpperCase().startsWith('WARN') ? 'COMMON MISTAKE' : m[1].toUpperCase() === 'ACTION' ? 'ACTION STEP' : "COACH'S NOTE")) : '';
+      const bodyArr = m ? q.slice(1) : q;
+      out.push(`<div style="margin:12px 0;padding:11px 13px;border-radius:9px;background:var(--bg);border:1px solid var(--line-2);border-left:3px solid ${borderCol};font-size:13px;color:var(--text-2)">${headLbl ? `<div style="font:600 10px/1 var(--mono);color:${borderCol};letter-spacing:.05em;text-transform:uppercase;margin-bottom:5px">${esc(headLbl)}</div>` : ''}${bodyArr.map(b => `<div>${fmtIn(b)}</div>`).join('')}</div>`);
+      continue;
+    }
+
+    if (/^[-*]\s+\[[ xX]\]\s+/.test(line)) {
+      const ck = [];
+      while (i < lines.length && /^[-*]\s+\[[ xX]\]\s+/.test(lines[i].trim())) {
+        ck.push(`<li style="list-style:none;display:flex;gap:8px;align-items:flex-start"><span style="color:var(--accent);font-family:var(--mono)">[ ]</span><span>${fmtIn(lines[i].trim().replace(/^[-*]\s+\[[ xX]\]\s+/, ''))}</span></li>`);
+        i += 1;
+      }
+      out.push(`<ul style="margin:0 0 12px;padding-left:2px;display:grid;gap:6px">${ck.join('')}</ul>`);
+      continue;
+    }
+
+    if (/^[-*•]\s+/.test(line)) {
+      const ul = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        ul.push(`<li>${fmtIn(lines[i].trim().replace(/^[-*•]\s+/, ''))}</li>`);
+        i += 1;
+      }
+      out.push(`<ul style="margin:0 0 12px;padding-left:18px;display:grid;gap:5px">${ul.join('')}</ul>`);
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(line)) {
+      const ol = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        ol.push(`<li>${fmtIn(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`);
+        i += 1;
+      }
+      out.push(`<ol style="margin:0 0 12px;padding-left:18px;display:grid;gap:5px">${ol.join('')}</ol>`);
+      continue;
+    }
+
+    if (line.startsWith('### ')) out.push(`<h3 style="font-size:15px;margin:16px 0 6px;color:var(--text)">${fmtIn(line.slice(4))}</h3>`);
+    else if (line.startsWith('## ') || line.startsWith('# ')) out.push(`<h2 style="font-size:17px;margin:20px 0 8px;color:var(--text)">${fmtIn(line.replace(/^#+\s+/, ''))}</h2>`);
+    else out.push(`<p style="margin:0 0 11px">${fmtIn(line)}</p>`);
+    i += 1;
+  }
   return out.join('');
 }
 
