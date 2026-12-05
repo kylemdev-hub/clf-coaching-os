@@ -290,6 +290,7 @@ const ICONS = {
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   ext: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
   bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
@@ -1492,7 +1493,10 @@ function clientAnalytics(c) {
   const readinessTone = readiness == null ? '' : readiness >= 78 ? 'ok' : readiness >= 58 ? 'warn' : 'bad';
 
   const wtRows = chks.filter(x => x.weight != null && Number(x.weight) > 40);
-  let avg7Wt = null, weeklyRateLb = null, goalEta = 'Awaiting weigh-ins', impliedTdee = null, stallNote = '';
+  const gType = effectiveGoalType(c, wtRows);
+  const startWt = effectiveStartWeight(c, wtRows);
+  const goalTol = Number(c.goal_tolerance_lb ?? c.targets?.tolerance_lb) || (gType === 'cut' || gType === 'bulk' ? 1.0 : 2.5);
+  let avg7Wt = null, weeklyRateLb = null, goalEta = 'Awaiting weigh-ins', impliedTdee = null, stallNote = '', goalReached = false;
   if (wtRows.length) {
     const lastMs = parseYmd(wtRows[wtRows.length - 1].date).getTime();
     const last7 = wtRows.filter(x => (lastMs - parseYmd(x.date).getTime()) <= 6 * DAY_MS);
@@ -1509,19 +1513,49 @@ function clientAnalytics(c) {
     const goalWt = Number(c.targets?.weight) || null;
     if (goalWt && avg7Wt != null) {
       const diff = +(goalWt - avg7Wt).toFixed(1);
-      if (Math.abs(diff) <= 1.0) goalEta = `At Goal (${goalWt} lb)`;
-      else if (weeklyRateLb != null && ((diff < 0 && weeklyRateLb < -0.15) || (diff > 0 && weeklyRateLb > 0.15))) {
-        const wks = Math.min(52, Math.abs(diff / weeklyRateLb));
-        const dt = new Date(Date.now() + wks * 7 * DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        goalEta = `~${wks.toFixed(1)} wks (${dt})`;
-      } else goalEta = `${Math.abs(diff).toFixed(1)} lb to goal`;
+      if (gType === 'cut') {
+        if (avg7Wt <= goalWt + 0.5) {
+          goalReached = true;
+          goalEta = avg7Wt < goalWt - 0.5 ? `Goal Beat (${avg7Wt} vs ${goalWt} lb)` : `Goal Reached (${goalWt} lb)`;
+        } else if (weeklyRateLb != null && weeklyRateLb < -0.15) {
+          const wks = Math.min(52, Math.abs(diff / weeklyRateLb));
+          const dt = new Date(Date.now() + wks * 7 * DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          goalEta = `~${wks.toFixed(1)} wks (${dt})`;
+        } else {
+          goalEta = `${Math.abs(diff).toFixed(1)} lb to ${goalWt} lb`;
+        }
+      } else if (gType === 'bulk') {
+        if (avg7Wt >= goalWt - 0.5) {
+          goalReached = true;
+          goalEta = avg7Wt > goalWt + 0.5 ? `Goal Beat (${avg7Wt} vs ${goalWt} lb)` : `Goal Reached (${goalWt} lb)`;
+        } else if (weeklyRateLb != null && weeklyRateLb > 0.15) {
+          const wks = Math.min(52, Math.abs(diff / weeklyRateLb));
+          const dt = new Date(Date.now() + wks * 7 * DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          goalEta = `~${wks.toFixed(1)} wks (${dt})`;
+        } else {
+          goalEta = `+${Math.abs(diff).toFixed(1)} lb to ${goalWt} lb`;
+        }
+      } else {
+        // Maintenance / Recomp / BJJ Corridor Mode
+        if (Math.abs(diff) <= goalTol) {
+          goalEta = `In Zone (${goalWt} +- ${goalTol} lb)`;
+        } else if (avg7Wt > goalWt) {
+          goalEta = `+${(avg7Wt - goalWt).toFixed(1)} lb above zone`;
+        } else {
+          goalEta = `${(goalWt - avg7Wt).toFixed(1)} lb below zone`;
+        }
+      }
 
-      if (wtRows.length >= 8 && weeklyRateLb != null && Math.abs(diff) > 2 && Math.abs(weeklyRateLb) < 0.25) {
+      if (!goalReached && (gType === 'cut' || gType === 'bulk') && wtRows.length >= 8 && weeklyRateLb != null && Math.abs(diff) > 2 && Math.abs(weeklyRateLb) < 0.25) {
         const recentCreatine = (d.supplements || []).find(s => s.status === 'active' && /creatine/i.test(s.name) && s.started_at && ((Date.now() - parseYmd(s.started_at).getTime()) <= 21 * DAY_MS));
         stallNote = recentCreatine
           ? 'Creatine saturation window (<21d): hold calories steady while intracellular water stabilizes.'
-          : '2-week scale plateau: verify adherence or adjust daily calories by 150 kcal / +1,500 steps.';
+          : gType === 'cut'
+            ? '2-week scale plateau: verify adherence or adjust daily calories by 150 kcal / +1,500 steps.'
+            : '2-week gain stall: verify adherence or add +150 to 200 daily kcal.';
       }
+    } else if (!goalWt) {
+      goalEta = `${GOAL_MODES[gType]?.short || 'Recomp'} Mode`;
     }
     const calRows = recent14.filter(x => x.calories != null && Number(x.calories) >= 800);
     if (calRows.length >= 4 && weeklyRateLb != null) {
@@ -1536,7 +1570,90 @@ function clientAnalytics(c) {
   if (daysSince == null || daysSince >= 3) flags.push({ bad: daysSince == null || daysSince >= 5, title: daysSince == null ? 'No check-ins logged yet' : `No check-in for ${daysSince} days`, body: lastChk ? `Last logged ${lastChk.date}` : 'Client has not submitted their first check-in.' });
   if (lastChk?.joint_comfort && lastChk.joint_comfort <= 5) flags.push({ bad: true, title: `Low ${c.joint_label || 'joint comfort'} (${lastChk.joint_comfort}/10)`, body: lastChk.notes || 'Check in before next session.' });
   if (readiness != null && readiness < 55) flags.push({ bad: false, title: `Low recovery readiness (${readiness}/100)`, body: 'Consider capping top sets at RPE 7.5 today.' });
-  return { d, wk, lastChk, latestWt, doneSetsWk, tonnageWk, readiness, readinessTone, baseHrv, baseRhr, avg7Wt, weeklyRateLb, goalEta, impliedTdee, stallNote, lifts: Object.keys(liftMap), liftMap, extraLiftSet, extraLogged, comp, strPct, flags, prescribedDayLow };
+  return { d, wk, lastChk, latestWt, doneSetsWk, tonnageWk, readiness, readinessTone, baseHrv, baseRhr, avg7Wt, weeklyRateLb, goalEta, goalReached, goalType: gType, startWt, goalTol, impliedTdee, stallNote, lifts: Object.keys(liftMap), liftMap, extraLiftSet, extraLogged, comp, strPct, flags, prescribedDayLow };
+}
+
+const GOAL_MODES = {
+  cut: { label: 'Fat Loss (Cut)', short: 'Fat Loss', kcalDelta: -450, protPerLb: 1.0, useGoalProt: true, steps: 10000, water: 100, tol: 1.0, cue: 'Sustainable ~0.8 to 1.0 lb/wk deficit while protecting strength and lean mass.' },
+  maintain: { label: 'Maintenance / Reverse', short: 'Maintenance', kcalDelta: 0, protPerLb: 0.9, useGoalProt: false, steps: 8500, water: 100, tol: 2.5, cue: 'Lock in body composition at Implied TDEE inside a +- 2.5 lb corridor.' },
+  recomp: { label: 'Muscle & Recomp', short: 'Recomp', kcalDelta: -150, protPerLb: 1.0, useGoalProt: false, steps: 9000, water: 100, tol: 2.5, cue: 'Slight deficit / near-maintenance with high protein to add strength while trimming waist.' },
+  bulk: { label: 'Lean Bulk / Hypertrophy', short: 'Lean Bulk', kcalDelta: 250, protPerLb: 0.9, useGoalProt: false, steps: 8000, water: 105, tol: 1.0, cue: 'Controlled +250 kcal surplus (~0.4 to 0.5 lb/wk) to maximize hypertrophy without excess fat.' },
+  bjj: { label: 'Joint-Safe / BJJ & Performance', short: 'BJJ / Perf', kcalDelta: 0, protPerLb: 1.0, useGoalProt: true, steps: 8500, water: 110, tol: 2.5, cue: 'Fuel mat output, recovery, and weigh-in readiness inside a +- 2.5 lb corridor.' },
+};
+
+function effectiveGoalType(c, wtRowsOpt) {
+  const raw = String(c?.goal_type || c?.targets?.goal_type || c?.signup_goal || '').toLowerCase().trim();
+  if (GOAL_MODES[raw]) return raw;
+  const gWt = Number(c?.targets?.weight) || null;
+  const sWt = effectiveStartWeight(c, wtRowsOpt);
+  if (gWt && sWt) {
+    if (gWt < sWt - 1.5) return 'cut';
+    if (gWt > sWt + 1.5) return 'bulk';
+  }
+  return 'recomp';
+}
+
+function effectiveStartWeight(c, wtRowsOpt) {
+  const explicit = Number(c?.start_weight ?? c?.targets?.start_weight);
+  if (explicit && explicit > 40) return +explicit.toFixed(1);
+  const rows = wtRowsOpt || (S.data[c?.id]?.checkins || []).filter(x => x.weight != null && Number(x.weight) > 40);
+  if (rows.length) return +Number(rows[0].weight).toFixed(1);
+  return null;
+}
+
+function effectiveGoalHistory(c) {
+  if (Array.isArray(c?.goal_history) && c.goal_history.length) return c.goal_history;
+  if (Array.isArray(c?.targets?.goal_history) && c.targets.goal_history.length) return c.targets.goal_history;
+  return [];
+}
+
+function effectivePendingGoalReq(c) {
+  const r = c?.pending_goal_request || c?.targets?.pending_goal_request || null;
+  return r && typeof r === 'object' && r.goal_type ? r : null;
+}
+
+function calcGoalMacroSuggestion(c, a, modeKey, customGoalWt) {
+  const m = GOAL_MODES[modeKey] || GOAL_MODES.recomp;
+  const curWt = a?.avg7Wt || a?.latestWt || effectiveStartWeight(c) || Number(c?.targets?.weight) || 180;
+  const baseTdee = a?.impliedTdee || Math.round(curWt * (modeKey === 'bjj' ? 15.0 : 14.5));
+  const tdeeSource = a?.impliedTdee ? `Live Implied TDEE (${fmt(a.impliedTdee)} kcal/d)` : `Estimated Baseline TDEE (~${fmt(baseTdee)} kcal/d)`;
+  let gWt = Number(customGoalWt);
+  if (!gWt || gWt < 70) {
+    const req = effectivePendingGoalReq(c);
+    if (req?.goal_weight && req.goal_type === modeKey) gWt = Number(req.goal_weight);
+    else if (modeKey === 'maintain' || modeKey === 'recomp' || modeKey === 'bjj') gWt = Math.round(curWt * 2) / 2;
+    else if (modeKey === 'cut') gWt = Math.max(95, Math.round((curWt - 10) * 2) / 2);
+    else if (modeKey === 'bulk') gWt = Math.round((curWt + 8) * 2) / 2;
+  }
+  const cal = Math.max(1300, Math.round((baseTdee + m.kcalDelta) / 25) * 25);
+  const protRef = m.useGoalProt && gWt ? gWt : curWt;
+  const protein = Math.max(95, Math.round(protRef * m.protPerLb / 5) * 5);
+  const first = String(c?.full_name || 'there').trim().split(/\s+/)[0] || 'there';
+  const defaultNote = modeKey === 'maintain'
+    ? `Incredible work hitting your target, ${first}! We are shifting into Maintenance (${cal} kcal / ${protein}g protein) around a ${gWt} lb (+- ${m.tol} lb) corridor so your metabolism and strength consolidate.`
+    : modeKey === 'cut'
+      ? `Locked in your Fat Loss targets (${cal} kcal / ${protein}g protein, goal ${gWt} lb). Keep daily protein steady and aim for ${fmt(m.steps)} steps.`
+      : modeKey === 'bulk'
+        ? `Locked in your Lean Bulk phase (${cal} kcal / ${protein}g protein, target ${gWt} lb). Put those extra carbs straight into progressive overload on your compound lifts.`
+        : modeKey === 'bjj'
+          ? `Locked in your BJJ & Performance fuel targets (${cal} kcal / ${protein}g protein, ${m.water} oz water) to keep mat output and joint recovery high.`
+          : `Locked in your Muscle & Recomp targets (${cal} kcal / ${protein}g protein) around ${gWt} lb. Prioritize progressive overload and daily protein consistency.`;
+  return {
+    modeKey,
+    modeLabel: m.label,
+    curWt: +Number(curWt).toFixed(1),
+    baseTdee,
+    tdeeSource,
+    kcalDelta: m.kcalDelta,
+    weight: gWt,
+    tolerance_lb: m.tol,
+    calories: cal,
+    protein,
+    water: m.water,
+    steps: m.steps,
+    sleep: Number(c?.targets?.sleep) || 7.5,
+    note: defaultNote,
+  };
 }
 
 function linReg(pts) {
@@ -1817,6 +1934,44 @@ function buildTriageQueue() {
       });
     }
 
+    // 3b-goal. Client Goal Pivot Requests & Goal Reached Milestones
+    const pendingReq = effectivePendingGoalReq(c);
+    if (pendingReq) {
+      const reqMode = GOAL_MODES[pendingReq.goal_type] || GOAL_MODES.recomp;
+      const id = `goalreq:${c.id}:${pendingReq.requested_at || pendingReq.goal_type}`;
+      items.push({
+        id,
+        cat: 'goal',
+        tone: 'accent',
+        badge: 'Goal Pivot Request',
+        client: c,
+        title: `${c.full_name} requested a pivot to ${reqMode.short}`,
+        desc: `${pendingReq.goal_weight ? `Target ${pendingReq.goal_weight} lb · ` : ''}${a.avg7Wt != null ? `7d avg ${a.avg7Wt} lb · ` : ''}${a.impliedTdee ? `Implied TDEE ${fmt(a.impliedTdee)} kcal/d` : 'Ready to review'}${pendingReq.reason ? ` · "${String(pendingReq.reason).slice(0, 90)}"` : ''}`,
+        primaryLabel: 'Review & Approve Pivot',
+        jumpTab: 'overview',
+        pivotPreset: pendingReq.goal_type,
+        done: !!doneMap[id],
+        rank: 12,
+      });
+    } else if (a.goalReached && (a.goalType === 'cut' || a.goalType === 'bulk')) {
+      const goalWt = Number(c.targets?.weight) || a.avg7Wt;
+      const id = `goalhit:${c.id}:${a.goalType}:${goalWt}`;
+      items.push({
+        id,
+        cat: 'goal',
+        tone: 'ok',
+        badge: 'Goal Reached!',
+        client: c,
+        title: `${c.full_name} reached their ${goalWt} lb ${GOAL_MODES[a.goalType]?.short || 'weight'} goal`,
+        desc: `7-day rolling avg ${a.avg7Wt} lb${a.impliedTdee ? ` · Live Implied TDEE ${fmt(a.impliedTdee)} kcal/d` : ''}. Ready to lock in Maintenance or pivot into their next block.`,
+        primaryLabel: 'Pivot to Maintenance',
+        jumpTab: 'overview',
+        pivotPreset: 'maintain',
+        done: !!doneMap[id],
+        rank: 16,
+      });
+    }
+
     // 3c. Week 7 to 8 Renewals & Phase Gate Reviews
     const dLeft = daysRemaining(c);
     if (a.wk >= Math.max(2, (c.weeks || 8) - 1) || (dLeft != null && dLeft <= 14)) {
@@ -1904,6 +2059,7 @@ function viewTriage() {
   const pct = allItems.length ? Math.round((doneCount / allItems.length) * 100) : 100;
   const counts = {
     all: allItems.filter(i => S.showHandledTriage || !i.done).length,
+    goal: allItems.filter(i => i.cat === 'goal' && (S.showHandledTriage || !i.done)).length,
     chat: allItems.filter(i => i.cat === 'chat' && (S.showHandledTriage || !i.done)).length,
     checkin: allItems.filter(i => i.cat === 'checkin' && (S.showHandledTriage || !i.done)).length,
     readiness: allItems.filter(i => i.cat === 'readiness' && (S.showHandledTriage || !i.done)).length,
@@ -1943,7 +2099,7 @@ function viewTriage() {
       <div class="triage-top">
         <div>
           <div style="font-weight:600;font-size:15px;color:var(--text)">Daily Priority Triage Queue</div>
-          <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">Unread chats, missed check-ins, recovery alerts, PR wins, and Week 7 to 8 renewals in one checklist.</div>
+          <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">Goal milestones, pivot requests, unread chats, missed check-ins, recovery alerts, PR wins, and renewals in one checklist.</div>
         </div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
           <div class="triage-prog-wrap">
@@ -1957,6 +2113,7 @@ function viewTriage() {
       <div class="triage-pills" role="tablist" aria-label="Triage category filter">
         ${[
           ['all', 'All Priority', counts.all],
+          ['goal', 'Goal Pivots', counts.goal],
           ['chat', 'Unread Chats', counts.chat],
           ['readiness', 'Recovery Watch', counts.readiness],
           ['checkin', 'Missed Check-Ins', counts.checkin],
@@ -1987,7 +2144,7 @@ function viewTriage() {
           <div class="triage-acts">
             ${item.jumpView
               ? `<button type="button" class="btn btn-sm btn-accent" data-act="${esc(item.jumpView)}">${esc(item.primaryLabel)} &rarr;</button>`
-              : `<button type="button" class="btn btn-sm btn-accent" data-act="triage-jump" data-tid="${esc(item.id)}" data-cid="${esc(item.client.id)}" data-tab="${esc(item.jumpTab || 'overview')}" data-chat="${esc(item.prefillChat || '')}" data-note="${esc(item.prefillNote || '')}">${esc(item.primaryLabel)} &rarr;</button>`}
+              : `<button type="button" class="btn btn-sm btn-accent" data-act="triage-jump" data-tid="${esc(item.id)}" data-cid="${esc(item.client.id)}" data-tab="${esc(item.jumpTab || 'overview')}" data-pivot="${esc(item.pivotPreset || '')}" data-chat="${esc(item.prefillChat || '')}" data-note="${esc(item.prefillNote || '')}">${esc(item.primaryLabel)} &rarr;</button>`}
           </div>
         </div>`).join('')}
       </div>`}
@@ -2186,10 +2343,11 @@ function viewClient(c) {
       <div class="grid g4" style="margin-top:12px">
         <div class="card card-pad"><div class="stat-label">Readiness Score</div><div class="stat-value n" style="color:${readColor}">${a.readiness != null ? a.readiness : 'N/A'}<small>/100</small></div><div class="stat-foot">RHR ${a.lastChk?.resting_hr ?? 'N/A'} bpm · HRV ${a.lastChk?.hrv_ms ?? 'N/A'} ms</div></div>
         <div class="card card-pad"><div class="stat-label">7d True Weight Trend</div><div class="stat-value n">${a.avg7Wt != null ? fmt(a.avg7Wt, 1) : 'N/A'}<small>lb</small></div><div class="stat-foot">${a.weeklyRateLb != null ? `${a.weeklyRateLb > 0 ? '+' : ''}${fmt(a.weeklyRateLb, 2)} lb/wk` : 'Building 7d baseline'}</div></div>
-        <div class="card card-pad"><div class="stat-label">Goal Weight Forecast</div><div class="stat-value n" style="font-size:19px">${esc(a.goalEta)}</div><div class="stat-foot">Wk ${a.wk} Tonnage: ${fmt(a.tonnageWk)} lb</div></div>
+        <div class="card card-pad"><div class="stat-label">Goal Weight Forecast</div><div class="stat-value n" style="font-size:19px;${a.goalReached ? 'color:var(--accent)' : ''}">${esc(a.goalEta)}</div><div class="stat-foot">${esc(GOAL_MODES[a.goalType]?.short || 'Recomp')} · Wk ${a.wk} Tonnage: ${fmt(a.tonnageWk)} lb</div></div>
         <div class="card card-pad"><div class="stat-label">Implied Dynamic TDEE</div><div class="stat-value n">${a.impliedTdee ? fmt(a.impliedTdee) : 'N/A'}<small>${a.impliedTdee ? 'kcal/d' : ''}</small></div><div class="stat-foot">Target ${fmt(c.targets?.calories)} kcal${a.lastChk?.active_kcal ? ` · Burn ${fmt(a.lastChk.active_kcal)}` : ''}</div></div>
       </div>
       ${a.stallNote ? `<div class="card card-pad" style="margin-top:12px;border-color:var(--accent-line);font-size:13px;color:var(--text-2)"><strong style="color:var(--accent)">Protocol Intelligence:</strong> ${esc(a.stallNote)}</div>` : ''}
+      ${renderCoachGoalCard(c, a)}
 
       <div class="grid g-2-1" style="margin-top:16px">
         <div class="card">
@@ -2595,6 +2753,37 @@ function viewClient(c) {
 
   const isExp = isExplorerRow(c);
   const isArch = isArchivedOrBannedRow(c);
+  const gModeInfo = GOAL_MODES[a.goalType] || GOAL_MODES.recomp;
+  const pendingReq = effectivePendingGoalReq(c);
+  const goalBanner = !isArch && pendingReq ? `<div class="card card-pad" style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;border-color:var(--accent-line);background:rgba(37,214,178,.06)">
+    <div style="min-width:0;flex:1">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="tag accent">Goal Pivot Requested</span>
+        <strong>${esc(c.full_name)} wants to transition to ${esc(GOAL_MODES[pendingReq.goal_type]?.label || pendingReq.goal_type)}${pendingReq.goal_weight ? ` (${pendingReq.goal_weight} lb target)` : ''}</strong>
+      </div>
+      <div style="font-size:12.5px;color:var(--text-2);margin-top:4px">
+        ${pendingReq.reason ? `"${esc(pendingReq.reason)}" · ` : ''}7-day avg: ${a.avg7Wt != null ? `${a.avg7Wt} lb` : 'N/A'}${a.impliedTdee ? ` · Live Implied TDEE: ${fmt(a.impliedTdee)} kcal/d` : ''}
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-sm" data-act="dismiss-goal-req" data-id="${c.id}">Dismiss</button>
+      <button type="button" class="btn btn-accent btn-sm" data-act="open-pivot-studio" data-id="${c.id}" data-preset="${esc(pendingReq.goal_type)}">${ic('target')}Review &amp; Approve Pivot</button>
+    </div>
+  </div>` : (!isArch && !isExp && a.goalReached && (a.goalType === 'cut' || a.goalType === 'bulk') ? `<div class="card card-pad" style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;border-color:var(--accent-line);background:rgba(37,214,178,.05)">
+    <div style="min-width:0;flex:1">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="tag ok">Goal Reached</span>
+        <strong>${esc(c.full_name)} hit their ${c.targets?.weight} lb ${esc(gModeInfo.short)} goal (${a.avg7Wt} lb 7-day rolling avg)</strong>
+      </div>
+      <div style="font-size:12.5px;color:var(--text-2);margin-top:4px">
+        ${a.impliedTdee ? `Live Implied Dynamic TDEE is ${fmt(a.impliedTdee)} kcal/d.` : 'Ready to consolidate results.'} Open Goal Pivot Studio to lock in Maintenance or launch their next phase.
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-accent btn-sm" data-act="open-pivot-studio" data-id="${c.id}" data-preset="maintain">${ic('target')}Pivot to Maintenance &rarr;</button>
+    </div>
+  </div>` : '');
+
   const billTag = c.banned
     ? `<span class="tag bad" title="${esc(c.banned_reason || 'Suspended by coach')}">Banned</span>`
     : isArch
@@ -2615,6 +2804,7 @@ function viewClient(c) {
           <div class="crumb"><button data-act="overview">Clients</button> / ${esc(c.full_name)}</div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <h1>${esc(c.full_name)}</h1>
+            <span class="tag accent">${esc(gModeInfo.short)}</span>
             ${!isExp ? `<span class="tag ${isMo ? 'accent' : ''}">${isMo ? 'Monthly · $50/mo' : '8-Week · $100'}</span>` : ''}
             ${billTag}
             ${!isExp && !isArch && dLeft != null ? `<span class="tag ${dLeft <= 0 ? 'bad' : dLeft <= 14 ? 'warn' : ''}">${dLeft <= 0 ? 'Cycle ended' : dLeft + 'd left'}</span>` : ''}
@@ -2625,6 +2815,7 @@ function viewClient(c) {
       <div class="actions">
         ${isExp ? `<button class="btn btn-accent" data-act="open-manage" data-m="promote" data-id="${c.id}">${ic('ucheck')}Promote to 1-on-1 Client</button>` : ''}
         ${isArch ? `<button class="btn" data-act="open-manage" data-m="restore" data-id="${c.id}">Restore</button>` : ''}
+        ${!isArch ? `<button class="btn btn-accent" data-act="open-pivot-studio" data-id="${c.id}">${ic('target')}Pivot Goal</button>` : ''}
         ${c.email && !c.banned ? `<button class="btn" data-act="send-auto-email" data-tpl="app_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildInviteMailto(c.full_name, c.email))}">${ic('mail')}Send App Invite</button>
         <button class="btn" data-act="send-auto-email" data-tpl="password_setup" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildPasswordSetupMailto(c.full_name, c.email))}">${ic('bolt')}Send Password Setup</button>` : ''}
         <button class="btn" data-act="edit-client" data-id="${c.id}">${ic('edit')}Edit profile</button>
@@ -2634,6 +2825,7 @@ function viewClient(c) {
         <a class="btn ${isExp ? '' : 'btn-accent'}" href="client.html?client=${esc(c.slug)}">${ic('ext')}Open as client</a>
       </div>
     </div>
+    ${goalBanner}
     ${!isExp && !isArch ? cycleBanner : ''}
     <div class="tabs">
       ${[['overview','Overview'],['program',`Program Builder${a.extraLogged.length ? ` (+${a.extraLogged.length} extra)` : ''}`],['training','Training Log'],['nutrition','Nutrition & Wearables'],['supplements',`Supplements${(d.supplements?.length || 0) ? ` (${d.supplements.length})` : ''}`],['measurements','Measurements & Photos'],['messages',`Messages${uMsgCnt ? ` (${uMsgCnt} new)` : (d.messages?.length || 0) ? ` (${d.messages.length})` : ''}`]].map(([k, l]) =>
@@ -2643,9 +2835,66 @@ function viewClient(c) {
   </div>`;
 }
 
+function renderCoachGoalCard(c, a) {
+  const m = GOAL_MODES[a.goalType] || GOAL_MODES.recomp;
+  const hist = effectiveGoalHistory(c);
+  const goalWt = Number(c.targets?.weight) || null;
+  const curWt = a.avg7Wt ?? a.latestWt;
+  const startWt = a.startWt;
+  let pct = null;
+  if ((a.goalType === 'cut' || a.goalType === 'bulk') && startWt && goalWt && curWt != null && Math.abs(goalWt - startWt) >= 0.5) {
+    const raw = a.goalType === 'cut'
+      ? ((startWt - curWt) / (startWt - goalWt)) * 100
+      : ((curWt - startWt) / (goalWt - startWt)) * 100;
+    pct = Math.max(0, Math.min(100, Math.round(raw)));
+  }
+  const deltaFromStart = startWt && curWt != null ? +(curWt - startWt).toFixed(1) : null;
+  return `<div class="card card-pad" style="margin-top:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)">Active Goal Block</span>
+          <span class="tag accent">${esc(m.label)}</span>
+          ${a.goalReached ? '<span class="tag ok">Target Achieved</span>' : ''}
+        </div>
+        <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13.5px;color:var(--text-2)">
+          <span>Start: <strong class="n" style="color:var(--text)">${startWt ? `${fmt(startWt, 1)} lb` : 'N/A'}</strong></span>
+          <span>&rarr;</span>
+          <span>7d Avg: <strong class="n" style="color:var(--text)">${curWt != null ? `${fmt(curWt, 1)} lb` : 'N/A'}</strong>${deltaFromStart != null ? ` <span class="n" style="color:var(--accent)">(${deltaFromStart > 0 ? '+' : ''}${fmt(deltaFromStart, 1)} lb)</span>` : ''}</span>
+          <span>&rarr;</span>
+          <span>Target: <strong class="n" style="color:var(--text)">${goalWt ? (a.goalType === 'cut' || a.goalType === 'bulk' ? `${goalWt} lb` : `${goalWt} +- ${a.goalTol} lb`) : 'Recomp'}</strong></span>
+          <span>·</span>
+          <span>Macros: <strong class="n" style="color:var(--text)">${fmt(c.targets?.calories)} kcal / ${c.targets?.protein ?? 'N/A'}g P</strong></span>
+        </div>
+        ${pct != null ? `<div style="margin-top:10px;display:flex;align-items:center;gap:10px">
+          <div style="flex:1;height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line)"><div style="width:${pct}%;height:100%;background:var(--accent);border-radius:999px"></div></div>
+          <span class="n" style="font-size:12px;font-weight:600;color:var(--accent)">${pct}%</span>
+        </div>` : ''}
+      </div>
+      <button type="button" class="btn btn-sm btn-accent" data-act="open-pivot-studio" data-id="${c.id}">${ic('target')}Pivot Goal &amp; Macros</button>
+    </div>
+    ${hist.length ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <div style="font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);margin-bottom:8px">Completed Goal History (${hist.length})</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        ${hist.slice().reverse().slice(0, 6).map(h => {
+          const dLb = h.start_weight && h.end_weight ? +(Number(h.end_weight) - Number(h.start_weight)).toFixed(1) : null;
+          const gShort = GOAL_MODES[h.goal_type]?.short || h.goal_label || h.goal_type || 'Phase';
+          const dt = h.completed_at ? new Date(h.completed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 10px;border-radius:8px;background:var(--surface-2);font-size:12.5px">
+            <div><strong>${esc(h.phase || 'Block')} · ${esc(gShort)}</strong> <span style="color:var(--text-2)" class="n">${h.start_weight ? `${h.start_weight} lb` : ''} ${h.end_weight ? `&rarr; ${h.end_weight} lb` : ''}${dLb != null ? ` (${dLb > 0 ? '+' : ''}${dLb} lb)` : ''}</span></div>
+            <div style="display:flex;align-items:center;gap:8px"><span class="tag ${h.outcome === 'Goal Reached' ? 'ok' : ''}">${esc(h.outcome || 'Pivoted')}</span>${dt ? `<span style="color:var(--text-3);font-size:11.5px">${esc(dt)}</span>` : ''}</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>` : ''}
+  </div>`;
+}
+
 function renderClientModal() {
-  const c = S.editClient || { full_name:'', email:'', plan_type:'8_week', phase:'Phase 1', split:'Push / Pull / Legs', start_date: ymd(new Date()), weeks: 8, joint_label:'Joint comfort', targets:{ weight:180, calories:2500, protein:180, water:100, steps:10000, sleep:7.5 }, program_notes:'' };
+  const c = S.editClient || { full_name:'', email:'', plan_type:'8_week', goal_type:'recomp', phase:'Phase 1', split:'Push / Pull / Legs', start_date: ymd(new Date()), weeks: 8, joint_label:'Joint comfort', targets:{ weight:180, calories:2500, protein:180, water:100, steps:10000, sleep:7.5 }, program_notes:'' };
   const T = c.targets || {};
+  const gType = effectiveGoalType(c);
+  const sWt = effectiveStartWeight(c) ?? '';
   const avUrl = S.modalAvatar !== undefined ? S.modalAvatar : (c.avatar_url || '');
   return `<dialog class="modal" id="client-modal">
     <form id="client-form">
@@ -2663,11 +2912,13 @@ function renderClientModal() {
         <div class="modal-grid">
           <label class="field"><span>Full name</span><input name="full_name" required value="${esc(c.full_name)}" placeholder="e.g. Alex Taylor"></label>
           <label class="field"><span>Client email (for login)</span><input name="email" type="email" value="${esc(c.email || '')}" placeholder="client@example.com"></label>
-          <label class="field"><span>Plan</span><select name="plan_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);padding:0 10px;font-size:13.5px"><option value="8_week" ${c.plan_type !== 'monthly' ? 'selected' : ''}>8-Week Intensive ($100)</option><option value="monthly" ${c.plan_type === 'monthly' ? 'selected' : ''}>Monthly Membership ($50/mo)</option></select></label>
+          <label class="field"><span>Plan</span><select name="plan_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);padding:0 10px;font-size:13.5px;color:var(--text)"><option value="8_week" ${c.plan_type !== 'monthly' ? 'selected' : ''}>8-Week Intensive ($100)</option><option value="monthly" ${c.plan_type === 'monthly' ? 'selected' : ''}>Monthly Membership ($50/mo)</option></select></label>
+          <label class="field"><span>Goal mode</span><select name="goal_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);padding:0 10px;font-size:13.5px;color:var(--text)">${Object.entries(GOAL_MODES).map(([k, info]) => `<option value="${k}" ${gType === k ? 'selected' : ''}>${esc(info.label)}</option>`).join('')}</select></label>
           <label class="field"><span>Phase / Program</span><input name="phase" value="${esc(c.phase)}"></label>
           <label class="field"><span>Split</span><input name="split" value="${esc(c.split)}"></label>
           <label class="field"><span>Start date</span><input name="start_date" type="date" value="${esc(c.start_date)}"></label>
           <label class="field"><span>Weeks</span><input name="weeks" type="number" min="1" max="52" value="${c.weeks || 8}"></label>
+          <label class="field"><span>Block start weight (lb)</span><input name="start_weight" type="number" step="0.5" value="${sWt}" placeholder="Auto from 1st weigh-in"></label>
           <label class="field"><span>Goal weight (lb)</span><input name="weight" type="number" step="0.5" value="${T.weight ?? ''}"></label>
           <label class="field"><span>Calories target</span><input name="calories" type="number" value="${T.calories ?? ''}"></label>
           <label class="field"><span>Protein (g)</span><input name="protein" type="number" value="${T.protein ?? ''}"></label>
@@ -2687,6 +2938,89 @@ function renderClientModal() {
           <button type="button" class="btn" data-act="close-modal">Cancel</button>
           <button type="submit" class="btn btn-accent">Save client</button>
         </div>
+      </div>
+    </form>
+  </dialog>`;
+}
+
+function renderGoalPivotModal() {
+  const st = S.pivotStudio;
+  if (!st || !st.clientId) return '<dialog class="modal" id="goal-pivot-modal"></dialog>';
+  const c = S.allRoster.find(x => x.id === st.clientId);
+  if (!c) return '<dialog class="modal" id="goal-pivot-modal"></dialog>';
+  const a = clientAnalytics(c);
+  const curGoalKey = a.goalType;
+  const curGoalInfo = GOAL_MODES[curGoalKey] || GOAL_MODES.recomp;
+  const selKey = st.goal_type || 'maintain';
+  const selInfo = GOAL_MODES[selKey] || GOAL_MODES.recomp;
+  const isCorridor = selKey === 'maintain' || selKey === 'recomp' || selKey === 'bjj';
+  const pendingReq = effectivePendingGoalReq(c);
+  const nextPh = nextPhaseLabel(c.phase);
+  return `<dialog class="modal" id="goal-pivot-modal" style="max-width:660px;width:94vw">
+    <form id="goal-pivot-form">
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+          <div>
+            <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)">CLF Goal &amp; Macro Pivot Studio</div>
+            <h2 style="margin-top:3px">Pivot ${esc(c.full_name)}'s Protocol</h2>
+          </div>
+          <span class="tag">${esc(curGoalInfo.short)} &rarr; ${esc(selInfo.short)}</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:12px">
+          <div><div style="color:var(--text-3)">Block Start</div><strong class="n" style="font-size:14px">${a.startWt ? `${fmt(a.startWt, 1)} lb` : 'N/A'}</strong></div>
+          <div><div style="color:var(--text-3)">7-Day True Weight</div><strong class="n" style="font-size:14px">${a.avg7Wt != null ? `${fmt(a.avg7Wt, 1)} lb` : (a.latestWt ? `${fmt(a.latestWt, 1)} lb` : 'N/A')}</strong></div>
+          <div><div style="color:var(--text-3)">Weekly Pace</div><strong class="n" style="font-size:14px">${a.weeklyRateLb != null ? `${a.weeklyRateLb > 0 ? '+' : ''}${fmt(a.weeklyRateLb, 2)} lb/wk` : 'Building'}</strong></div>
+          <div><div style="color:var(--text-3)">Implied TDEE</div><strong class="n" style="font-size:14px;color:var(--accent)">${a.impliedTdee ? `${fmt(a.impliedTdee)} kcal` : `~${fmt(st.baseTdee)} est`}</strong></div>
+        </div>
+
+        ${pendingReq ? `<div style="margin-bottom:12px;padding:10px 12px;border-radius:9px;background:rgba(37,214,178,.08);border:1px solid var(--accent-line);font-size:12.5px">
+          <strong style="color:var(--accent)">Client Request:</strong> ${esc(GOAL_MODES[pendingReq.goal_type]?.label || pendingReq.goal_type)}${pendingReq.goal_weight ? ` · Target ${pendingReq.goal_weight} lb` : ''}${pendingReq.reason ? `<div style="color:var(--text-2);margin-top:3px">"${esc(pendingReq.reason)}"</div>` : ''}
+        </div>` : ''}
+
+        <div style="font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:6px">1. Select New Goal Direction (auto-calculates from ${esc(st.tdeeSource)})</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+          ${Object.entries(GOAL_MODES).map(([k, info]) => `<button type="button" class="btn btn-sm ${selKey === k ? 'btn-accent' : ''}" data-act="pivot-mode" data-v="${k}">${esc(info.short)}</button>`).join('')}
+        </div>
+        <div style="font-size:12px;color:var(--text-3);margin-bottom:12px">${esc(selInfo.cue)} (${st.kcalDelta >= 0 ? '+' : ''}${st.kcalDelta} kcal vs TDEE)</div>
+
+        <input type="hidden" name="goal_type" value="${esc(selKey)}">
+        <div class="modal-grid">
+          <label class="field"><span>${isCorridor ? 'Anchor weight (lb)' : 'New goal weight (lb)'}</span><input id="piv-weight" name="weight" type="number" step="0.5" value="${st.weight ?? ''}"></label>
+          <label class="field"><span>${isCorridor ? 'Zone corridor (+- lb)' : 'Goal buffer (+- lb)'}</span><input id="piv-tol" name="tolerance_lb" type="number" step="0.5" min="0.5" max="10" value="${st.tolerance_lb ?? 2.5}"></label>
+          <label class="field"><span>Daily calories (kcal)</span><input id="piv-cal" name="calories" type="number" step="25" required value="${st.calories ?? ''}"></label>
+          <label class="field"><span>Daily protein (g)</span><input id="piv-prot" name="protein" type="number" step="5" required value="${st.protein ?? ''}"></label>
+          <label class="field"><span>Water target (oz)</span><input id="piv-water" name="water" type="number" step="5" value="${st.water ?? 100}"></label>
+          <label class="field"><span>Daily steps</span><input id="piv-steps" name="steps" type="number" step="500" value="${st.steps ?? 8500}"></label>
+        </div>
+
+        <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);cursor:pointer">
+            <input type="checkbox" name="roll_phase" ${st.roll_phase ? 'checked' : ''}>
+            Roll training block into <strong>${esc(nextPh)} · Week 1</strong> (leave unchecked to stay in ${esc(c.phase)} · Week ${a.wk})
+          </label>
+          <button type="button" class="btn btn-sm" data-act="pivot-recalc">Reset to TDEE Math</button>
+        </div>
+
+        <label class="field" style="margin-top:8px">
+          <span>Coach note for ${esc(c.full_name)} (pinned to Train screen &amp; included in email)</span>
+          <textarea id="piv-note" name="coach_note" rows="2" style="min-height:58px">${esc(st.note || '')}</textarea>
+        </label>
+
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:12.5px;color:var(--text-2)">
+          <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+            <input type="checkbox" name="archive_history" ${st.archive_history !== false ? 'checked' : ''}>
+            Archive previous block (<strong>${esc(curGoalInfo.short)}</strong>${a.startWt ? `: ${a.startWt} lb` : ''}${a.avg7Wt != null ? ` &rarr; ${a.avg7Wt} lb` : ''}) into Goal History Ledger
+          </label>
+          ${c.email && !c.banned ? `<label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+            <input type="checkbox" name="send_email" ${st.send_email !== false ? 'checked' : ''}>
+            Pin note &amp; send branded <strong>New Goal Protocol</strong> email to ${esc(c.email)}
+          </label>` : ''}
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-act="close-pivot-studio">Cancel</button>
+        <button type="submit" class="btn btn-accent">${ic('target')}Lock In ${esc(selInfo.short)} Protocol</button>
       </div>
     </form>
   </dialog>`;
@@ -3381,7 +3715,7 @@ function render() {
     <button type="button" class="coach-tab" data-act="intake" aria-current="${S.view === 'intake'}">${ic('edit')}<span>Intake</span>${pendingCount ? `<span class="coach-tab-badge">${pendingCount}</span>` : ''}</button>
     <button type="button" class="coach-tab" data-act="automations" aria-current="${S.view === 'automations'}">${ic('bolt')}<span>Ops</span>${openLeads ? `<span class="coach-tab-badge">${openLeads}</span>` : ''}</button>
   </nav>
-  ${renderClientModal()}${renderManageModal()}${renderInstallModal()}${renderSkoolImportModal()}`;
+  ${renderClientModal()}${renderGoalPivotModal()}${renderManageModal()}${renderInstallModal()}${renderSkoolImportModal()}`;
   S.prefillChat = '';
   S.prefillNote = '';
   /* Glide only on real navigation (view, client, or tab change), never on in-place re-renders */
@@ -3391,6 +3725,34 @@ function render() {
     S._viewKey = viewKey;
     window.scrollTo(0, 0);
   }
+}
+
+function openPivotStudioForClient(clientId, presetKey) {
+  const c = S.allRoster.find(x => x.id === clientId);
+  if (!c) return;
+  const a = clientAnalytics(c);
+  const req = effectivePendingGoalReq(c);
+  const defaultMode = presetKey || req?.goal_type || (a.goalReached ? 'maintain' : (a.goalType === 'cut' ? 'maintain' : 'cut'));
+  const sug = calcGoalMacroSuggestion(c, a, defaultMode, req?.goal_type === defaultMode ? req?.goal_weight : null);
+  S.pivotStudio = {
+    clientId: c.id,
+    goal_type: defaultMode,
+    weight: sug.weight,
+    tolerance_lb: sug.tolerance_lb,
+    calories: sug.calories,
+    protein: sug.protein,
+    water: sug.water,
+    steps: sug.steps,
+    baseTdee: sug.baseTdee,
+    tdeeSource: sug.tdeeSource,
+    kcalDelta: sug.kcalDelta,
+    note: sug.note,
+    roll_phase: false,
+    archive_history: true,
+    send_email: Boolean(c.email && !c.banned),
+  };
+  render();
+  document.getElementById('goal-pivot-modal')?.showModal();
 }
 
 function setRefreshing(on) {
@@ -3478,6 +3840,10 @@ document.addEventListener('click', async e => {
     S.prefillChat = btn.dataset.chat || '';
     S.prefillNote = btn.dataset.note || '';
     S.editVideoId = null;
+    if (btn.dataset.pivot) {
+      openPivotStudioForClient(btn.dataset.cid, btn.dataset.pivot);
+      return;
+    }
     render();
     setTimeout(() => {
       const targetInput = S.tab === 'messages'
@@ -3485,6 +3851,59 @@ document.addEventListener('click', async e => {
         : document.querySelector('#note-form textarea[name="message"]');
       if (targetInput && (btn.dataset.chat || btn.dataset.note || S.tab === 'messages')) targetInput.focus();
     }, 60);
+  }
+  else if (act === 'open-pivot-studio') {
+    openPivotStudioForClient(btn.dataset.id || S.selId, btn.dataset.preset || '');
+  }
+  else if (act === 'pivot-mode' || act === 'pivot-recalc') {
+    if (!S.pivotStudio?.clientId) return;
+    const c = S.allRoster.find(x => x.id === S.pivotStudio.clientId);
+    if (!c) return;
+    const formEl = document.getElementById('goal-pivot-form');
+    if (formEl) {
+      S.pivotStudio.roll_phase = Boolean(formEl.elements.roll_phase?.checked);
+      S.pivotStudio.archive_history = Boolean(formEl.elements.archive_history?.checked);
+      if (formEl.elements.send_email) S.pivotStudio.send_email = Boolean(formEl.elements.send_email.checked);
+    }
+    const nextMode = act === 'pivot-mode' ? (btn.dataset.v || 'maintain') : S.pivotStudio.goal_type;
+    const customWt = act === 'pivot-recalc' ? Number(document.getElementById('piv-weight')?.value) || null : null;
+    const a = clientAnalytics(c);
+    const sug = calcGoalMacroSuggestion(c, a, nextMode, customWt);
+    Object.assign(S.pivotStudio, {
+      goal_type: nextMode,
+      weight: sug.weight,
+      tolerance_lb: sug.tolerance_lb,
+      calories: sug.calories,
+      protein: sug.protein,
+      water: sug.water,
+      steps: sug.steps,
+      baseTdee: sug.baseTdee,
+      tdeeSource: sug.tdeeSource,
+      kcalDelta: sug.kcalDelta,
+      note: sug.note,
+    });
+    render();
+    document.getElementById('goal-pivot-modal')?.showModal();
+  }
+  else if (act === 'close-pivot-studio') {
+    document.getElementById('goal-pivot-modal')?.close();
+    S.pivotStudio = null;
+  }
+  else if (act === 'dismiss-goal-req') {
+    const c = S.allRoster.find(x => x.id === btn.dataset.id);
+    if (!c) return;
+    c.pending_goal_request = null;
+    if (c.targets?.pending_goal_request) delete c.targets.pending_goal_request;
+    if (S.mode !== 'demo') {
+      const nextTargets = { ...(c.targets || {}) };
+      delete nextTargets.pending_goal_request;
+      const { error } = await sb.from('clients').update({ pending_goal_request: null, targets: nextTargets }).eq('id', c.id);
+      if (error && /pending_goal_request/i.test(error.message || '')) {
+        await sb.from('clients').update({ targets: nextTargets }).eq('id', c.id);
+      }
+    }
+    toast('Goal request dismissed');
+    render();
   }
   else if (act === 'install-pwa') {
     if (deferredCoachInstall) {
@@ -4260,12 +4679,27 @@ document.addEventListener('submit', async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     const slug = f.full_name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client-' + Date.now();
+    const gMode = GOAL_MODES[f.goal_type] ? f.goal_type : 'recomp';
+    const sWt = Number(f.start_weight) || effectiveStartWeight(S.editClient) || null;
+    const prevTargets = S.editClient?.targets || {};
     const payload = {
       full_name: f.full_name.trim(), email: f.email.trim() || null,
       plan_type: f.plan_type === 'monthly' ? 'monthly' : '8_week',
+      goal_type: gMode,
+      start_weight: sWt,
       phase: f.phase.trim() || 'Phase 1', split: f.split.trim() || 'Full Body',
       start_date: f.start_date || ymd(new Date()), weeks: Number(f.weeks) || 8,
-      targets: { weight: Number(f.weight) || null, calories: Number(f.calories) || null, protein: Number(f.protein) || null, water: Number(f.water) || null, steps: Number(f.steps) || null, sleep: Number(f.sleep) || null },
+      targets: {
+        ...prevTargets,
+        weight: Number(f.weight) || null,
+        calories: Number(f.calories) || null,
+        protein: Number(f.protein) || null,
+        water: Number(f.water) || null,
+        steps: Number(f.steps) || null,
+        sleep: Number(f.sleep) || null,
+        goal_type: gMode,
+        start_weight: sWt,
+      },
       program_notes: f.program_notes.trim(),
     };
     if (S.modalAvatar !== undefined) {
@@ -4286,19 +4720,144 @@ document.addEventListener('submit', async e => {
     let error;
     if (S.editClient?.id) {
       ({ error } = await sb.from('clients').update(payload).eq('id', S.editClient.id));
-      if (error && /avatar_url/i.test(error.message || '')) {
-        const { avatar_url, ...rest } = payload;
+      if (error && /avatar_url|goal_type|start_weight/i.test(error.message || '')) {
+        const { avatar_url, goal_type, start_weight, ...rest } = payload;
         ({ error } = await sb.from('clients').update(rest).eq('id', S.editClient.id));
       }
     } else {
       ({ error } = await sb.from('clients').insert({ coach_id: effectiveCoachId(), slug, ...payload }));
-      if (error && /avatar_url/i.test(error.message || '')) {
-        const { avatar_url, ...rest } = payload;
+      if (error && /avatar_url|goal_type|start_weight/i.test(error.message || '')) {
+        const { avatar_url, goal_type, start_weight, ...rest } = payload;
         ({ error } = await sb.from('clients').insert({ coach_id: effectiveCoachId(), slug, ...rest }));
       }
     }
     if (error) toast('Save failed: ' + error.message);
     else { toast(S.editClient?.id ? 'Client updated' : 'Client added'); await fetchAll(); }
+  }
+  if (e.target.id === 'goal-pivot-form') {
+    e.preventDefault();
+    const st = S.pivotStudio;
+    const c = st ? S.allRoster.find(x => x.id === st.clientId) : null;
+    if (!c) return;
+    const f = Object.fromEntries(new FormData(e.target));
+    const a = clientAnalytics(c);
+    const nextGoalKey = GOAL_MODES[f.goal_type] ? f.goal_type : 'maintain';
+    const nextGoalInfo = GOAL_MODES[nextGoalKey];
+    const rollPhase = Boolean(e.target.elements.roll_phase?.checked);
+    const archiveHist = Boolean(e.target.elements.archive_history?.checked);
+    const sendEmail = Boolean(e.target.elements.send_email?.checked);
+    const noteTxt = String(f.coach_note || '').trim();
+    const curWt = a.avg7Wt ?? a.latestWt ?? a.startWt ?? Number(c.targets?.weight) ?? null;
+    const newGoalWt = Number(f.weight) || null;
+    const newTol = Number(f.tolerance_lb) || nextGoalInfo.tol || 2.5;
+    const newCal = Number(f.calories) || null;
+    const newProt = Number(f.protein) || null;
+    const newWater = Number(f.water) || 100;
+    const newSteps = Number(f.steps) || 8500;
+    const todayStr = ymd(new Date());
+    const nowIso = new Date().toISOString();
+
+    const nextHistory = [...effectiveGoalHistory(c)];
+    if (archiveHist) {
+      nextHistory.push({
+        phase: c.phase || 'Phase 1',
+        goal_type: a.goalType,
+        goal_label: GOAL_MODES[a.goalType]?.short || 'Block',
+        start_weight: a.startWt || null,
+        end_weight: curWt,
+        goal_weight: Number(c.targets?.weight) || null,
+        outcome: a.goalReached ? 'Goal Reached' : 'Pivoted',
+        completed_at: nowIso,
+      });
+    }
+
+    const finalPhase = rollPhase ? nextPhaseLabel(c.phase) : c.phase;
+    const nextTargets = {
+      ...(c.targets || {}),
+      weight: newGoalWt,
+      calories: newCal,
+      protein: newProt,
+      water: newWater,
+      steps: newSteps,
+      sleep: Number(c.targets?.sleep) || 7.5,
+      goal_type: nextGoalKey,
+      start_weight: curWt,
+      tolerance_lb: newTol,
+      goal_history: nextHistory,
+    };
+    delete nextTargets.pending_goal_request;
+
+    const upPayload = {
+      goal_type: nextGoalKey,
+      start_weight: curWt,
+      goal_tolerance_lb: newTol,
+      goal_updated_at: nowIso,
+      goal_history: nextHistory,
+      pending_goal_request: null,
+      targets: nextTargets,
+      updated_at: nowIso,
+    };
+    if (rollPhase) {
+      upPayload.phase = finalPhase;
+      upPayload.start_date = todayStr;
+      upPayload.renewal_notified_at = null;
+      upPayload.expired_notified_at = null;
+    }
+
+    document.getElementById('goal-pivot-modal')?.close();
+    S.pivotStudio = null;
+
+    if (S.mode === 'demo') {
+      Object.assign(c, upPayload);
+      if (noteTxt && S.data[c.id]) {
+        S.data[c.id].notes.forEach(n => { n.pinned = false; });
+        S.data[c.id].notes.unshift({ id: 'dn-' + Date.now(), client_id: c.id, message: noteTxt, pinned: true, created_at: nowIso });
+      }
+      toast(`Locked in ${nextGoalInfo.short} protocol for ${c.full_name} (demo)`);
+      render();
+      return;
+    }
+
+    let { error } = await sb.from('clients').update(upPayload).eq('id', c.id);
+    if (error && /goal_type|start_weight|goal_tolerance_lb|goal_updated_at|goal_history|pending_goal_request/i.test(error.message || '')) {
+      const { goal_type, start_weight, goal_tolerance_lb, goal_updated_at, goal_history, pending_goal_request, ...legacyUp } = upPayload;
+      ({ error } = await sb.from('clients').update(legacyUp).eq('id', c.id));
+    }
+    if (error) {
+      toast('Goal pivot failed: ' + error.message);
+      return;
+    }
+
+    if (noteTxt) {
+      await sb.from('coach_notes').update({ pinned: false }).eq('client_id', c.id);
+      await sb.from('coach_notes').insert({ client_id: c.id, coach_id: effectiveCoachId(), message: noteTxt, pinned: true });
+    }
+
+    const isCorridor = nextGoalKey === 'maintain' || nextGoalKey === 'recomp' || nextGoalKey === 'bjj';
+    const wtSummary = newGoalWt
+      ? (isCorridor ? `${newGoalWt} lb (+- ${newTol} lb zone)` : `${newGoalWt} lb target`)
+      : nextGoalInfo.short;
+
+    if (sendEmail && c.email && !c.banned) {
+      await sendCoachAutomation({
+        action: 'coach_send_email',
+        template: 'goal_pivoted',
+        to: c.email,
+        name: c.full_name,
+        phase: finalPhase,
+        goal_label: nextGoalInfo.label,
+        weight_summary: wtSummary,
+        calories: newCal ? String(newCal) : '',
+        protein: newProt ? String(newProt) : '',
+        water: newWater ? String(newWater) : '',
+        steps: newSteps ? String(newSteps) : '',
+        message: noteTxt,
+        label: 'New Goal Protocol Email',
+      }, '');
+    } else {
+      toast(`Locked in ${nextGoalInfo.short} protocol for ${c.full_name}`);
+    }
+    await fetchAll();
   }
   if (e.target.id === 'vault-settings-form') {
     e.preventDefault();

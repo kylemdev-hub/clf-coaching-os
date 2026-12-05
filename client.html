@@ -543,6 +543,7 @@ const ICONS = {
   x: '<path d="M18 6L6 18M6 6l12 12"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
@@ -1836,7 +1837,10 @@ function computeProtocolIntel() {
 
   // True 7-Day Rolling Weight Trend + Weekly Velocity + Goal ETA
   const wtRows = allChks.filter(x => x.weight != null && Number(x.weight) > 40);
-  let avg7Wt = null, weeklyRateLb = null, goalEtaText = 'Log 4+ weigh-ins to forecast', impliedTdee = null;
+  const gType = clientGoalType(c, wtRows);
+  const startWt = clientStartWeight(c, wtRows);
+  const goalTol = Number(c?.goal_tolerance_lb ?? T.tolerance_lb) || (gType === 'cut' || gType === 'bulk' ? 1.0 : 2.5);
+  let avg7Wt = null, weeklyRateLb = null, goalEtaText = 'Log 4+ weigh-ins to forecast', impliedTdee = null, goalReached = false;
   if (wtRows.length) {
     const lastDateMs = parseYmd(wtRows[wtRows.length - 1].date).getTime();
     const last7 = wtRows.filter(x => (lastDateMs - parseYmd(x.date).getTime()) <= 6 * DAY_MS);
@@ -1859,16 +1863,41 @@ function computeProtocolIntel() {
     const goalWt = Number(T.weight) || null;
     if (goalWt && avg7Wt != null) {
       const diffToGoal = +(goalWt - avg7Wt).toFixed(1);
-      if (Math.abs(diffToGoal) <= 1.0) {
-        goalEtaText = `At Goal Zone (${goalWt} lb)`;
-      } else if (weeklyRateLb != null && ((diffToGoal < 0 && weeklyRateLb < -0.15) || (diffToGoal > 0 && weeklyRateLb > 0.15))) {
-        const wksLeft = Math.min(52, Math.abs(diffToGoal / weeklyRateLb));
-        const etaDate = new Date(Date.now() + wksLeft * 7 * DAY_MS);
-        const etaLbl = etaDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        goalEtaText = `~${wksLeft.toFixed(1)} wks (Est. ${etaLbl})`;
-      } else if (weeklyRateLb != null) {
-        goalEtaText = `${Math.abs(diffToGoal).toFixed(1)} lb to ${goalWt} lb goal`;
+      if (gType === 'cut') {
+        if (avg7Wt <= goalWt + 0.5) {
+          goalReached = true;
+          goalEtaText = `Goal Reached (${avg7Wt} lb)`;
+        } else if (weeklyRateLb != null && weeklyRateLb < -0.15) {
+          const wksLeft = Math.min(52, Math.abs(diffToGoal / weeklyRateLb));
+          const etaDate = new Date(Date.now() + wksLeft * 7 * DAY_MS);
+          const etaLbl = etaDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          goalEtaText = `~${wksLeft.toFixed(1)} wks (Est. ${etaLbl})`;
+        } else {
+          goalEtaText = `${Math.abs(diffToGoal).toFixed(1)} lb to ${goalWt} lb goal`;
+        }
+      } else if (gType === 'bulk') {
+        if (avg7Wt >= goalWt - 0.5) {
+          goalReached = true;
+          goalEtaText = `Goal Reached (${avg7Wt} lb)`;
+        } else if (weeklyRateLb != null && weeklyRateLb > 0.15) {
+          const wksLeft = Math.min(52, Math.abs(diffToGoal / weeklyRateLb));
+          const etaDate = new Date(Date.now() + wksLeft * 7 * DAY_MS);
+          const etaLbl = etaDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          goalEtaText = `~${wksLeft.toFixed(1)} wks (Est. ${etaLbl})`;
+        } else {
+          goalEtaText = `+${Math.abs(diffToGoal).toFixed(1)} lb to ${goalWt} lb goal`;
+        }
+      } else {
+        if (Math.abs(diffToGoal) <= goalTol) {
+          goalEtaText = `In Zone (${goalWt} +- ${goalTol} lb)`;
+        } else if (avg7Wt > goalWt) {
+          goalEtaText = `+${(avg7Wt - goalWt).toFixed(1)} lb above zone`;
+        } else {
+          goalEtaText = `${(goalWt - avg7Wt).toFixed(1)} lb below zone`;
+        }
       }
+    } else if (!goalWt) {
+      goalEtaText = `${CLIENT_GOAL_MODES[gType]?.short || 'Recomp'} Mode`;
     }
 
     // Dynamic Implied Real-World TDEE (from 14d avg intake - true tissue delta)
@@ -1911,6 +1940,10 @@ function computeProtocolIntel() {
     avg7Wt,
     weeklyRateLb,
     goalEtaText,
+    goalReached,
+    goalType: gType,
+    startWt,
+    goalTol,
     impliedTdee,
     curTonnage: Math.round(curTonnage),
     tonDeltaPct,
@@ -1918,6 +1951,45 @@ function computeProtocolIntel() {
     avgSteps,
     activeBurn,
   };
+}
+
+const CLIENT_GOAL_MODES = {
+  cut: { label: 'Fat Loss (Cut)', short: 'Fat Loss', desc: 'Drop body fat at a sustainable ~0.5% to 1.0% weekly pace while keeping compound strength high.' },
+  maintain: { label: 'Maintenance / Reverse', short: 'Maintenance', desc: 'Hold your weight steady inside a +- 2.5 lb corridor at your real-world maintenance calories.' },
+  recomp: { label: 'Muscle & Recomp', short: 'Muscle & Recomp', desc: 'Build lean muscle and progressive overload near maintenance while tightening waist measurements.' },
+  bulk: { label: 'Lean Bulk', short: 'Lean Bulk', desc: 'Controlled ~250 kcal daily surplus to maximize muscle and strength gains with minimal fat spillover.' },
+  bjj: { label: 'Joint-Safe / BJJ & Performance', short: 'BJJ / Performance', desc: 'Fuel mat stamina, joint recovery, and competition weigh-in readiness.' },
+};
+
+function clientGoalType(c, wtRowsOpt) {
+  const raw = String(c?.goal_type || c?.targets?.goal_type || c?.signup_goal || '').toLowerCase().trim();
+  if (CLIENT_GOAL_MODES[raw]) return raw;
+  const gWt = Number(c?.targets?.weight) || null;
+  const sWt = clientStartWeight(c, wtRowsOpt);
+  if (gWt && sWt) {
+    if (gWt < sWt - 1.5) return 'cut';
+    if (gWt > sWt + 1.5) return 'bulk';
+  }
+  return 'recomp';
+}
+
+function clientStartWeight(c, wtRowsOpt) {
+  const explicit = Number(c?.start_weight ?? c?.targets?.start_weight);
+  if (explicit && explicit > 40) return +explicit.toFixed(1);
+  const rows = wtRowsOpt || Object.values(S.checkins || {}).sort((a, b) => a.date.localeCompare(b.date)).filter(x => x.weight != null && Number(x.weight) > 40);
+  if (rows.length) return +Number(rows[0].weight).toFixed(1);
+  return null;
+}
+
+function clientGoalHistory(c) {
+  if (Array.isArray(c?.goal_history) && c.goal_history.length) return c.goal_history;
+  if (Array.isArray(c?.targets?.goal_history) && c.targets.goal_history.length) return c.targets.goal_history;
+  return [];
+}
+
+function clientPendingGoalReq(c) {
+  const r = c?.pending_goal_request || c?.targets?.pending_goal_request || null;
+  return r && typeof r === 'object' && r.goal_type ? r : null;
 }
 
 function downloadSuppIcs(supp) {
@@ -4094,8 +4166,8 @@ function renderProtocolIntelSection() {
       </div>
       <div class="intel-tile">
         <div class="intel-tile-k">Goal Forecast</div>
-        <div class="intel-tile-v num" style="font-size:15.5px">${esc(intel.goalEtaText)}</div>
-        <div class="intel-tile-s">Target: ${c.targets?.weight ? `${c.targets.weight} lb` : 'Recomp'}</div>
+        <div class="intel-tile-v num" style="font-size:15.5px;${intel.goalReached ? 'color:var(--accent)' : ''}">${esc(intel.goalEtaText)}</div>
+        <div class="intel-tile-s">${esc(CLIENT_GOAL_MODES[intel.goalType]?.short || 'Recomp')}${c.targets?.weight ? ` · ${c.targets.weight} lb` : ''}</div>
       </div>
       <div class="intel-tile">
         <div class="intel-tile-k">Wk ${S.week} Tonnage</div>
@@ -4112,6 +4184,81 @@ function renderProtocolIntelSection() {
       <span style="font-size:11.5px;color:var(--text-3);line-height:1.35">Informational fitness metrics only, not medical advice.</span>
       <button type="button" class="link-btn" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px" data-act="open-sources">${ic('info')}Scientific Sources &amp; Disclaimer &rarr;</button>
     </div>
+  </div>`;
+}
+
+function renderClientGoalSection() {
+  const c = S.client;
+  if (!c) return '';
+  const intel = computeProtocolIntel();
+  const gInfo = CLIENT_GOAL_MODES[intel.goalType] || CLIENT_GOAL_MODES.recomp;
+  const isExp = isExplorerAccount();
+  const pendingReq = clientPendingGoalReq(c);
+  const hist = clientGoalHistory(c);
+  const goalWt = Number(c.targets?.weight) || null;
+  const curWt = intel.avg7Wt ?? (intel.latestChk?.weight != null ? Number(intel.latestChk.weight) : null);
+  const startWt = intel.startWt;
+  let pct = null;
+  if ((intel.goalType === 'cut' || intel.goalType === 'bulk') && startWt && goalWt && curWt != null && Math.abs(goalWt - startWt) >= 0.5) {
+    const raw = intel.goalType === 'cut'
+      ? ((startWt - curWt) / (startWt - goalWt)) * 100
+      : ((curWt - startWt) / (goalWt - startWt)) * 100;
+    pct = Math.max(0, Math.min(100, Math.round(raw)));
+  }
+  const deltaStart = startWt && curWt != null ? +(curWt - startWt).toFixed(1) : null;
+
+  const milestoneBanner = !isExp && !pendingReq && intel.goalReached && (intel.goalType === 'cut' || intel.goalType === 'bulk')
+    ? `<div class="card" style="margin-top:14px;padding:15px 16px;border-color:var(--accent-line);background:rgba(37,214,178,.07)">
+        <div style="font-size:11px;font-weight:700;color:var(--accent);letter-spacing:.06em;text-transform:uppercase">Goal Milestone Reached</div>
+        <div style="font-weight:600;font-size:15.5px;margin-top:3px">You hit your ${goalWt} lb ${esc(gInfo.short)} goal (${fmt(intel.avg7Wt, 1)} lb 7-day average)!</div>
+        <div style="font-size:13px;color:var(--text-2);margin-top:4px;line-height:1.5">
+          Incredible execution. Coach Kyle has been alerted so you can consolidate at Maintenance${intel.impliedTdee ? ` (~${fmt(intel.impliedTdee)} kcal est. TDEE)` : ''} or set your next phase target.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" style="margin-top:10px" data-act="open-goal-sheet" data-preset="maintain">${ic('target')}Choose Next Goal &amp; Notify Coach Kyle</button>
+      </div>`
+    : '';
+
+  return `${milestoneBanner}
+  <div class="card" style="margin-top:14px;padding:15px 16px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)">Active Goal</span>
+          <span class="bio-pill" style="border-color:var(--accent-line);color:var(--accent)"><b>${esc(gInfo.label)}</b></span>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:var(--text-2)">
+          ${startWt ? `<span>Start <b class="num" style="color:var(--text)">${fmt(startWt, 1)} lb</b> &rarr;</span>` : ''}
+          <span>7d Avg <b class="num" style="color:var(--text)">${curWt != null ? `${fmt(curWt, 1)} lb` : 'N/A'}</b>${deltaStart != null ? ` <span class="num" style="color:var(--accent)">(${deltaStart > 0 ? '+' : ''}${fmt(deltaStart, 1)} lb)</span>` : ''}</span>
+          ${goalWt ? `<span>&rarr; ${intel.goalType === 'cut' || intel.goalType === 'bulk' ? `Goal <b class="num" style="color:var(--text)">${goalWt} lb</b>` : `Zone <b class="num" style="color:var(--text)">${goalWt} +- ${intel.goalTol} lb</b>`}</span>` : ''}
+        </div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" data-act="open-goal-sheet">${ic('target')}${isExp ? 'Switch Goal' : (pendingReq ? 'Update Request' : 'Request Goal Pivot')}</button>
+    </div>
+
+    ${pct != null ? `<div style="margin-top:10px;display:flex;align-items:center;gap:10px">
+      <div style="flex:1;height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line)"><div style="width:${pct}%;height:100%;background:var(--accent);border-radius:999px"></div></div>
+      <span class="num" style="font-size:12px;font-weight:600;color:var(--accent)">${pct}%</span>
+    </div>` : ''}
+
+    ${pendingReq ? `<div style="margin-top:11px;padding:9px 11px;border-radius:9px;background:rgba(37,214,178,.07);border:1px solid var(--accent-line);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px">
+      <div><strong style="color:var(--accent)">Pivot Requested:</strong> ${esc(CLIENT_GOAL_MODES[pendingReq.goal_type]?.label || pendingReq.goal_type)}${pendingReq.goal_weight ? ` (${pendingReq.goal_weight} lb)` : ''} · Awaiting Coach Kyle's macro review</div>
+      <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="cancel-goal-req">Cancel</button>
+    </div>` : ''}
+
+    ${hist.length ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);margin-bottom:6px">Completed Goal Milestones (${hist.length})</div>
+      <div style="display:flex;flex-direction:column;gap:5px">
+        ${hist.slice().reverse().slice(0, 4).map(h => {
+          const dLb = h.start_weight && h.end_weight ? +(Number(h.end_weight) - Number(h.start_weight)).toFixed(1) : null;
+          const gShort = CLIENT_GOAL_MODES[h.goal_type]?.short || h.goal_label || 'Phase';
+          const dt = h.completed_at ? new Date(h.completed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
+            <div><b>${esc(h.phase || 'Block')} · ${esc(gShort)}</b> <span class="num" style="color:var(--text-2)">${h.start_weight ? `${h.start_weight} lb` : ''} ${h.end_weight ? `&rarr; ${h.end_weight} lb` : ''}${dLb != null ? ` (${dLb > 0 ? '+' : ''}${dLb} lb)` : ''}</span></div>
+            <span style="font-size:11.5px;color:${h.outcome === 'Goal Reached' ? 'var(--accent)' : 'var(--text-3)'};font-weight:600">${esc(h.outcome || 'Completed')}${dt ? ` · ${esc(dt)}` : ''}</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>` : ''}
   </div>`;
 }
 
@@ -4440,6 +4587,7 @@ function viewProgress() {
     <p class="lede">${Object.keys(S.checkins).length} check-ins logged · ${Object.values(S.setsMap).filter(r => r.done).length} sets completed</p>
 
     ${renderProtocolIntelSection()}
+    ${renderClientGoalSection()}
 
     <div class="section-label" id="traj-top" style="flex-wrap:wrap;gap:8px">
       <span>Strength trajectory</span>
@@ -4906,6 +5054,14 @@ function renderSettingsSheet() {
           <div id="profile-avatar-status" class="avatar-status"></div>
         </div>
       </div>
+      <div style="margin-top:10px;padding:11px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)">Active Goal</div>
+          <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-top:2px">${esc(CLIENT_GOAL_MODES[clientGoalType(c)]?.label || 'Muscle & Recomp')}${c?.targets?.weight ? ` · <span class="num">${c.targets.weight} lb</span>` : ''}</div>
+          <div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${isExplorerAccount() ? 'Explorer accounts can test-drive any goal mode.' : (clientPendingGoalReq(c) ? 'Goal pivot request sent to Coach Kyle.' : 'Need to shift into Maintenance, Cut, or Bulk?')}</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="open-goal-sheet">${ic('target')}${isExplorerAccount() ? 'Switch Goal' : 'Request Pivot'}</button>
+      </div>
       ${S.isCoach ? `<div class="profile-photo-card" style="margin-top:10px">
         <div class="profile-photo-av" id="coach-own-avatar-preview">
           <img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'">
@@ -5182,6 +5338,8 @@ function render(isTabSwitch = false) {
     if (sub) sub.textContent = subLabel;
     const hHost = document.getElementById('health-optin-host');
     if (hHost) hHost.innerHTML = renderHealthOptInModal();
+    const gHost = document.getElementById('goal-sheet-host');
+    if (gHost && !document.getElementById('goal-pivot-sheet')?.open) gHost.innerHTML = renderGoalPivotSheet();
     updateChip();
   } else {
     root.dataset.cid = String(c.id);
@@ -5236,6 +5394,7 @@ function render(isTabSwitch = false) {
         <button class="tab" data-act="tab" data-v="chat" aria-current="${S.tab === 'chat' ? 'page' : 'false'}">${ic('chat')}Chat${chatBadgeHtml}</button>
       </nav>
       ${renderSettingsSheet()}
+      <div id="goal-sheet-host">${renderGoalPivotSheet()}</div>
       ${renderSourcesSheet()}
       ${renderFutureWeekModal()}
     `;
@@ -5243,6 +5402,60 @@ function render(isTabSwitch = false) {
   }
   const cl = document.getElementById('chat-list');
   if (cl) cl.scrollTop = cl.scrollHeight;
+}
+
+function renderGoalPivotSheet() {
+  const c = S.client;
+  if (!c) return '';
+  const isExp = isExplorerAccount();
+  const intel = computeProtocolIntel();
+  const pendingReq = clientPendingGoalReq(c);
+  const selKey = S.goalSheetMode || pendingReq?.goal_type || (intel.goalReached ? 'maintain' : clientGoalType(c));
+  const selInfo = CLIENT_GOAL_MODES[selKey] || CLIENT_GOAL_MODES.recomp;
+  const curWt = intel.avg7Wt ?? (intel.latestChk?.weight != null ? Number(intel.latestChk.weight) : Number(c.targets?.weight) || 180);
+  const defaultGoalWt = pendingReq?.goal_type === selKey && pendingReq?.goal_weight
+    ? pendingReq.goal_weight
+    : selKey === 'maintain' || selKey === 'recomp' || selKey === 'bjj'
+      ? Math.round(curWt * 2) / 2
+      : selKey === 'cut'
+        ? Math.max(95, Math.round((curWt - 10) * 2) / 2)
+        : Math.round((curWt + 8) * 2) / 2;
+
+  return `<dialog class="sheet" id="goal-pivot-sheet">
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <div class="sheet-head">
+        <h2>${isExp ? 'Switch Explorer Goal' : 'Request Goal Pivot'}</h2>
+        <button type="button" class="icon-btn" data-act="close-goal-sheet">${ic('x')}</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--text-2);margin:0 0 12px;line-height:1.5">
+        ${isExp
+          ? 'Test-drive how CLF Protocol adjusts daily calorie, protein, hydration, and step targets across each training mode.'
+          : 'Select the goal direction you want to transition into. Coach Kyle will review your rolling 7-day weight trend and Implied TDEE before locking in updated macros.'}
+      </p>
+      <form id="client-goal-form" style="display:flex;flex-direction:column;gap:12px">
+        <input type="hidden" name="goal_type" value="${esc(selKey)}">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+          ${Object.entries(CLIENT_GOAL_MODES).map(([k, info]) => `<button type="button" class="goal-pill" data-act="goal-sheet-mode" data-v="${k}" aria-pressed="${selKey === k}" style="text-align:left;padding:9px 11px">${esc(info.short)}</button>`).join('')}
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;color:var(--text-2);line-height:1.45">
+          <b style="color:var(--accent)">${esc(selInfo.label)}:</b> ${esc(selInfo.desc)}
+        </div>
+        <label style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--text-2)">
+          <span>${selKey === 'maintain' || selKey === 'recomp' || selKey === 'bjj' ? 'Target anchor weight (lb)' : 'Target goal weight (lb)'}</span>
+          <input name="goal_weight" type="number" step="0.5" min="75" max="450" value="${defaultGoalWt}" style="height:40px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:0 12px;font-size:14px">
+        </label>
+        ${!isExp ? `<label style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--text-2)">
+          <span>Context or timeline for Coach Kyle (optional)</span>
+          <textarea name="reason" rows="2" maxlength="320" placeholder="e.g. Hit my cut goal, ready to maintain through next month or prep for BJJ comp…" style="border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);padding:9px 12px;font-size:13px;resize:vertical">${esc(pendingReq?.reason || '')}</textarea>
+        </label>` : ''}
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:2px">
+          <button type="button" class="btn btn-secondary btn-sm" data-act="close-goal-sheet">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" ${S.savingGoalAction ? 'disabled' : ''}>${S.savingGoalAction ? 'Saving…' : (isExp ? 'Apply Explorer Goal' : 'Send Pivot Request to Kyle')}</button>
+        </div>
+      </form>
+    </div>
+  </dialog>`;
 }
 
 /* ------------------------------------------------------------------ *
@@ -5289,7 +5502,7 @@ document.addEventListener('cancel', e => {
 }, true);
 
 document.addEventListener('click', async e => {
-  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet')) {
+  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet' || e.target.id === 'goal-pivot-sheet')) {
     e.target.close();
     return;
   }
@@ -5306,6 +5519,39 @@ document.addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act, v = btn.dataset.v;
+  if (act === 'open-goal-sheet') {
+    const setSh = document.getElementById('settings-sheet');
+    if (setSh?.open) setSh.close();
+    const intel = computeProtocolIntel();
+    const pendingReq = clientPendingGoalReq(S.client);
+    S.goalSheetMode = btn.dataset.preset || pendingReq?.goal_type || (intel.goalReached ? 'maintain' : clientGoalType(S.client));
+    const gHost = document.getElementById('goal-sheet-host');
+    if (gHost) gHost.innerHTML = renderGoalPivotSheet();
+    document.getElementById('goal-pivot-sheet')?.showModal();
+    return;
+  }
+  if (act === 'close-goal-sheet') {
+    document.getElementById('goal-pivot-sheet')?.close();
+    return;
+  }
+  if (act === 'goal-sheet-mode') {
+    S.goalSheetMode = v || 'recomp';
+    const gHost = document.getElementById('goal-sheet-host');
+    if (gHost) gHost.innerHTML = renderGoalPivotSheet();
+    document.getElementById('goal-pivot-sheet')?.showModal();
+    return;
+  }
+  if (act === 'cancel-goal-req') {
+    if (!S.client) return;
+    S.client.pending_goal_request = null;
+    if (S.client.targets?.pending_goal_request) delete S.client.targets.pending_goal_request;
+    if (S.mode === 'app' && sb) {
+      try { await sb.rpc('submit_client_goal_action', { p_goal_type: 'recomp', p_clear: true }); } catch (_) {}
+    }
+    toast('Goal pivot request canceled');
+    render();
+    return;
+  }
   if (act === 'open-sources') {
     const setSh = document.getElementById('settings-sheet');
     if (setSh?.open) setSh.close();
@@ -6275,6 +6521,88 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'meas-form') {
     e.preventDefault();
     await saveMeasurement(e.target);
+  }
+  if (e.target.id === 'client-goal-form') {
+    e.preventDefault();
+    if (!S.client || S.savingGoalAction) return;
+    const gKey = CLIENT_GOAL_MODES[e.target.elements.goal_type?.value] ? e.target.elements.goal_type.value : 'recomp';
+    const gInfo = CLIENT_GOAL_MODES[gKey];
+    const gWtRaw = Number(e.target.elements.goal_weight?.value);
+    const gWt = Number.isFinite(gWtRaw) && gWtRaw >= 70 && gWtRaw <= 500 ? Math.round(gWtRaw * 2) / 2 : null;
+    const reason = String(e.target.elements.reason?.value || '').trim().slice(0, 320);
+    const isExp = isExplorerAccount();
+    const intel = computeProtocolIntel();
+    const refWt = intel.avg7Wt ?? (intel.latestChk?.weight != null ? Number(intel.latestChk.weight) : Number(S.client.targets?.weight) || 180);
+
+    const applyLocalExplorerGoal = () => {
+      const calMap = { cut: -450, maintain: 0, recomp: -150, bulk: 250, bjj: 50 };
+      const protMap = { cut: 1.0, maintain: 0.9, recomp: 1.0, bulk: 0.9, bjj: 1.0 };
+      const stepMap = { cut: 10000, maintain: 8500, recomp: 9000, bulk: 8000, bjj: 8500 };
+      const cal = Math.max(1350, Math.round((refWt * 14.5 + (calMap[gKey] || 0)) / 25) * 25);
+      const prot = Math.round(((gKey === 'cut' || gKey === 'bjj') && gWt ? gWt : refWt) * (protMap[gKey] || 1.0));
+      const tol = gKey === 'maintain' || gKey === 'recomp' || gKey === 'bjj' ? 2.5 : 1.0;
+      S.client.goal_type = gKey;
+      S.client.signup_goal = gKey;
+      S.client.start_weight = refWt;
+      S.client.goal_tolerance_lb = tol;
+      S.client.targets = {
+        ...(S.client.targets || {}),
+        weight: gWt || Math.round(refWt * 2) / 2,
+        calories: cal,
+        protein: prot,
+        water: gKey === 'bjj' ? 110 : gKey === 'bulk' ? 105 : 100,
+        steps: stepMap[gKey] || 8500,
+        goal_type: gKey,
+        start_weight: refWt,
+        tolerance_lb: tol,
+      };
+    };
+
+    S.savingGoalAction = true;
+    try {
+      if (S.mode === 'demo' || !sb) {
+        if (isExp) {
+          applyLocalExplorerGoal();
+          toast(`Switched Explorer goal to ${gInfo.short}`);
+        } else {
+          S.client.pending_goal_request = { goal_type: gKey, goal_weight: gWt, reason, requested_at: new Date().toISOString() };
+          toast('Goal pivot request sent to Coach Kyle (demo)');
+        }
+      } else {
+        const { data, error } = await sb.rpc('submit_client_goal_action', {
+          p_goal_type: gKey,
+          p_goal_weight: gWt,
+          p_reason: reason || null,
+          p_clear: false,
+        });
+        if (!error && data?.ok) {
+          if (data.mode === 'applied_explorer') {
+            S.client.goal_type = data.goal_type || gKey;
+            S.client.signup_goal = data.goal_type || gKey;
+            S.client.start_weight = data.start_weight ?? refWt;
+            S.client.goal_tolerance_lb = data.goal_tolerance_lb ?? 2.5;
+            if (data.targets) S.client.targets = data.targets;
+            toast(`Switched Explorer goal to ${gInfo.short}`);
+          } else {
+            S.client.pending_goal_request = data.pending_goal_request || { goal_type: gKey, goal_weight: gWt, reason, requested_at: new Date().toISOString() };
+            await fetchClientData(S.client.id);
+            toast('Goal pivot request sent to Coach Kyle!');
+          }
+        } else if (isExp) {
+          applyLocalExplorerGoal();
+          toast(`Switched Explorer goal to ${gInfo.short}`);
+        } else {
+          // Graceful fallback if SQL migration has not been run yet
+          S.client.pending_goal_request = { goal_type: gKey, goal_weight: gWt, reason, requested_at: new Date().toISOString() };
+          await sendChat(`Goal Pivot Request: ${gInfo.label}${gWt ? ` (Target ${gWt} lb)` : ''}${reason ? `. Note: ${reason}` : ''}`);
+          toast('Goal pivot request sent to Coach Kyle!');
+        }
+      }
+      document.getElementById('goal-pivot-sheet')?.close();
+    } finally {
+      S.savingGoalAction = false;
+      render();
+    }
   }
   if (e.target.id === 'client-supp-form') {
     e.preventDefault();
