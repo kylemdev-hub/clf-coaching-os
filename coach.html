@@ -656,6 +656,7 @@ const S = {
   mode: 'loading', // 'auth' | 'app' | 'demo'
   authMsg: '', authTone: '',
   user: null,
+  ownerCoachId: null,
   allRoster: [],
   clients: [],
   explorers: [],
@@ -694,7 +695,118 @@ const S = {
   editClient: null,
   modalAvatar: undefined,
   editVideoId: null,
+  reviewExtra: null, // { clientId, dKey, exName, origDay, targetDay, sets, reps, isBw, maxWeek, decision: 'approve'|'decline' }
 };
+
+const COACH_OWNER_EMAILS = ['kyle@clashlabfitness.com', 'clashlabfitness@gmail.com', 'kylemdev@gmail.com'];
+function isAuthorizedCoachEmail(email) {
+  return COACH_OWNER_EMAILS.includes(String(email || '').trim().toLowerCase());
+}
+function effectiveCoachId() {
+  return S.ownerCoachId || S.user?.id || null;
+}
+
+function getDismissedExtras(c) {
+  if (!c?.id) return {};
+  let loc = {};
+  try { loc = JSON.parse(localStorage.getItem('clf_dismissed_extras_' + c.id) || '{}') || {}; } catch (_) {}
+  const db = (c.notification_prefs && typeof c.notification_prefs === 'object' && c.notification_prefs.dismissed_extras)
+    ? c.notification_prefs.dismissed_extras
+    : {};
+  return { ...db, ...loc };
+}
+
+function isExtraDismissed(c, dKey, maxWeek) {
+  const map = getDismissedExtras(c);
+  const entry = map[dKey];
+  if (!entry) return false;
+  if (entry.max_week && Number(maxWeek) > Number(entry.max_week)) return false;
+  return true;
+}
+
+async function saveDismissedExtras(c, patchMap) {
+  if (!c?.id) return;
+  const curPrefs = (c.notification_prefs && typeof c.notification_prefs === 'object') ? c.notification_prefs : {};
+  const nextDismissed = { ...getDismissedExtras(c), ...patchMap };
+  const nextPrefs = { ...curPrefs, dismissed_extras: nextDismissed };
+  c.notification_prefs = nextPrefs;
+  try { localStorage.setItem('clf_dismissed_extras_' + c.id, JSON.stringify(nextDismissed)); } catch (_) {}
+  if (S.mode !== 'demo' && sb) {
+    try { await sb.from('clients').update({ notification_prefs: nextPrefs }).eq('id', c.id); } catch (_) {}
+  }
+}
+
+async function sendCoachChatAndEmail(clientRow, msgBody) {
+  const body = String(msgBody || '').trim();
+  if (!body || !clientRow?.id) return;
+  if (S.mode === 'demo') {
+    if (S.data[clientRow.id]) {
+      S.data[clientRow.id].messages = (S.data[clientRow.id].messages || []).concat({
+        id: 'd-' + Date.now(), sender_role: 'coach', body, created_at: new Date().toISOString()
+      });
+    }
+    return;
+  }
+  const { data: msgRow, error } = await sb.from('messages').insert({
+    client_id: clientRow.id, coach_id: effectiveCoachId(), sender_role: 'coach', body
+  }).select().single();
+  if (error) return;
+  if (S.data[clientRow.id]) {
+    const list = S.data[clientRow.id].messages || (S.data[clientRow.id].messages = []);
+    if (msgRow && !list.some(m => String(m.id) === String(msgRow.id))) list.push(msgRow);
+  }
+  if (clientRow.email && !clientRow.banned) {
+    try {
+      const { data: sRes } = await sb.auth.getSession();
+      const token = sRes?.session?.access_token || '';
+      fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ action: 'notify_chat_message', message_id: msgRow?.id || '', client_id: clientRow.id, sender_role: 'coach', body }),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+}
+function capturePendingCoachDeepLink() {
+  try {
+    const qs = new URLSearchParams(location.search);
+    const client = (qs.get('client') || '').trim();
+    const tab = (qs.get('tab') || '').trim();
+    const view = (qs.get('view') || '').trim();
+    if (client || tab || view) {
+      sessionStorage.setItem('clf_coach_deeplink', JSON.stringify({ client, tab, view }));
+    }
+  } catch (_) {}
+}
+function applyPendingCoachDeepLink() {
+  try {
+    const raw = sessionStorage.getItem('clf_coach_deeplink');
+    if (!raw) return;
+    if (!S.allRoster.length) return;
+    const dl = JSON.parse(raw);
+    sessionStorage.removeItem('clf_coach_deeplink');
+    if (dl.client) {
+      const target = S.allRoster.find(c => c.id === dl.client || c.slug === dl.client);
+      if (target) {
+        S.rosterFilter = isArchivedOrBannedRow(target) ? 'archived' : isExplorerRow(target) ? 'explorers' : 'active';
+        S.view = 'client';
+        S.selId = target.id;
+        const validTabs = ['overview', 'program', 'training', 'nutrition', 'supplements', 'measurements', 'messages'];
+        S.tab = validTabs.includes(dl.tab) ? dl.tab : 'messages';
+        if (S.tab === 'messages') markCoachClientRead(target.id);
+        try { history.replaceState(null, '', location.pathname); } catch (_) {}
+        setTimeout(() => {
+          if (S.tab === 'messages') document.querySelector('#coach-chat-form input[name="body"]')?.focus();
+        }, 80);
+        return;
+      }
+    }
+    if (dl.view && ['triage', 'overview', 'inbox', 'intake', 'automations', 'vault'].includes(dl.view)) {
+      S.view = dl.view;
+      try { history.replaceState(null, '', location.pathname); } catch (_) {}
+    }
+  } catch (_) {}
+}
 
 function isExplorerRow(c) {
   return c?.account_tier === 'explorer' || c?.billing_status === 'explorer';
@@ -1012,6 +1124,7 @@ function loadDemo() {
   S.selVaultModId = 'vm-d1';
   S.rosterFilter = 'active'; S.bulkMode = false; S.bulkIds = {};
   S.view = 'triage'; S.selId = null; S.editVideoId = null;
+  applyPendingCoachDeepLink();
   render();
 }
 
@@ -1137,10 +1250,17 @@ function startCoachLiveSync() {
 
 async function fetchAll() {
   if (S.mode === 'demo') return;
+  const isOwner = isAuthorizedCoachEmail(S.user?.email);
+  const clientsQ = isOwner
+    ? sb.from('clients').select('*').order('created_at')
+    : sb.from('clients').select('*').eq('coach_id', S.user.id).order('created_at');
+  const tplQ = isOwner
+    ? sb.from('program_templates').select('*').order('created_at', { ascending: false })
+    : sb.from('program_templates').select('*').eq('coach_id', S.user.id).order('created_at', { ascending: false });
   const [{ data: clients, error }, intakeRes, tplRes, expoRes, testRes, logRes, vModRes, vLesRes, vSetRes, vEntRes] = await Promise.all([
-    sb.from('clients').select('*').eq('coach_id', S.user.id).order('created_at'),
+    clientsQ,
     sb.from('intake_submissions').select('*').order('created_at', { ascending: false }),
-    sb.from('program_templates').select('*').eq('coach_id', S.user.id).order('created_at', { ascending: false }),
+    tplQ,
     sb.from('expo_leads').select('*').order('created_at', { ascending: false }).limit(60),
     sb.from('client_testimonials').select('*').order('created_at', { ascending: false }).limit(40),
     sb.from('automation_logs').select('*').order('created_at', { ascending: false }).limit(30),
@@ -1150,6 +1270,7 @@ async function fetchAll() {
     sb.from('vault_entitlements').select('*').eq('active', true).order('created_at', { ascending: false }).limit(50),
   ]);
   if (error) { toast('Load error: ' + error.message); return; }
+  S.ownerCoachId = (clients && clients.find(c => c.coach_id)?.coach_id) || S.user?.id || null;
   syncRosterBuckets(clients || []);
   S.intakes = intakeRes.error ? [] : (intakeRes.data || []);
   S.templates = tplRes.error ? [] : (tplRes.data || []);
@@ -1165,7 +1286,7 @@ async function fetchAll() {
     S.selVaultModId = S.vaultModules[0].id;
   }
   const ids = S.allRoster.map(c => c.id);
-  if (!ids.length) { S.data = {}; render(); return; }
+  if (!ids.length) { S.data = {}; applyPendingCoachDeepLink(); render(); return; }
   const [exRes, setRes, chkRes, measRes, noteRes, msgRes, phRes, suppRes, slogRes] = await Promise.all([
     sb.from('program_exercises').select('*').in('client_id', ids).order('day_order').order('exercise_order'),
     sb.from('workout_sets').select('*').in('client_id', ids),
@@ -1199,11 +1320,13 @@ async function fetchAll() {
       if (data?.signedUrl) S.photoUrls[p.id] = data.signedUrl;
     }));
   }
+  applyPendingCoachDeepLink();
   render();
 }
 
 async function coachOAuthLogin(provider) {
   if (!sb) return;
+  capturePendingCoachDeepLink();
   const label = provider === 'apple' ? 'Apple' : 'Google';
   S.authMsg = `Connecting to ${label}…`;
   S.authTone = '';
@@ -1248,6 +1371,7 @@ async function coachOAuthLogin(provider) {
 
 async function initAuth() {
   if (!sb) { S.mode = 'auth'; S.authMsg = 'Supabase SDK failed to load.'; S.authTone = 'bad'; render(); return; }
+  capturePendingCoachDeepLink();
   const qs = new URLSearchParams(location.search);
   const pkceCode = qs.get('code');
   if (pkceCode && typeof sb.auth.exchangeCodeForSession === 'function') {
@@ -1314,23 +1438,26 @@ function clientAnalytics(c) {
     const dKey = `${s.day_name.toLowerCase()}|${s.exercise_name.toLowerCase()}`;
     if (prescribedDayLow.has(dKey)) return;
     const cur = extraMap.get(dKey) || {
-      day_name: s.day_name, name: s.exercise_name, sets: 0, reps: 12,
-      is_bodyweight: true, bestE1: 0, bestSet: null, weeks: new Set(),
+      dKey, day_name: s.day_name, name: s.exercise_name, sets: 0, reps: 12,
+      is_bodyweight: true, bestE1: 0, bestSet: null, weeks: new Set(), maxWeek: 1,
     };
     if (s.set_num > cur.sets) cur.sets = s.set_num;
     if (Number(s.weight) > 0) cur.is_bodyweight = false;
     cur.weeks.add(s.week);
+    if ((Number(s.week) || 1) > cur.maxWeek) cur.maxWeek = Number(s.week) || 1;
     const est = Number(s.weight) > 0 ? e1rm(Number(s.weight), Number(s.reps || 0)) : null;
     if (est && est > cur.bestE1) { cur.bestE1 = est; cur.bestSet = s; cur.reps = Number(s.reps) || 12; }
     else if (!est && Number(s.reps) > (cur.bestSet?.reps || 0)) { cur.bestSet = s; cur.reps = Number(s.reps) || 12; }
     extraMap.set(dKey, cur);
   });
-  const extraLogged = [...extraMap.values()].map(x => ({
-    ...x,
-    sets: Math.max(x.sets || 3, 1),
-    bestText: x.bestSet ? (x.is_bodyweight ? `${x.bestSet.reps} reps (BW)` : `${x.bestSet.weight} lb × ${x.bestSet.reps}`) : '',
-    weekCount: x.weeks.size,
-  }));
+  const extraLogged = [...extraMap.values()]
+    .filter(x => !isExtraDismissed(c, x.dKey, x.maxWeek))
+    .map(x => ({
+      ...x,
+      sets: Math.max(x.sets || 3, 1),
+      bestText: x.bestSet ? (x.is_bodyweight ? `${x.bestSet.reps} reps (BW)` : `${x.bestSet.weight} lb × ${x.bestSet.reps}`) : '',
+      weekCount: x.weeks.size,
+    }));
   const compEntries = Object.entries(liftMap).filter(([n]) => compSet.has(n.toLowerCase()));
   const compSource = compEntries.length ? compEntries.map(([, p]) => p) : Object.values(liftMap);
   const byWkPct = new Map();
@@ -2110,26 +2237,81 @@ function viewClient(c) {
       ...S.clients.filter(x => x.id !== c.id && (S.data[x.id]?.exercises?.length || 0) > 0).map(x => `<option value="cli:${x.id}">Clone ${esc(x.full_name)} (${S.data[x.id].exercises.length} ex)</option>`),
     ];
     const exSuggestions = [...new Set([...d.sets.map(s => s.exercise_name).filter(Boolean), ...COACH_EX_SUGGESTIONS])];
-    const extraBanner = a.extraLogged.length ? `<div class="card card-pad" style="margin-top:20px;border-color:var(--accent-line)">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-        <div>
-          <strong style="color:var(--accent);font-size:13.5px">Client-Logged Extra Exercises (${a.extraLogged.length})</strong>
-          <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">${esc(c.full_name)} logged off-plan sets on these movements. Click <b>+ Add to Program</b> to make any of them permanent on their split.</div>
+    const splitDays = [...new Set([
+      ...d.exercises.map(x => String(x.day_name || '').trim()).filter(Boolean),
+      ...String(c.split || '').split('/').map(s => s.trim()).filter(Boolean),
+    ])];
+    const firstName = String(c.full_name || 'Client').trim().split(/\s+/)[0] || 'Client';
+    const renderExtraCard = () => {
+      if (!a.extraLogged.length) return '';
+      return `<div class="card card-pad" style="margin-top:20px;border-color:var(--accent-line)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div style="min-width:0;flex:1">
+            <strong style="color:var(--accent);font-size:13.5px">Client-Logged Extra Exercises (${a.extraLogged.length})</strong>
+            <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">${esc(c.full_name)} logged off-plan sets on these movements. Approve to add to their split, Decline with feedback, or clear old pre-split requests silently.</div>
+          </div>
+          <button type="button" class="btn btn-sm" data-act="dismiss-all-extras" title="Silently clear all old off-plan requests without sending emails">Dismiss All Old (${a.extraLogged.length})</button>
         </div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:8px">
-        ${a.extraLogged.map(ex => `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)">
-          <div>
-            <div style="font-weight:500;font-size:13.5px">${esc(ex.name)} <span class="tag" style="margin-left:6px">${esc(ex.day_name)}</span></div>
-            <div style="font-size:12px;color:var(--text-3);margin-top:2px">${ex.sets} sets · ${ex.bestText ? `Best: ${esc(ex.bestText)} · ` : ''}${ex.weekCount} week${ex.weekCount === 1 ? '' : 's'} logged</div>
-          </div>
-          <div class="actions">
-            ${!ex.is_bodyweight && a.liftMap[ex.name] ? `<button type="button" class="btn btn-sm" data-act="jump-traj" data-v="${esc(ex.name)}">View Trajectory</button>` : ''}
-            <button type="button" class="btn btn-accent btn-sm" data-act="promote-ex" data-day="${esc(ex.day_name)}" data-ex="${esc(ex.name)}" data-sets="${ex.sets}" data-reps="${ex.reps}" data-bw="${ex.is_bodyweight ? '1' : '0'}">${ic('plus')}Add to Program</button>
-          </div>
-        </div>`).join('')}
-      </div>
-    </div>` : '';
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${a.extraLogged.map(ex => {
+            const isRev = S.reviewExtra && S.reviewExtra.clientId === c.id && S.reviewExtra.dKey === ex.dKey;
+            const isApp = isRev && S.reviewExtra.decision === 'approve';
+            const dayChoices = [...new Set([...splitDays, ex.day_name])].filter(Boolean);
+            const defDay = splitDays.find(sd => sd.toLowerCase() === ex.day_name.toLowerCase()) || splitDays[0] || ex.day_name;
+            return `<div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid ${isRev ? 'var(--accent-line)' : 'var(--line)'}">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                <div>
+                  <div style="font-weight:500;font-size:13.5px">${esc(ex.name)} <span class="tag" style="margin-left:6px">${esc(ex.day_name)}</span></div>
+                  <div style="font-size:12px;color:var(--text-3);margin-top:2px">${ex.sets} sets · ${ex.bestText ? `Best: ${esc(ex.bestText)} · ` : ''}${ex.weekCount} week${ex.weekCount === 1 ? '' : 's'} logged</div>
+                </div>
+                <div class="actions">
+                  ${!ex.is_bodyweight && a.liftMap[ex.name] ? `<button type="button" class="btn btn-sm" data-act="jump-traj" data-v="${esc(ex.name)}">View Trajectory</button>` : ''}
+                  <button type="button" class="btn btn-accent btn-sm" data-act="open-ex-review" data-decision="approve" data-dkey="${esc(ex.dKey)}" data-day="${esc(ex.day_name)}" data-ex="${esc(ex.name)}" data-sets="${ex.sets}" data-reps="${ex.reps}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-maxwk="${ex.maxWeek || 1}">${ic('plus')}Approve</button>
+                  <button type="button" class="btn btn-sm danger" data-act="open-ex-review" data-decision="decline" data-dkey="${esc(ex.dKey)}" data-day="${esc(ex.day_name)}" data-ex="${esc(ex.name)}" data-sets="${ex.sets}" data-reps="${ex.reps}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-maxwk="${ex.maxWeek || 1}">Decline</button>
+                </div>
+              </div>
+              ${isRev ? `<form id="extra-review-form" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:10px">
+                <input type="hidden" name="dKey" value="${esc(ex.dKey)}">
+                <input type="hidden" name="ex_name" value="${esc(ex.name)}">
+                <input type="hidden" name="orig_day" value="${esc(ex.day_name)}">
+                <input type="hidden" name="is_bw" value="${ex.is_bodyweight ? '1' : '0'}">
+                <input type="hidden" name="max_week" value="${ex.maxWeek || 1}">
+                <input type="hidden" name="decision" value="${isApp ? 'approve' : 'decline'}">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                  <div style="display:inline-flex;gap:6px">
+                    <button type="button" class="btn btn-sm ${isApp ? 'btn-accent' : ''}" data-act="switch-ex-decision" data-v="approve">Approve &amp; Add</button>
+                    <button type="button" class="btn btn-sm ${!isApp ? 'danger' : ''}" data-act="switch-ex-decision" data-v="decline">Decline Request</button>
+                  </div>
+                  ${isApp ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-2)">
+                    <label>Add to day:
+                      <select name="target_day" style="margin-left:4px;height:30px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);padding:0 8px;font-size:12.5px">
+                        ${dayChoices.map(dn => `<option value="${esc(dn)}" ${dn === defDay ? 'selected' : ''}>${esc(dn)}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label>Sets: <input type="number" name="sets" value="${ex.sets}" min="1" max="15" style="width:52px;height:30px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);padding:0 6px"></label>
+                    <label>Reps: <input type="text" name="rep_label" value="${ex.reps}" style="width:68px;height:30px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);padding:0 6px"></label>
+                  </div>` : `<span style="font-size:12px;color:var(--text-3)">Removes from pending requests while keeping past logged sets in history.</span>`}
+                </div>
+                <div class="f-in">
+                  <label style="font-size:12px;color:var(--text-2)">${isApp ? `Optional coaching note to ${esc(firstName)}` : `Why you declined / coaching note to ${esc(firstName)}`}</label>
+                  <textarea name="coach_reason" rows="2" placeholder="${isApp ? `e.g. Great choice! Added ${ex.sets}x${ex.reps} permanently to your ${defDay} day.` : `e.g. Hey ${firstName}, keeping ${ex.name} off your permanent split since our current machine lineup already covers this muscle group cleanly, so save your recovery here!`}" style="width:100%;border-radius:9px;border:1px solid var(--line-2);background:var(--bg);color:var(--text);padding:8px 10px;font-size:13px;resize:vertical"></textarea>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+                  ${c.email && !c.banned
+                    ? `<label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);cursor:pointer"><input type="checkbox" name="notify_client" checked> Send email &amp; Coach Chat update to ${esc(firstName)} (${esc(c.email)})</label>`
+                    : `<span style="font-size:12px;color:var(--text-3)">No client email linked (saves to split / dismisses silently)</span>`}
+                  <div class="actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-act="close-ex-review">Cancel</button>
+                    <button type="submit" class="btn btn-sm ${isApp ? 'btn-accent' : 'danger'}">${isApp ? 'Confirm & Add to Split' : 'Decline Request'}</button>
+                  </div>
+                </div>
+              </form>` : ''}
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    };
+    const extraBanner = renderExtraCard();
     body = `${extraBanner}<div class="card" style="margin-top:20px">
       <div class="card-head">
         <div><span class="card-title">Program Builder (${d.exercises.length} exercises)</span><div class="card-sub">Changes sync instantly to ${esc(c.full_name)}'s app</div></div>
@@ -2199,11 +2381,15 @@ function viewClient(c) {
   } else if (S.tab === 'training') {
     const doneSets = d.sets.filter(s => s.done).sort((x, y) => y.week - x.week || x.day_name.localeCompare(y.day_name));
     const extraTrainBanner = a.extraLogged.length ? `<div class="card card-pad" style="margin-top:20px;border-color:var(--accent-line)">
-      <div style="font-weight:600;font-size:13.5px;color:var(--accent);margin-bottom:8px">Extra Off-Plan Movements Logged (${a.extraLogged.length})</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <div style="font-weight:600;font-size:13.5px;color:var(--accent)">Extra Off-Plan Movements Logged (${a.extraLogged.length})</div>
+        <button type="button" class="btn btn-sm" data-act="dismiss-all-extras">Dismiss All Old (${a.extraLogged.length})</button>
+      </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         ${a.extraLogged.map(ex => `<div style="display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line);font-size:12.5px">
           <span><b>${esc(ex.name)}</b> · ${esc(ex.day_name)}${ex.bestText ? ` (${esc(ex.bestText)})` : ''}</span>
-          <button type="button" class="btn btn-accent btn-sm" style="height:26px;padding:0 8px;font-size:11.5px" data-act="promote-ex" data-day="${esc(ex.day_name)}" data-ex="${esc(ex.name)}" data-sets="${ex.sets}" data-reps="${ex.reps}" data-bw="${ex.is_bodyweight ? '1' : '0'}">${ic('plus')}Add to Split</button>
+          <button type="button" class="btn btn-accent btn-sm" style="height:26px;padding:0 8px;font-size:11.5px" data-act="jump-ex-review" data-decision="approve" data-dkey="${esc(ex.dKey)}" data-day="${esc(ex.day_name)}" data-ex="${esc(ex.name)}" data-sets="${ex.sets}" data-reps="${ex.reps}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-maxwk="${ex.maxWeek || 1}">Approve</button>
+          <button type="button" class="btn btn-sm danger" style="height:26px;padding:0 8px;font-size:11.5px" data-act="jump-ex-review" data-decision="decline" data-dkey="${esc(ex.dKey)}" data-day="${esc(ex.day_name)}" data-ex="${esc(ex.name)}" data-sets="${ex.sets}" data-reps="${ex.reps}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-maxwk="${ex.maxWeek || 1}">Decline</button>
         </div>`).join('')}
       </div>
     </div>` : '';
@@ -3129,12 +3315,22 @@ function render() {
               ? viewClient(sel)
               : viewOverview();
 
+  const emptyAcctBanner = (S.mode === 'app' && S.allRoster.length === 0)
+    ? `<div class="card card-pad" style="margin-bottom:14px;border-color:rgba(251,191,36,.38);background:rgba(251,191,36,.06);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <div style="font-size:13.5px;font-weight:700;color:var(--text)">Signed in as ${esc(S.user?.email || 'another account')} (0 clients linked)</div>
+          <div style="font-size:12.5px;color:var(--text-2);margin-top:3px;line-height:1.45">Your mobile browser is signed into a different login than your main Coach roster. Tap <b>Switch Coach Account</b> and sign in with <b>kyle@clashlabfitness.com</b> or Google (<b>clashlabfitness@gmail.com</b> / <b>kylemdev@gmail.com</b>).</div>
+        </div>
+        <button type="button" class="btn btn-accent btn-sm" data-act="signout">Switch Coach Account</button>
+      </div>`
+    : '';
+
   root.innerHTML = `<div class="mob-top-bar">
       <div style="display:flex;align-items:center;gap:9px;min-width:0">
         <img class="mark" src="email-logo.png" alt="CLF Coach HQ" width="32" height="32">
         <div style="min-width:0">
           <div style="font-weight:600;font-size:14px;line-height:1.15">CLF Coach HQ</div>
-          <div style="font-size:11px;color:var(--text-3)">${S.mode === 'demo' ? 'Demo Preview' : `${S.clients.length} Active Clients`}</div>
+          <div style="font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:175px">${S.mode === 'demo' ? 'Demo Preview' : `${S.clients.length} Active · ${esc(S.user?.email || '')}`}</div>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px">
@@ -3174,7 +3370,7 @@ function render() {
         <button class="btn btn-sm" data-act="signout">${S.mode === 'demo' ? 'Exit demo' : 'Sign out'}</button>
       </div>
     </aside>
-    <main class="main${S.refreshing ? ' is-refreshing' : ''}" aria-busy="${S.refreshing ? 'true' : 'false'}">${mainBody}</main>
+    <main class="main${S.refreshing ? ' is-refreshing' : ''}" aria-busy="${S.refreshing ? 'true' : 'false'}">${emptyAcctBanner}${mainBody}</main>
   </div>
   <nav class="coach-tabbar" aria-label="Coach mobile navigation">
     <button type="button" class="coach-tab" data-act="triage" aria-current="${S.view === 'triage'}">${ic('sun')}<span>Today</span>${openTriageCount ? `<span class="coach-tab-badge">${openTriageCount}</span>` : ''}</button>
@@ -3472,7 +3668,7 @@ document.addEventListener('click', async e => {
     const notes = `Equipment: ${(row.equipment || []).join(', ')}. Days/wk: ${row.days_per_week || '?'}. Injuries: ${row.injuries || 'None'}.${inSupps.length ? ' Supplements: ' + inSupps.join(', ') + '.' : ''}${refBy ? ' Referred by: ' + refBy + '.' : ''} Baseline: ${row.age || '?'}yo, ${row.height || '?'}, ${row.current_weight || '?'} lb -> ${row.goal_weight || '?'} lb.`;
     const todayStr = ymd(new Date());
     const payload = {
-      coach_id: S.user?.id, slug, full_name: fullName, email: row.email || null,
+      coach_id: effectiveCoachId(), slug, full_name: fullName, email: row.email || null,
       plan_type: row.selected_plan === 'monthly' ? 'monthly' : '8_week',
       phase: 'Phase 1', split: splitGuess, start_date: todayStr, weeks: 8,
       targets: { weight: row.goal_weight || null, calories: 2200, protein: 160, water: 100, steps: 10000, sleep: 7.5 },
@@ -3593,6 +3789,51 @@ document.addEventListener('click', async e => {
     S.liftSel = btn.dataset.v || 'all';
     render();
   }
+  else if (act === 'open-ex-review' || act === 'jump-ex-review') {
+    if (!S.selId) return;
+    if (act === 'jump-ex-review') S.tab = 'program';
+    S.reviewExtra = {
+      clientId: S.selId,
+      dKey: String(btn.dataset.dkey || ''),
+      exName: String(btn.dataset.ex || ''),
+      origDay: String(btn.dataset.day || 'Day 1'),
+      sets: Math.max(1, Math.min(15, Number(btn.dataset.sets) || 3)),
+      reps: Math.max(1, Math.min(100, Number(btn.dataset.reps) || 12)),
+      isBw: btn.dataset.bw === '1',
+      maxWeek: Number(btn.dataset.maxwk) || 1,
+      decision: btn.dataset.decision === 'decline' ? 'decline' : 'approve',
+    };
+    render();
+    setTimeout(() => {
+      document.querySelector('#extra-review-form textarea[name="coach_reason"]')?.focus();
+    }, 50);
+  }
+  else if (act === 'switch-ex-decision') {
+    if (S.reviewExtra) {
+      S.reviewExtra.decision = btn.dataset.v === 'decline' ? 'decline' : 'approve';
+      render();
+    }
+  }
+  else if (act === 'close-ex-review') {
+    S.reviewExtra = null;
+    render();
+  }
+  else if (act === 'dismiss-all-extras') {
+    if (!S.selId) return;
+    const c = S.allRoster.find(x => x.id === S.selId);
+    if (!c) return;
+    const a = clientAnalytics(c);
+    if (!a.extraLogged.length) return;
+    const patch = {};
+    const nowIso = new Date().toISOString();
+    a.extraLogged.forEach(ex => {
+      patch[ex.dKey] = { at: nowIso, max_week: ex.maxWeek || 1, status: 'dismissed_bulk' };
+    });
+    S.reviewExtra = null;
+    await saveDismissedExtras(c, patch);
+    toast(`Cleared ${a.extraLogged.length} old exercise request${a.extraLogged.length === 1 ? '' : 's'} silently`);
+    render();
+  }
   else if (act === 'promote-ex') {
     if (!S.selId) return;
     const dayName = String(btn.dataset.day || 'Day 1').trim();
@@ -3658,7 +3899,7 @@ document.addEventListener('click', async e => {
       video_url: isSearchVideoUrl(video_url) ? '' : String(video_url).trim(),
     }));
     if (S.mode === 'demo') { S.templates.unshift({ id: 'd-' + Date.now(), name, split: c.split, exercises: clean }); toast('Template saved (demo)'); render(); return; }
-    const { error } = await sb.from('program_templates').insert({ coach_id: S.user.id, name: name.trim(), split: c.split, exercises: clean });
+    const { error } = await sb.from('program_templates').insert({ coach_id: effectiveCoachId(), name: name.trim(), split: c.split, exercises: clean });
     if (error) toast('Save failed: ' + error.message);
     else { toast(`Saved template "${name}"`); await fetchAll(); }
   }
@@ -3782,6 +4023,79 @@ document.addEventListener('submit', async e => {
     toast(raw ? 'Custom video URL saved' : 'Using curated form video');
     render();
   }
+  if (e.target.id === 'extra-review-form') {
+    e.preventDefault();
+    if (!S.selId) return;
+    const c = S.allRoster.find(x => x.id === S.selId);
+    if (!c) return;
+    const fd = new FormData(e.target);
+    const dKey = String(fd.get('dKey') || '').trim();
+    const exName = String(fd.get('ex_name') || '').trim();
+    const origDay = String(fd.get('orig_day') || 'Day 1').trim();
+    const decision = fd.get('decision') === 'decline' ? 'decline' : 'approve';
+    const reason = String(fd.get('coach_reason') || '').trim();
+    const notifyClient = Boolean(e.target.elements.notify_client?.checked) && Boolean(c.email) && !c.banned;
+    const maxWk = Number(fd.get('max_week')) || 1;
+    const isBw = fd.get('is_bw') === '1';
+
+    if (decision === 'approve') {
+      const targetDayRaw = String(fd.get('target_day') || origDay).trim() || origDay;
+      const sets = Math.max(1, Math.min(15, Number(fd.get('sets')) || 3));
+      const repLabel = String(fd.get('rep_label') || '12').trim() || '12';
+      const targetReps = parseInt(repLabel, 10) || 12;
+      const cur = S.data[S.selId]?.exercises || [];
+      const days = [...new Set(cur.map(x => x.day_name))];
+      const matchDay = days.find(d => d.toLowerCase() === targetDayRaw.toLowerCase()) || targetDayRaw;
+      const dayOrder = days.includes(matchDay) ? days.indexOf(matchDay) + 1 : days.length + 1;
+      const alreadyExists = cur.some(x => x.day_name.toLowerCase() === matchDay.toLowerCase() && x.name.toLowerCase() === exName.toLowerCase());
+
+      if (!alreadyExists) {
+        const payload = {
+          client_id: S.selId,
+          day_name: matchDay,
+          day_order: dayOrder,
+          exercise_order: cur.filter(x => x.day_name === matchDay).length + 1,
+          name: exName,
+          sets,
+          target_reps: targetReps,
+          rep_label: repLabel,
+          rest_sec: 75,
+          is_bodyweight: isBw,
+          cue: reason || '',
+          video_url: '',
+        };
+        if (S.mode === 'demo') {
+          S.data[S.selId].exercises.push({ id: 'd-' + Date.now(), ...payload });
+        } else {
+          const { error } = await sb.from('program_exercises').insert(payload);
+          if (error) { toast('Add failed: ' + error.message); return; }
+        }
+      }
+      if (dKey) {
+        await saveDismissedExtras(c, { [dKey]: { at: new Date().toISOString(), max_week: maxWk, status: 'approved', reason } });
+      }
+      if (notifyClient) {
+        const chatBody = `Exercise Approved: I added ${exName} (${sets} x ${repLabel}) permanently to your ${matchDay} split!${reason ? '\n\n' + reason : ''}`;
+        await sendCoachChatAndEmail(c, chatBody);
+      }
+      S.reviewExtra = null;
+      toast(notifyClient ? `Approved ${exName} & notified ${c.full_name.split(/\s+/)[0]}!` : `Added ${exName} to ${matchDay}!`);
+      if (S.mode === 'demo') render(); else await fetchAll();
+      return;
+    } else {
+      if (dKey) {
+        await saveDismissedExtras(c, { [dKey]: { at: new Date().toISOString(), max_week: maxWk, status: 'declined', reason } });
+      }
+      if (notifyClient) {
+        const chatBody = `Exercise Review (${exName}): Keeping this off your permanent split for now.${reason ? '\n\n' + reason : ''}`;
+        await sendCoachChatAndEmail(c, chatBody);
+      }
+      S.reviewExtra = null;
+      toast(notifyClient ? `Declined ${exName} & emailed ${c.full_name.split(/\s+/)[0]}` : `Declined ${exName} silently`);
+      render();
+      return;
+    }
+  }
   if (e.target.id === 'coach-chat-form') {
     e.preventDefault();
     const inp = e.target.elements.body;
@@ -3795,7 +4109,7 @@ document.addEventListener('submit', async e => {
       render(); return;
     }
     inp.value = '';
-    const { data: msgRow, error } = await sb.from('messages').insert({ client_id: S.selId, coach_id: S.user.id, sender_role: 'coach', body }).select().single();
+    const { data: msgRow, error } = await sb.from('messages').insert({ client_id: S.selId, coach_id: effectiveCoachId(), sender_role: 'coach', body }).select().single();
     if (error) { inp.value = body; toast('Send failed: ' + error.message); return; }
     if (S.data[S.selId]) {
       const list = S.data[S.selId].messages || (S.data[S.selId].messages = []);
@@ -3834,7 +4148,7 @@ document.addEventListener('submit', async e => {
       render(); return;
     }
     await sb.from('coach_notes').update({ pinned: false }).eq('client_id', S.selId);
-    const { error } = await sb.from('coach_notes').insert({ client_id: S.selId, coach_id: S.user.id, message, pinned: true });
+    const { error } = await sb.from('coach_notes').insert({ client_id: S.selId, coach_id: effectiveCoachId(), message, pinned: true });
     if (error) toast('Failed: ' + error.message);
     else {
       if (alsoEmail && curClient?.email) {
@@ -3972,10 +4286,10 @@ document.addEventListener('submit', async e => {
         ({ error } = await sb.from('clients').update(rest).eq('id', S.editClient.id));
       }
     } else {
-      ({ error } = await sb.from('clients').insert({ coach_id: S.user.id, slug, ...payload }));
+      ({ error } = await sb.from('clients').insert({ coach_id: effectiveCoachId(), slug, ...payload }));
       if (error && /avatar_url/i.test(error.message || '')) {
         const { avatar_url, ...rest } = payload;
-        ({ error } = await sb.from('clients').insert({ coach_id: S.user.id, slug, ...rest }));
+        ({ error } = await sb.from('clients').insert({ coach_id: effectiveCoachId(), slug, ...rest }));
       }
     }
     if (error) toast('Save failed: ' + error.message);
