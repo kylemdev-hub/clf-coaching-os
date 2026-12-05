@@ -1,0 +1,259 @@
+# ============================================================================
+# CLF Protocol v1.1 - Codemagic Cloud Build Config (iOS App Store + Google Play)
+# Includes:
+#   - 1-Tap Native Apple HealthKit & Android Health Connect (@capgo/capacitor-health)
+#   - 1-Tap Sign in with Apple & Google OAuth (@capgo/capacitor-social-login)
+#   - Portrait lock, encryption compliance & Health Connect Limited Use setup
+# ============================================================================
+workflows:
+  ios-app-store:
+    name: CLF Protocol iOS v1.1 (App Store)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: clf-app-store
+    environment:
+      groups:
+        - ios_credentials
+      node: 22
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Fetch App Store certificate and provisioning profile via API
+        script: |
+          keychain initialize
+          app-store-connect bundle-ids get com.clashlabfitness.clfprotocol || \
+            app-store-connect bundle-ids create --name "CLF Protocol" --platform IOS com.clashlabfitness.clfprotocol
+          app-store-connect fetch-signing-files com.clashlabfitness.clfprotocol \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
+      - name: Install dependencies, HealthKit & Social Login plugins, and sync Capacitor iOS
+        script: |
+          mkdir -p www resources
+          [ -f www/index.html ] || echo "<!doctype html><title>CLF Protocol</title>" > www/index.html
+          [ -f app-icon-1024.png ] && cp app-icon-1024.png resources/icon.png && cp app-icon-1024.png resources/icon-only.png && cp app-icon-1024.png resources/splash.png || true
+          npm install
+          CAP_MAJOR=$(node -e "try{const v=require('./node_modules/@capacitor/core/package.json').version;console.log(v.split('.')[0]);}catch(e){console.log('6');}")
+          if [ "$CAP_MAJOR" -lt 7 ]; then
+            echo "Upgrading Capacitor core toolchain from v${CAP_MAJOR} to v8 for HealthKit & SocialLogin support..."
+            npm install @capacitor/core@^8.0.0 @capacitor/cli@^8.0.0 @capacitor/ios@^8.0.0 @capacitor/android@^8.0.0 @capacitor/local-notifications@^8.0.0
+            CAP_MAJOR=8
+          fi
+          npm install "@capacitor/browser@^${CAP_MAJOR}.0.0" "@capgo/capacitor-health@^${CAP_MAJOR}.0.0" "@capgo/capacitor-social-login@^${CAP_MAJOR}.0.0"
+          npx cap add ios || true
+          npx --yes @capacitor/assets generate --ios --assetPath resources --iconBackgroundColor '#040606' --splashBackgroundColor '#040606' || true
+          node -e "const fs=require('fs');if(fs.existsSync('capacitor.config.json')){const c=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));c.server=c.server||{};c.server.allowNavigation=['clashlabfitness.com','*.clashlabfitness.com'];fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));}"
+          npx cap sync ios
+      - name: Configure iOS Info.plist, HealthKit + Apple Sign-In Entitlements & URL Scheme
+        script: |
+          python3 - <<'PY'
+          import os, pathlib, plistlib, re, sys
+
+          plist_path = pathlib.Path("ios/App/App/Info.plist")
+          if not plist_path.exists():
+              sys.exit(f"Info.plist not found at {plist_path}")
+
+          with plist_path.open("rb") as f:
+              data = plistlib.load(f)
+
+          # Portrait-only lock on iPhone + iPad (ITMS-90474 requires UIRequiresFullScreen=true)
+          data["UISupportedInterfaceOrientations"] = ["UIInterfaceOrientationPortrait"]
+          data["UISupportedInterfaceOrientations~ipad"] = ["UIInterfaceOrientationPortrait"]
+          data["UIRequiresFullScreen"] = True
+
+          # Version 1.1.0 + guaranteed Build >= 10 (strictly higher than rejected Build 9)
+          try:
+              raw_bn = int(os.environ.get("PROJECT_BUILD_NUMBER") or os.environ.get("BUILD_NUMBER") or "10")
+          except ValueError:
+              raw_bn = 10
+          build_num = max(10, raw_bn)
+          data["CFBundleVersion"] = str(build_num)
+          data["CFBundleShortVersionString"] = "1.1.0"
+
+          # Auto-clear TestFlight "Missing Compliance" encryption prompt
+          data["ITSAppUsesNonExemptEncryption"] = False
+
+          # Required purpose strings: Camera, Photos & Apple HealthKit
+          data["NSCameraUsageDescription"] = "CLF Protocol uses your camera so you can capture private check-in progress photos for your coach."
+          data["NSPhotoLibraryUsageDescription"] = "CLF Protocol accesses your photo library so you can upload private check-in progress photos for your coach."
+          data["NSPhotoLibraryAddUsageDescription"] = "CLF Protocol saves workout summaries or progress images when requested."
+          data["NSHealthShareUsageDescription"] = "CLF Protocol reads your steps, sleep, body weight, active energy, resting heart rate, and HRV with your permission to populate your daily check-in log and recovery readiness score."
+          data["NSHealthUpdateUsageDescription"] = "CLF Protocol only updates health metrics that you explicitly log and ask to save."
+
+          # Register clfprotocol:// custom URL scheme for 1-tap OAuth session callback
+          url_types = list(data.get("CFBundleURLTypes") or [])
+          if not any("clfprotocol" in (d.get("CFBundleURLSchemes") or []) for d in url_types):
+              url_types.append({
+                  "CFBundleTypeRole": "Editor",
+                  "CFBundleURLName": "com.clashlabfitness.clfprotocol.oauth",
+                  "CFBundleURLSchemes": ["clfprotocol"],
+              })
+          data["CFBundleURLTypes"] = url_types
+
+          # Keep unused transitive Facebook SDK completely inert (zero IDFA / zero auto-events)
+          data["FacebookAutoLogAppEventsEnabled"] = False
+          data["FacebookAdvertiserIDCollectionEnabled"] = False
+
+          with plist_path.open("wb") as f:
+              plistlib.dump(data, f, sort_keys=False)
+
+          priv_path = pathlib.Path("ios/App/App/PrivacyInfo.xcprivacy")
+          if priv_path.exists():
+              with priv_path.open("rb") as f:
+                  pdata = plistlib.load(f)
+              pdata["NSPrivacyTracking"] = False
+              pdata.setdefault("NSPrivacyTrackingDomains", [])
+              pdata.setdefault("NSPrivacyCollectedDataTypes", [])
+              pdata["NSPrivacyAccessedAPITypes"] = [
+                  {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]},
+                  {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPITypeReasons": ["C617.1"]},
+                  {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPITypeReasons": ["35F9.1"]},
+                  {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPITypeReasons": ["E174.1"]},
+              ]
+              with priv_path.open("wb") as f:
+                  plistlib.dump(pdata, f, sort_keys=False)
+
+          # Write App.entitlements for HealthKit + Sign In with Apple
+          ent_path = pathlib.Path("ios/App/App/App.entitlements")
+          ent_data = {}
+          if ent_path.exists():
+              try:
+                  with ent_path.open("rb") as ef:
+                      ent_data = plistlib.load(ef)
+              except Exception:
+                  ent_data = {}
+          ent_data["com.apple.developer.applesignin"] = ["Default"]
+          ent_data["com.apple.developer.healthkit"] = True
+          ent_data["com.apple.developer.healthkit.access"] = []
+          with ent_path.open("wb") as ef:
+              plistlib.dump(ent_data, ef, sort_keys=False)
+
+          # Ensure App.xcodeproj binds CODE_SIGN_ENTITLEMENTS = App/App.entitlements
+          pbx_path = pathlib.Path("ios/App/App.xcodeproj/project.pbxproj")
+          if pbx_path.exists():
+              pbx = pbx_path.read_text(encoding="utf-8")
+              if "CODE_SIGN_ENTITLEMENTS" not in pbx:
+                  pbx, cnt = re.subn(
+                      r"(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*[^;]+;)",
+                      r"CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\n\t\t\t\t\1",
+                      pbx,
+                  )
+                  pbx_path.write_text(pbx, encoding="utf-8")
+                  print(f"Bound CODE_SIGN_ENTITLEMENTS in {cnt} build configuration(s).")
+
+          print(f"Configured Info.plist + App.entitlements (v1.1.0, build={build_num}, HealthKit + Apple Sign-In + clfprotocol://).")
+          PY
+      - name: Set up code signing & build IPA
+        script: |
+          xcode-project use-profiles
+          if [ -d "ios/App/App.xcworkspace" ]; then
+            xcodebuild -resolvePackageDependencies -workspace "ios/App/App.xcworkspace" -scheme "App" || true
+            xcode-project build-ipa --workspace "ios/App/App.xcworkspace" --scheme "App"
+          else
+            xcodebuild -resolvePackageDependencies -project "ios/App/App.xcodeproj" -scheme "App"
+            xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
+          fi
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  android-google-play:
+    name: CLF Protocol Android v1.1 (Google Play)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      android_signing:
+        - clf_keystore
+      node: 22
+      java: 21
+    scripts:
+      - name: Install dependencies, Health Connect & Social Login plugins, and sync Capacitor Android
+        script: |
+          mkdir -p www resources
+          [ -f www/index.html ] || echo "<!doctype html><title>CLF Protocol</title>" > www/index.html
+          printf '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CLF Protocol Privacy Policy</title></head><body><h1>Privacy Policy - Clash Lab Fitness, LLC</h1><p>CLF Protocol reads step count, body weight, sleep duration, active calories burned, resting heart rate, and heart rate variability with permission solely for daily coaching check-ins and recovery readiness. Data Retention: Personal and synced health data is retained only while your account is active; in-app deletion purges active data immediately (or within 48 hours via email), encrypted backups overwrite within 30 days, and accounts inactive for 24 months are purged after email notice. Full policy: <a href="https://clashlabfitness.com/privacy.html">https://clashlabfitness.com/privacy.html</a></p></body></html>' > www/privacypolicy.html
+          [ -f app-icon-1024.png ] && cp app-icon-1024.png resources/icon.png && cp app-icon-1024.png resources/icon-only.png && cp app-icon-1024.png resources/splash.png || true
+          npm install
+          CAP_MAJOR=$(node -e "try{console.log(require('./node_modules/@capacitor/core/package.json').version.split('.')[0]);}catch(e){console.log('6');}")
+          if [ "$CAP_MAJOR" -lt 7 ]; then
+            npm install @capacitor/core@^8.0.0 @capacitor/cli@^8.0.0 @capacitor/ios@^8.0.0 @capacitor/android@^8.0.0 @capacitor/local-notifications@^8.0.0
+            CAP_MAJOR=8
+          fi
+          npm install "@capacitor/browser@^${CAP_MAJOR}.0.0" "@capgo/capacitor-health@^${CAP_MAJOR}.0.0" "@capgo/capacitor-social-login@^${CAP_MAJOR}.0.0"
+          npx cap add android || true
+          npx --yes @capacitor/assets generate --android --assetPath resources --iconBackgroundColor '#040606' --splashBackgroundColor '#040606' || true
+          node -e "const fs=require('fs');if(fs.existsSync('capacitor.config.json')){const c=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));c.server=c.server||{};c.server.allowNavigation=['clashlabfitness.com','*.clashlabfitness.com'];fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));}"
+          npx cap sync android
+      - name: Configure Android Portrait lock, OAuth URL Scheme & Health Connect Read-Only Scopes
+        script: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          m = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if not m.exists(): sys.exit("Missing AndroidManifest.xml")
+          xml = m.read_text(encoding="utf-8")
+          if "xmlns:tools=" not in xml:
+              xml = xml.replace('xmlns:android="http://schemas.android.com/apk/res/android"', 'xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"', 1)
+          def lock_act(mt):
+              t = mt.group(0)
+              if "android:screenOrientation=" in t: return re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="portrait"', t)
+              return (t[:-2] + ' android:screenOrientation="portrait" />') if t.endswith("/>") else (t[:-1] + ' android:screenOrientation="portrait">')
+          xml, cnt = re.subn(r"<activity\b[^>]*>", lock_act, xml)
+          if cnt == 0: sys.exit("No <activity> tag")
+          if 'android:scheme="clfprotocol"' not in xml:
+              xml = xml.replace("</activity>", '<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.action.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="clfprotocol" android:host="auth-callback" /></intent-filter></activity>', 1)
+          # Purge ALL existing android.permission.health.* lines from app AndroidManifest.xml first (prevents stale READ_HEART_RATE surviving)
+          xml = re.sub(r'\s*<uses-permission\b[^>]*android\.permission\.health\.[A-Z0-9_]+[^>]*/>\s*', '\n', xml)
+          keep = sorted("android.permission.health." + x for x in ["READ_STEPS","READ_WEIGHT","READ_SLEEP","READ_ACTIVE_CALORIES_BURNED","READ_RESTING_HEART_RATE","READ_HEART_RATE_VARIABILITY"])
+          pm = pathlib.Path("node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml")
+          perms = set(re.findall(r'android\.permission\.health\.[A-Z0-9_]+', pm.read_text(encoding="utf-8"))) if pm.exists() else set()
+          perms.update(["android.permission.health.READ_HEART_RATE", "android.permission.health.WRITE_HEART_RATE"])
+          add_lines = [f'    <uses-permission android:name="{p}" />' for p in keep]
+          rm_lines = [f'    <uses-permission android:name="{p}" tools:node="remove" />' for p in sorted(perms - set(keep))]
+          xml = xml.replace("</manifest>", "\n".join(add_lines + rm_lines) + "\n</manifest>")
+          m.write_text(xml, encoding="utf-8")
+          sp = pathlib.Path("android/app/src/main/res/values/strings.xml")
+          if sp.exists() and "health_connect_privacy_policy_url" not in sp.read_text(encoding="utf-8"):
+              sp.write_text(sp.read_text(encoding="utf-8").replace("</resources>", '    <string name="health_connect_privacy_policy_url">https://clashlabfitness.com/privacy.html</string>\n</resources>'), encoding="utf-8")
+          print("Configured AndroidManifest.xml with exact 6 Health Connect read scopes (READ_HEART_RATE removed).")
+          PY
+      - name: Set SDK versions, versionCode & build signed Android AAB
+        script: |
+          cd android
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+          if not os.environ.get("CM_KEYSTORE_PATH"): sys.exit("Missing CM_KEYSTORE_PATH")
+          bnum = int(os.environ.get("PROJECT_BUILD_NUMBER") or os.environ.get("BUILD_NUMBER") or "15") + 30
+          vg = pathlib.Path("variables.gradle")
+          if vg.exists(): vg.write_text(re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 26", vg.read_text()), encoding="utf-8")
+          bg = pathlib.Path("app/build.gradle")
+          if bg.exists():
+              t = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.1.0"', bg.read_text(encoding="utf-8"))
+              t = re.sub(r"versionCode\s+\d+", f"versionCode {bnum}", t)
+              sb = 'signingConfigs { release { storeFile file(System.getenv("CM_KEYSTORE_PATH")); storePassword System.getenv("CM_KEYSTORE_PASSWORD"); keyAlias System.getenv("CM_KEY_ALIAS"); keyPassword System.getenv("CM_KEY_PASSWORD") } }\n    buildTypes {'
+              if "signingConfigs" not in t: t = re.sub(r"\bbuildTypes\s*\{", sb, t, count=1)
+              if "signingConfig signingConfigs.release" not in t and "signingConfig = signingConfigs" not in t:
+                  t = re.sub(r"(buildTypes\s*\{\s*release\s*\{)", r"\1\n            signingConfig signingConfigs.release", t, count=1)
+              bg.write_text(t, encoding="utf-8")
+              print(f"Configured Android release versionName=1.1.0, versionCode={bnum}")
+          PY
+          ./gradlew bundleRelease
+          python3 - <<'PY'
+          import glob, pathlib, re, sys
+          keep = {"android.permission.health." + x for x in ["READ_STEPS","READ_WEIGHT","READ_SLEEP","READ_ACTIVE_CALORIES_BURNED","READ_RESTING_HEART_RATE","READ_HEART_RATE_VARIABILITY"]}
+          merged = glob.glob("app/build/intermediates/merged_manifests/release/**/AndroidManifest.xml", recursive=True)
+          if not merged: sys.exit("Merged release AndroidManifest.xml not found!")
+          mtxt = pathlib.Path(merged[0]).read_text(encoding="utf-8")
+          found = set(re.findall(r'android\.permission\.health\.[A-Z0-9_]+', mtxt))
+          extra = sorted(found - keep)
+          print("Merged release Health Connect permissions:", sorted(found))
+          if extra: sys.exit(f"ERROR: Forbidden Health Connect permissions still present: {extra}")
+          PY
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep "jar verified."
+    artifacts:
+      - android/app/build/outputs/bundle/release/*.aab
+# END_OF_CODEMAGIC_YAML
