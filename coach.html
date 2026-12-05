@@ -756,15 +756,17 @@ async function sendCoachChatAndEmail(clientRow, msgBody) {
     if (msgRow && !list.some(m => String(m.id) === String(msgRow.id))) list.push(msgRow);
   }
   if (clientRow.email && !clientRow.banned) {
-    try {
-      const { data: sRes } = await sb.auth.getSession();
-      const token = sRes?.session?.access_token || '';
-      fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ action: 'notify_chat_message', message_id: msgRow?.id || '', client_id: clientRow.id, sender_role: 'coach', body }),
-      }).catch(() => {});
-    } catch (_) {}
+    setTimeout(async () => {
+      try {
+        const { data: sRes } = await sb.auth.getSession();
+        const token = sRes?.session?.access_token || '';
+        fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ action: 'notify_chat_message', message_id: msgRow?.id || '', client_id: clientRow.id, sender_role: 'coach', body }),
+        }).catch(() => {});
+      } catch (_) {}
+    }, 2000);
   }
 }
 function capturePendingCoachDeepLink() {
@@ -4117,15 +4119,18 @@ document.addEventListener('submit', async e => {
     }
     render();
     if (curClient?.email && !curClient.banned) {
-      try {
-        const { data: sRes } = await sb.auth.getSession();
-        const token = sRes?.session?.access_token || '';
-        fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify({ action: 'notify_chat_message', message_id: msgRow?.id || '', client_id: S.selId, sender_role: 'coach', body }),
-        }).catch(() => {});
-      } catch (_) {}
+      const targetClientId = S.selId;
+      setTimeout(async () => {
+        try {
+          const { data: sRes } = await sb.auth.getSession();
+          const token = sRes?.session?.access_token || '';
+          fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ action: 'notify_chat_message', message_id: msgRow?.id || '', client_id: targetClientId, sender_role: 'coach', body }),
+          }).catch(() => {});
+        } catch (_) {}
+      }, 2000);
       toast(`Message sent & alert dispatched to ${String(curClient.full_name || 'client').split(/\s+/)[0]}`);
     } else {
       toast('Message sent');
