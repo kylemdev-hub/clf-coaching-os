@@ -501,7 +501,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .health-optin-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--accent-line);border-radius:20px;padding:22px 20px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="clf-system.css">
+<link rel="stylesheet" href="clf-system.css?v=351">
 </head>
 <body>
 <div class="app" id="app">
@@ -5275,11 +5275,11 @@ function viewChat() {
   const myRole = S.isCoach ? 'coach' : 'client';
   const coachAv = getCoachAvatarUrl();
   const clientAvHtml = c?.avatar_url
-    ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'You')}">`
+    ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'You')}" width="28" height="28" style="width:28px;height:28px;object-fit:cover;border-radius:50%;display:block">`
     : `<span>${initials(c?.full_name)}</span>`;
   const peerAvHtml = S.isCoach
     ? clientAvHtml
-    : `<img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'">`;
+    : `<img src="${esc(coachAv)}" alt="Coach Kyle" width="28" height="28" style="width:28px;height:28px;object-fit:cover;border-radius:50%;display:block" onerror="this.onerror=null;this.src='kyle-coach.jpg'">`;
   const peerTitle = S.isCoach ? (c?.full_name || 'Client') : 'Coach Kyle';
   const peerSub = S.isCoach ? 'Previewing client chat thread' : 'Direct 1-on-1 Coaching · Photos & form videos private';
 
@@ -5323,7 +5323,7 @@ function viewChat() {
 
     const bodyHtml = m.body ? `<div class="msg-body">${formatChatBody(m.body)}</div>` : '';
     const avHtml = isCoachMsg
-      ? `<span class="msg-av"><img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'"></span>`
+      ? `<span class="msg-av"><img src="${esc(coachAv)}" alt="Coach Kyle" width="28" height="28" style="width:28px;height:28px;object-fit:cover;border-radius:50%;display:block" onerror="this.onerror=null;this.src='kyle-coach.jpg'"></span>`
       : `<span class="msg-av">${clientAvHtml}</span>`;
 
     const reactBtnHtml = `<button type="button" class="msg-react-btn" data-act="chat-picker-toggle" data-id="${esc(m.id)}" aria-label="React to message" aria-expanded="${pickerOpen ? 'true' : 'false'}" title="React">
@@ -5371,7 +5371,7 @@ function viewChat() {
   const attachPreviewHtml = staged ? `<div class="chat-attach-bar">
     <div class="chat-attach-meta">
       ${staged.mediaType === 'image' && staged.previewUrl
-        ? `<img class="chat-attach-thumb" src="${esc(staged.previewUrl)}" alt="Attachment preview">`
+        ? `<img class="chat-attach-thumb" src="${esc(staged.previewUrl)}" alt="Attachment preview" width="38" height="38" style="width:38px;height:38px;object-fit:cover;border-radius:7px;display:block">`
         : `<div class="chat-attach-thumb" style="display:grid;place-items:center;color:#2DD4BF;font-size:10.5px;font-weight:700">VID</div>`}
       <div style="min-width:0">
         <div class="chat-attach-name">${esc(staged.name)}</div>
@@ -5399,8 +5399,10 @@ function viewChat() {
           </div>
         </div>
       </div>
-      <div class="chat-list" id="chat-list">${rowsHtml}</div>
-      <button type="button" class="chat-jump-btn${S.chatUnseenBelow ? ' show' : ''}" id="chat-jump-btn" data-act="chat-jump-bottom">${S.chatUnseenBelow ? 'New messages &darr;' : 'Jump to latest &darr;'}</button>
+      <div class="chat-stage">
+        <div class="chat-list" id="chat-list">${rowsHtml}</div>
+        <button type="button" class="chat-jump-btn${S.chatUnseenBelow ? ' show' : ''}" id="chat-jump-btn" data-act="chat-jump-bottom">${S.chatUnseenBelow ? 'New messages &darr;' : 'Jump to latest &darr;'}</button>
+      </div>
       <div class="chat-dock">
         ${attachPreviewHtml}
         <form class="chat-composer" id="chat-form">
@@ -5838,7 +5840,9 @@ function render(isTabSwitch = false) {
     const ci = document.getElementById('chat-input');
     if (ci) {
       ci.style.height = 'auto';
-      ci.style.height = Math.min(124, Math.max(42, ci.scrollHeight)) + 'px';
+      const nextH = Math.min(124, Math.max(42, ci.scrollHeight + 2));
+      ci.style.height = nextH + 'px';
+      ci.style.overflowY = (ci.scrollHeight + 2) > 124 ? 'auto' : 'hidden';
       if (chatInputHadFocus && !S.chatLightbox) {
         ci.focus({ preventScroll: true });
         if (chatSelStart != null && chatSelEnd != null) {
@@ -5923,7 +5927,9 @@ document.addEventListener('input', e => {
   if (el?.id === 'chat-input') {
     S.chatDraft = el.value;
     el.style.height = 'auto';
-    el.style.height = Math.min(124, Math.max(42, el.scrollHeight)) + 'px';
+    const nextH = Math.min(124, Math.max(42, el.scrollHeight + 2));
+    el.style.height = nextH + 'px';
+    el.style.overflowY = (el.scrollHeight + 2) > 124 ? 'auto' : 'hidden';
     return;
   }
   if (el?.name === 'otp_code') {

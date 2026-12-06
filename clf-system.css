@@ -1749,13 +1749,29 @@ body.clf-doc-card .wrap {
   margin-top: 16px;
 }
 @media (max-width: 760px) {
+  .app:has(.chat-view) {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .app main:has(.chat-view) {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+  .chat-view .chat-page-head {
+    margin-bottom: 8px;
+  }
+  .chat-view .chat-page-head h1 {
+    font-size: 20px;
+  }
   .app .chat-shell {
-    height: calc(100dvh - 196px - env(safe-area-inset-bottom));
-    min-height: 320px;
+    height: calc(100dvh - 188px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 300px;
     max-height: none;
   }
+  .app:has(.coach-bar) .chat-shell {
+    height: calc(100dvh - 244px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
   .coach .chat-shell {
-    height: calc(100dvh - 252px - env(safe-area-inset-bottom));
+    height: clamp(340px, calc(100dvh - 184px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 640px);
     min-height: 320px;
     max-height: none;
   }
@@ -1790,6 +1806,14 @@ body.clf-doc-card .wrap {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.chat-stage {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .chat-shell .chat-list {
   flex: 1 1 0%;
@@ -1833,6 +1857,31 @@ body.clf-doc-card .wrap {
 }
 .chat-shell .msg-row.theirs {
   justify-content: flex-start;
+}
+.chat-shell .msg-av {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px;
+  max-width: 28px;
+  max-height: 28px;
+  border-radius: 50%;
+  flex: none;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: rgba(45, 212, 191, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.34);
+  color: #2DD4BF;
+  font: 600 10.5px/1 var(--clf-mono, "Geist Mono", monospace);
+}
+.chat-shell .msg-av img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 28px !important;
+  max-height: 28px !important;
+  object-fit: cover;
+  display: block;
+  border-radius: 50%;
 }
 .chat-shell .msg-av-spacer {
   width: 28px;
@@ -2056,7 +2105,7 @@ body.clf-doc-card .wrap {
 .chat-jump-btn {
   position: absolute;
   left: 50%;
-  bottom: 76px;
+  bottom: 12px;
   transform: translateX(-50%);
   z-index: 9;
   display: none;
