@@ -1087,6 +1087,14 @@ const S = {
   measurements: [], // sorted asc by date
   notes: [],
   messages: [],
+  chatDraft: '',
+  chatPendingMedia: null,
+  chatMediaUrls: {},
+  chatPickerId: null,
+  chatLightbox: null,
+  chatSending: false,
+  chatForceScroll: false,
+  chatUnseenBelow: false,
   photos: [],
   photoUrls: {},
   photoPose: 'Front',
@@ -1461,17 +1469,35 @@ function startClientLiveSync(clientId) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, payload => {
         const row = payload?.new;
         if (!row || S.messages.some(m => String(m.id) === String(row.id))) return;
+        const clEl = document.getElementById('chat-list');
+        const nearBottom = !clEl || (clEl.scrollHeight - clEl.scrollTop - clEl.clientHeight) < 110;
         S.messages.push(row);
+        if (row.media_path) hydrateChatMediaUrls([row]);
         if (S.tab === 'chat') {
+          if (nearBottom || row.sender_role !== incomingRole) {
+            S.chatForceScroll = true;
+            S.chatUnseenBelow = false;
+          } else {
+            S.chatUnseenBelow = true;
+          }
           markChatRead();
           render();
         } else {
           document.getElementById('root').dataset.cid = '';
           render();
           if (row.sender_role === incomingRole) {
-            fireIncomingAlert(S.isCoach ? `New message from ${S.client?.full_name || 'Client'}` : 'New message from Coach Kyle', row.body, 'chat');
+            const preview = row.body || (row.media_type === 'video' ? 'Shared a video' : row.media_type === 'image' ? 'Shared a photo' : 'New message');
+            fireIncomingAlert(S.isCoach ? `New message from ${S.client?.full_name || 'Client'}` : 'New message from Coach Kyle', preview, 'chat');
           }
         }
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `client_id=eq.${clientId}` }, payload => {
+        const row = payload?.new;
+        if (!row) return;
+        const idx = S.messages.findIndex(m => String(m.id) === String(row.id));
+        if (idx === -1) return;
+        S.messages[idx] = { ...S.messages[idx], ...row };
+        if (S.tab === 'chat') render();
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coach_notes', filter: `client_id=eq.${clientId}` }, payload => {
         const row = payload?.new;
@@ -1494,24 +1520,39 @@ function startClientLiveSync(clientId) {
   livePollTimer = setInterval(async () => {
     if (document.hidden || S.mode !== 'app' || !S.client?.id) return;
     try {
-      const lastTs = S.messages.length ? S.messages[S.messages.length - 1].created_at : null;
-      let q = sb.from('messages').select('*').eq('client_id', S.client.id).order('created_at');
-      if (lastTs) q = q.gt('created_at', lastTs);
-      const { data } = await q;
+      const { data } = await sb.from('messages').select('*').eq('client_id', S.client.id).order('created_at', { ascending: false }).limit(25);
       if (Array.isArray(data) && data.length) {
+        const ordered = [...data].reverse();
         let addedIncoming = null;
-        data.forEach(r => {
-          if (!S.messages.some(m => String(m.id) === String(r.id))) {
+        let changed = false;
+        const clEl = document.getElementById('chat-list');
+        const nearBottom = !clEl || (clEl.scrollHeight - clEl.scrollTop - clEl.clientHeight) < 110;
+        const mediaToHydrate = [];
+        ordered.forEach(r => {
+          const idx = S.messages.findIndex(m => String(m.id) === String(r.id));
+          if (idx === -1) {
             S.messages.push(r);
+            changed = true;
+            if (r.media_path) mediaToHydrate.push(r);
             if (r.sender_role === (S.isCoach ? 'client' : 'coach')) addedIncoming = r;
+          } else if (JSON.stringify(S.messages[idx].reactions || {}) !== JSON.stringify(r.reactions || {})) {
+            S.messages[idx] = { ...S.messages[idx], reactions: r.reactions || {} };
+            changed = true;
           }
         });
+        if (mediaToHydrate.length) hydrateChatMediaUrls(mediaToHydrate);
         if (addedIncoming) {
-          if (S.tab === 'chat') markChatRead();
-          else {
+          if (S.tab === 'chat') {
+            if (nearBottom) S.chatForceScroll = true;
+            else S.chatUnseenBelow = true;
+            markChatRead();
+          } else {
             document.getElementById('root').dataset.cid = '';
-            fireIncomingAlert(S.isCoach ? `New message from ${S.client?.full_name || 'Client'}` : 'New message from Coach Kyle', addedIncoming.body, 'chat');
+            const preview = addedIncoming.body || (addedIncoming.media_type === 'video' ? 'Shared a video' : addedIncoming.media_type === 'image' ? 'Shared a photo' : 'New message');
+            fireIncomingAlert(S.isCoach ? `New message from ${S.client?.full_name || 'Client'}` : 'New message from Coach Kyle', preview, 'chat');
           }
+          render();
+        } else if (changed && S.tab === 'chat') {
           render();
         }
       }
@@ -2277,6 +2318,13 @@ async function loadClientBundle(clientRow) {
     S.measurements = measRes.data || [];
     S.notes = noteRes.data || [];
     S.messages = msgRes.error ? [] : (msgRes.data || []);
+    S.chatMediaUrls = {};
+    S.chatPickerId = null;
+    S.chatLightbox = null;
+    S.chatForceScroll = true;
+    S.chatUnseenBelow = false;
+    clearPendingChatMedia();
+    if (S.messages.some(m => m.media_path)) hydrateChatMediaUrls(S.messages);
     if (S.tab === 'chat') markChatRead();
     S.photos = phRes.error ? [] : (phRes.data || []);
     if (suppRes.error) {
@@ -2479,39 +2527,264 @@ async function uploadProgressPhoto(file, pose) {
   render();
 }
 
-async function sendChat(body) {
-  const txt = body.trim();
-  if (!txt || !S.client) return;
-  const sender = S.isCoach ? 'coach' : 'client';
-  if (S.mode === 'demo') {
-    S.messages.push({ id: 'd-' + Date.now(), sender_role: sender, body: txt, created_at: new Date().toISOString() });
-    render(); return;
+const CHAT_REACTIONS = [
+  { key: 'thumbs_up', label: 'Got it', svg: '<path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/>' },
+  { key: 'check', label: 'Done', svg: '<polyline points="20 6 9 17 4 12"/>' },
+  { key: 'flame', label: 'Crushed it', svg: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>' },
+  { key: 'heart', label: 'Love it', svg: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>' },
+  { key: 'bolt', label: 'Strong', svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' },
+  { key: 'question', label: 'Question', svg: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>' },
+];
+const CHAT_RX_MAP = Object.fromEntries(CHAT_REACTIONS.map(r => [r.key, r]));
+const chatRxSvg = key => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHAT_RX_MAP[key]?.svg || ''}</svg>`;
+
+function formatChatBody(text) {
+  const safe = esc(String(text || '').replace(/\r\n/g, '\n'));
+  return safe.replace(/(https?:\/\/[^\s<]+)/g, raw => {
+    const clean = raw.replace(/[.,!?;:)\]]+$/, '');
+    const trail = raw.slice(clean.length);
+    return `<a href="${clean}" target="_blank" rel="noopener noreferrer">${clean}</a>${trail}`;
+  });
+}
+
+function formatChatDateLabel(iso) {
+  const d = new Date(iso || Date.now());
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const dk = ymd(d), tk = ymd(now);
+  if (dk === tk) return 'Today';
+  const yest = new Date(now); yest.setDate(yest.getDate() - 1);
+  if (dk === ymd(yest)) return 'Yesterday';
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+function formatChatTime(iso) {
+  const d = new Date(iso || Date.now());
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function clearPendingChatMedia() {
+  if (S.chatPendingMedia?.previewUrl && String(S.chatPendingMedia.previewUrl).startsWith('blob:')) {
+    try { URL.revokeObjectURL(S.chatPendingMedia.previewUrl); } catch (_) {}
   }
-  const { data, error } = await sb.from('messages').insert({
-    client_id: S.client.id, coach_id: S.client.coach_id, sender_role: sender, body: txt
-  }).select().single();
-  if (error) { toast('Send failed: ' + error.message); return; }
-  if (!S.messages.some(m => String(m.id) === String(data.id))) S.messages.push(data);
-  markChatRead();
-  render();
-  // Fire fallback outbound notification 2s after insert so pg_net DB trigger finishes cleanly without racing
-  setTimeout(async () => {
+  S.chatPendingMedia = null;
+}
+
+function fmtBytes(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1048576) return `${(b / 1024).toFixed(0)} KB`;
+  return `${(b / 1048576).toFixed(1)} MB`;
+}
+
+async function prepareChatMediaFile(file) {
+  if (!file) throw new Error('Choose a photo or video.');
+  const maxBytes = 25 * 1024 * 1024;
+  const name = String(file.name || 'attachment');
+  const mime = String(file.type || '').toLowerCase();
+  const isVideo = /^video\//.test(mime) || /\.(mp4|mov|webm|m4v)$/i.test(name);
+  const isImage = !isVideo && (/^image\//.test(mime) || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(name));
+  if (!isImage && !isVideo) throw new Error('Only photos (JPG, PNG, WebP, HEIC) and videos (MP4, MOV, WebM) are supported.');
+  if (file.size > maxBytes) throw new Error('File must be 25 MB or smaller.');
+
+  let uploadBlob = file;
+  let contentType = mime || (isVideo ? 'video/mp4' : 'image/jpeg');
+  let ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] || (isVideo ? 'mp4' : 'jpg')).toLowerCase();
+
+  if (isImage && !/gif$/i.test(ext) && typeof createImageBitmap === 'function') {
     try {
-      const { data: sessData } = await sb.auth.getSession();
-      const tok = sessData?.session?.access_token || SUPABASE_KEY;
-      await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tok}` },
-        body: JSON.stringify({
-          action: 'notify_chat_message',
-          message_id: data.id,
-          client_id: S.client.id,
-          sender_role: sender,
-          body: txt,
-        }),
-      });
+      const bmp = await createImageBitmap(file);
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(bmp.width || 1, bmp.height || 1));
+      const w = Math.max(1, Math.round(bmp.width * scale));
+      const h = Math.max(1, Math.round(bmp.height * scale));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      if (typeof bmp.close === 'function') bmp.close();
+      const compressed = await new Promise(res => cv.toBlob(b => res(b), 'image/jpeg', 0.82));
+      if (compressed && compressed.size > 0 && compressed.size < file.size) {
+        uploadBlob = compressed;
+        contentType = 'image/jpeg';
+        ext = 'jpg';
+      }
     } catch (_) {}
-  }, 2000);
+  }
+
+  clearPendingChatMedia();
+  S.chatPendingMedia = {
+    blob: uploadBlob,
+    mediaType: isVideo ? 'video' : 'image',
+    name,
+    sizeLabel: fmtBytes(uploadBlob.size || file.size),
+    previewUrl: URL.createObjectURL(uploadBlob),
+    contentType,
+    ext,
+  };
+  render();
+}
+
+async function hydrateChatMediaUrls(list) {
+  if (!sb || S.mode !== 'app' || !Array.isArray(list) || !list.length) return;
+  const needed = [...new Set(list.map(m => m?.media_path).filter(p => p && !S.chatMediaUrls[p]))];
+  if (!needed.length) return;
+  let updated = false;
+  await Promise.all(needed.map(async path => {
+    try {
+      const { data } = await sb.storage.from('chat-media').createSignedUrl(path, 3600);
+      if (data?.signedUrl) {
+        S.chatMediaUrls[path] = data.signedUrl;
+        updated = true;
+      }
+    } catch (_) {}
+  }));
+  if (updated && S.tab === 'chat') render();
+}
+
+async function toggleChatReaction(msgId, key) {
+  if (!CHAT_RX_MAP[key]) return;
+  const msg = S.messages.find(m => String(m.id) === String(msgId));
+  if (!msg) return;
+  const actor = S.isCoach ? 'coach' : 'client';
+  const prev = JSON.parse(JSON.stringify(msg.reactions || {}));
+  const next = JSON.parse(JSON.stringify(prev));
+  const arr = Array.isArray(next[key]) ? [...next[key]] : [];
+  const ix = arr.indexOf(actor);
+  if (ix >= 0) arr.splice(ix, 1);
+  else arr.push(actor);
+  if (arr.length) next[key] = arr;
+  else delete next[key];
+  msg.reactions = next;
+  S.chatPickerId = null;
+  render();
+  if (S.mode === 'demo' || !sb) return;
+  try {
+    const { data, error } = await sb.rpc('toggle_message_reaction', { p_message_id: msgId, p_reaction: key });
+    if (error) {
+      msg.reactions = prev;
+      toast('Reaction failed: ' + error.message);
+      render();
+    } else if (data?.reactions) {
+      msg.reactions = data.reactions;
+      render();
+    }
+  } catch (err) {
+    msg.reactions = prev;
+    toast('Reaction failed');
+    render();
+  }
+}
+
+function renderChatLightbox() {
+  const lb = S.chatLightbox;
+  if (!lb || !lb.url) return '';
+  return `<div class="chat-lightbox" id="chat-lightbox" data-act="chat-lightbox-bg">
+    <div class="chat-lightbox-bar">
+      <div style="font-size:13px;font-weight:600;color:#F0F2F5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lb.name || (lb.mediaType === 'video' ? 'Shared video' : 'Shared photo'))}</div>
+      <div style="display:flex;align-items:center;gap:8px;flex:none">
+        <a class="btn btn-secondary btn-sm" href="${esc(lb.url)}" target="_blank" rel="noopener noreferrer">Open</a>
+        <button type="button" class="btn btn-primary btn-sm" data-act="chat-lightbox-close">Close</button>
+      </div>
+    </div>
+    ${lb.mediaType === 'video'
+      ? `<video class="chat-lightbox-media" src="${esc(lb.url)}" controls playsinline autoplay></video>`
+      : `<img class="chat-lightbox-media" src="${esc(lb.url)}" alt="${esc(lb.name || 'Chat photo')}">`}
+  </div>`;
+}
+
+async function sendChat(body) {
+  const txt = String(body || '').trim();
+  const staged = S.chatPendingMedia;
+  if ((!txt && !staged) || !S.client || S.chatSending) return;
+  const sender = S.isCoach ? 'coach' : 'client';
+
+  if (S.mode === 'demo') {
+    const demoPath = staged ? 'demo/' + Date.now() : null;
+    if (demoPath && staged?.previewUrl) S.chatMediaUrls[demoPath] = staged.previewUrl;
+    S.messages.push({
+      id: 'd-' + Date.now(),
+      sender_role: sender,
+      body: txt,
+      media_path: demoPath,
+      media_type: staged?.mediaType || null,
+      media_name: staged?.name || null,
+      reactions: {},
+      created_at: new Date().toISOString(),
+    });
+    S.chatDraft = '';
+    S.chatPendingMedia = null;
+    S.chatForceScroll = true;
+    S.chatUnseenBelow = false;
+    render();
+    return;
+  }
+
+  S.chatSending = true;
+  render();
+  let mediaPath = null, mediaType = null, mediaName = null;
+  try {
+    if (staged) {
+      const rand = Math.random().toString(36).slice(2, 8);
+      mediaPath = `${S.client.id}/${Date.now()}_${rand}.${staged.ext || 'jpg'}`;
+      mediaType = staged.mediaType;
+      mediaName = staged.name.slice(0, 120);
+      const { error: upErr } = await sb.storage.from('chat-media').upload(mediaPath, staged.blob, {
+        contentType: staged.contentType,
+        upsert: false,
+      });
+      if (upErr) throw new Error('Media upload failed: ' + upErr.message);
+      const { data: signed } = await sb.storage.from('chat-media').createSignedUrl(mediaPath, 3600);
+      if (signed?.signedUrl) S.chatMediaUrls[mediaPath] = signed.signedUrl;
+    }
+
+    const insertRow = {
+      client_id: S.client.id,
+      coach_id: S.client.coach_id,
+      sender_role: sender,
+      body: txt,
+    };
+    if (mediaPath) {
+      insertRow.media_path = mediaPath;
+      insertRow.media_type = mediaType;
+      insertRow.media_name = mediaName;
+    }
+
+    const { data, error } = await sb.from('messages').insert(insertRow).select().single();
+    if (error) throw new Error(error.message);
+    if (!S.messages.some(m => String(m.id) === String(data.id))) S.messages.push(data);
+    S.chatDraft = '';
+    clearPendingChatMedia();
+    S.chatForceScroll = true;
+    S.chatUnseenBelow = false;
+    markChatRead();
+    S.chatSending = false;
+    render();
+
+    /* Fire fallback outbound notification 2s after insert so pg_net DB trigger finishes cleanly without racing */
+    setTimeout(async () => {
+      try {
+        const { data: sessData } = await sb.auth.getSession();
+        const tok = sessData?.session?.access_token || SUPABASE_KEY;
+        await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tok}` },
+          body: JSON.stringify({
+            action: 'notify_chat_message',
+            message_id: data.id,
+            client_id: S.client.id,
+            sender_role: sender,
+            body: txt,
+            media_type: mediaType || undefined,
+            media_name: mediaName || undefined,
+          }),
+        });
+      } catch (_) {}
+    }, 2000);
+  } catch (err) {
+    S.chatSending = false;
+    toast('Send failed: ' + (err?.message || 'Please try again'));
+    render();
+  }
 }
 
 function isExplorerAccount() {
@@ -4999,32 +5272,146 @@ function viewVault() {
 
 function viewChat() {
   const c = S.client;
+  const myRole = S.isCoach ? 'coach' : 'client';
   const coachAv = getCoachAvatarUrl();
   const clientAvHtml = c?.avatar_url
     ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'You')}">`
     : `<span>${initials(c?.full_name)}</span>`;
-  return `<div class="view">
-    <div class="eyebrow">Direct 1-on-1 Coaching</div>
-    <h1>Coach Chat</h1>
-    <p class="lede">Message Kyle directly about form, swaps, soreness, or nutrition.</p>
-    <div class="card" style="margin-top:16px">
-      <div class="chat-list" id="chat-list">
-        ${S.messages.length ? S.messages.map(m => {
-          const isC = m.sender_role === 'coach';
-          return `<div class="msg-row ${isC ? 'coach' : 'client'}">
-            ${isC ? `<span class="msg-av"><img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'"></span>` : ''}
-            <div class="msg ${isC ? 'coach' : 'client'}">
-              <div>${esc(m.body)}</div>
-              <div class="msg-meta">${isC ? 'Coach Kyle' : 'You'} · ${new Date(m.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })}</div>
-            </div>
-            ${!isC ? `<span class="msg-av">${clientAvHtml}</span>` : ''}
-          </div>`;
-        }).join('') : '<div class="empty">No messages yet. Say hey to Kyle below!</div>'}
+  const peerAvHtml = S.isCoach
+    ? clientAvHtml
+    : `<img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'">`;
+  const peerTitle = S.isCoach ? (c?.full_name || 'Client') : 'Coach Kyle';
+  const peerSub = S.isCoach ? 'Previewing client chat thread' : 'Direct 1-on-1 Coaching · Photos & form videos private';
+
+  const msgs = S.messages || [];
+  let lastDateKey = '';
+  const rowsHtml = msgs.length ? msgs.map((m, idx) => {
+    const isMine = m.sender_role === myRole;
+    const isCoachMsg = m.sender_role === 'coach';
+    const prev = idx > 0 ? msgs[idx - 1] : null;
+    const next = idx < msgs.length - 1 ? msgs[idx + 1] : null;
+    const dObj = new Date(m.created_at || Date.now());
+    const dKey = Number.isNaN(dObj.getTime()) ? '' : ymd(dObj);
+    const showDateSep = dKey && dKey !== lastDateKey;
+    if (dKey) lastDateKey = dKey;
+
+    const prevSameDay = prev && !Number.isNaN(Date.parse(prev.created_at || '')) && ymd(new Date(prev.created_at)) === dKey;
+    const nextSameDay = next && !Number.isNaN(Date.parse(next.created_at || '')) && ymd(new Date(next.created_at)) === dKey;
+    const isFirstInGroup = showDateSep || !prevSameDay || prev?.sender_role !== m.sender_role;
+    const isLastInGroup = !nextSameDay || next?.sender_role !== m.sender_role;
+
+    const rxObj = (m.reactions && typeof m.reactions === 'object') ? m.reactions : {};
+    const rxEntries = Object.entries(rxObj).filter(([k, arr]) => CHAT_RX_MAP[k] && Array.isArray(arr) && arr.length > 0);
+    const pickerOpen = String(S.chatPickerId || '') === String(m.id);
+
+    const mediaUrl = m.media_path ? S.chatMediaUrls[m.media_path] : '';
+    const mediaHtml = m.media_path ? (
+      mediaUrl ? (
+        m.media_type === 'video'
+          ? `<div class="msg-media">
+              <video class="msg-media-vid" src="${esc(mediaUrl)}" controls playsinline preload="metadata"></video>
+              <div class="msg-media-cap">
+                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.media_name || 'Video clip')}</span>
+                <button type="button" data-act="chat-lightbox-open" data-url="${esc(mediaUrl)}" data-mtype="video" data-mname="${esc(m.media_name || 'Video clip')}">Expand</button>
+              </div>
+            </div>`
+          : `<div class="msg-media">
+              <img class="msg-media-img" src="${esc(mediaUrl)}" alt="${esc(m.media_name || 'Shared photo')}" loading="lazy" data-act="chat-lightbox-open" data-url="${esc(mediaUrl)}" data-mtype="image" data-mname="${esc(m.media_name || 'Shared photo')}">
+            </div>`
+      ) : `<div class="msg-media"><div class="msg-media-ph">Loading ${m.media_type === 'video' ? 'video' : 'photo'}…</div></div>`
+    ) : '';
+
+    const bodyHtml = m.body ? `<div class="msg-body">${formatChatBody(m.body)}</div>` : '';
+    const avHtml = isCoachMsg
+      ? `<span class="msg-av"><img src="${esc(coachAv)}" alt="Coach Kyle" onerror="this.onerror=null;this.src='kyle-coach.jpg'"></span>`
+      : `<span class="msg-av">${clientAvHtml}</span>`;
+
+    const reactBtnHtml = `<button type="button" class="msg-react-btn" data-act="chat-picker-toggle" data-id="${esc(m.id)}" aria-label="React to message" aria-expanded="${pickerOpen ? 'true' : 'false'}" title="React">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>`;
+
+    const pickerHtml = pickerOpen ? `<div class="msg-picker" role="toolbar" aria-label="Message reactions">
+      ${CHAT_REACTIONS.map(r => {
+        const active = Array.isArray(rxObj[r.key]) && rxObj[r.key].includes(myRole);
+        return `<button type="button" class="rx-opt${active ? ' mine' : ''}" data-act="chat-react" data-id="${esc(m.id)}" data-rx="${r.key}" title="${esc(r.label)}">${chatRxSvg(r.key)}<span>${esc(r.label)}</span></button>`;
+      }).join('')}
+    </div>` : '';
+
+    const pillsHtml = rxEntries.length ? `<div class="msg-reactions">
+      ${rxEntries.map(([k, arr]) => {
+        const active = arr.includes(myRole);
+        return `<button type="button" class="rx-pill${active ? ' mine' : ''}" data-act="chat-react" data-id="${esc(m.id)}" data-rx="${k}" title="${esc(CHAT_RX_MAP[k].label)}">${chatRxSvg(k)}<span>${arr.length}</span></button>`;
+      }).join('')}
+    </div>` : '';
+
+    const metaHtml = isLastInGroup ? `<div class="msg-meta">
+      <span>${isMine ? 'You' : (isCoachMsg ? 'Coach Kyle' : esc(c?.full_name?.split(/\s+/)[0] || 'Client'))}</span>
+      <span>&middot;</span>
+      <span>${esc(formatChatTime(m.created_at))}</span>
+      ${isMine && m.read_at ? '<span>&middot; Read</span>' : ''}
+    </div>` : '';
+
+    return `${showDateSep ? `<div class="chat-date-sep">${esc(formatChatDateLabel(m.created_at))}</div>` : ''}
+      <div class="msg-row ${isMine ? 'mine' : 'theirs'}${isFirstInGroup ? ' new-group' : ''}" data-msg-id="${esc(m.id)}">
+        ${!isMine ? (isLastInGroup ? avHtml : '<span class="msg-av-spacer"></span>') : ''}
+        <div class="msg-col">
+          <div class="msg-bubble-wrap">
+            <div class="msg-bubble">${mediaHtml}${bodyHtml}</div>
+            ${reactBtnHtml}
+          </div>
+          ${pickerHtml}
+          ${pillsHtml}
+          ${metaHtml}
+        </div>
+        ${isMine ? (isLastInGroup ? avHtml : '<span class="msg-av-spacer"></span>') : ''}
+      </div>`;
+  }).join('') : '<div class="empty" style="margin:auto 0">No messages yet. Say hey to Kyle below or share a form check photo or video.</div>';
+
+  const staged = S.chatPendingMedia;
+  const attachPreviewHtml = staged ? `<div class="chat-attach-bar">
+    <div class="chat-attach-meta">
+      ${staged.mediaType === 'image' && staged.previewUrl
+        ? `<img class="chat-attach-thumb" src="${esc(staged.previewUrl)}" alt="Attachment preview">`
+        : `<div class="chat-attach-thumb" style="display:grid;place-items:center;color:#2DD4BF;font-size:10.5px;font-weight:700">VID</div>`}
+      <div style="min-width:0">
+        <div class="chat-attach-name">${esc(staged.name)}</div>
+        <div class="chat-attach-sub">${staged.mediaType === 'video' ? 'Video' : 'Photo'} &middot; ${esc(staged.sizeLabel)}</div>
       </div>
-      <form class="chat-form" id="chat-form">
-        <input name="body" required placeholder="Type a message to your coach…" autocomplete="off">
-        <button type="submit" class="btn btn-primary btn-sm" style="height:44px;padding:0 18px">Send</button>
-      </form>
+    </div>
+    <button type="button" class="chat-attach-clear" data-act="chat-attach-clear">Remove</button>
+  </div>` : '';
+
+  return `<div class="view chat-view">
+    <div class="chat-page-head">
+      <div>
+        <div class="eyebrow">Direct 1-on-1 Coaching</div>
+        <h1>Coach Chat</h1>
+      </div>
+      <span style="font-size:12px;color:var(--text-3)">Tap + beside any message to react</span>
+    </div>
+    <div class="card chat-shell">
+      <div class="chat-shell-head">
+        <div class="chat-shell-peer">
+          <span class="msg-av">${peerAvHtml}</span>
+          <div style="min-width:0">
+            <div class="chat-shell-title">${esc(peerTitle)}</div>
+            <div class="chat-shell-sub">${esc(peerSub)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="chat-list" id="chat-list">${rowsHtml}</div>
+      <button type="button" class="chat-jump-btn${S.chatUnseenBelow ? ' show' : ''}" id="chat-jump-btn" data-act="chat-jump-bottom">${S.chatUnseenBelow ? 'New messages &darr;' : 'Jump to latest &darr;'}</button>
+      <div class="chat-dock">
+        ${attachPreviewHtml}
+        <form class="chat-composer" id="chat-form">
+          <input type="file" id="chat-file-input" class="sr-file-in" accept="image/*,video/*">
+          <button type="button" class="chat-attach-btn" data-act="chat-attach-trigger" title="Attach photo or form video" aria-label="Attach photo or video" ${S.chatSending ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <textarea class="chat-input" id="chat-input" name="body" rows="1" placeholder="Message ${esc(peerTitle)}…" autocomplete="off">${esc(S.chatDraft || '')}</textarea>
+          <button type="submit" class="btn btn-primary btn-sm chat-send-btn" ${S.chatSending ? 'disabled' : ''}>${S.chatSending ? 'Sending…' : 'Send'}</button>
+        </form>
+      </div>
     </div>
   </div>`;
 }
@@ -5316,7 +5703,18 @@ function render(isTabSwitch = false) {
     return;
   }
   if (S.tab === 'progress') S.tourVisitedProgress = true;
-  if (S.tab === 'chat') markChatRead();
+  if (S.tab === 'chat') {
+    markChatRead();
+    if (S.messages.some(m => m.media_path && !S.chatMediaUrls[m.media_path])) hydrateChatMediaUrls(S.messages);
+  }
+  const prevChatEl = document.getElementById('chat-list');
+  const prevChatTop = prevChatEl ? prevChatEl.scrollTop : null;
+  const prevNearBottom = prevChatEl ? ((prevChatEl.scrollHeight - prevChatEl.scrollTop - prevChatEl.clientHeight) < 110) : true;
+  const prevInputEl = document.getElementById('chat-input');
+  const chatInputHadFocus = Boolean(prevInputEl && document.activeElement === prevInputEl);
+  const chatSelStart = chatInputHadFocus ? prevInputEl.selectionStart : null;
+  const chatSelEnd = chatInputHadFocus ? prevInputEl.selectionEnd : null;
+
   const unreadCnt = unreadChatCount();
   const chatBadgeHtml = unreadCnt > 0 ? `<span class="nav-badge">${unreadCnt > 9 ? '9+' : unreadCnt}</span>` : '';
   const c = S.client;
@@ -5344,6 +5742,8 @@ function render(isTabSwitch = false) {
     if (hHost) hHost.innerHTML = renderHealthOptInModal();
     const gHost = document.getElementById('goal-sheet-host');
     if (gHost && !document.getElementById('goal-pivot-sheet')?.open) gHost.innerHTML = renderGoalPivotSheet();
+    const lbHost = document.getElementById('chat-lightbox-host');
+    if (lbHost) lbHost.innerHTML = renderChatLightbox();
     updateChip();
   } else {
     root.dataset.cid = String(c.id);
@@ -5391,6 +5791,7 @@ function render(isTabSwitch = false) {
       <main id="main-slot"${S.refreshing ? ' class="is-refreshing" aria-busy="true"' : ''}>${mainHtml}</main>
       <div id="dock-host"></div>
       <div id="health-optin-host">${renderHealthOptInModal()}</div>
+      <div id="chat-lightbox-host">${renderChatLightbox()}</div>
       <nav class="tabbar">
         <button class="tab" data-act="tab" data-v="train" aria-current="${S.tab === 'train' ? 'page' : 'false'}">${ic('train')}Train</button>
         <button class="tab" data-act="tab" data-v="checkin" aria-current="${S.tab === 'checkin' ? 'page' : 'false'}">${ic('check')}Check-in</button>
@@ -5405,7 +5806,47 @@ function render(isTabSwitch = false) {
     renderDock();
   }
   const cl = document.getElementById('chat-list');
-  if (cl) cl.scrollTop = cl.scrollHeight;
+  if (cl) {
+    const shouldStick = (isTabSwitch && S.tab === 'chat') || S.chatForceScroll || prevChatTop == null || prevNearBottom;
+    if (shouldStick) {
+      cl.scrollTop = cl.scrollHeight;
+      S.chatForceScroll = false;
+      S.chatUnseenBelow = false;
+    } else {
+      cl.scrollTop = prevChatTop;
+    }
+    const syncJumpBtn = () => {
+      const jb = document.getElementById('chat-jump-btn');
+      if (!jb) return;
+      const dist = cl.scrollHeight - cl.scrollTop - cl.clientHeight;
+      if (dist < 110) S.chatUnseenBelow = false;
+      jb.classList.toggle('show', dist > 140 || S.chatUnseenBelow);
+      jb.innerHTML = S.chatUnseenBelow ? 'New messages &darr;' : 'Jump to latest &darr;';
+    };
+    syncJumpBtn();
+    cl.addEventListener('scroll', syncJumpBtn, { passive: true });
+    cl.querySelectorAll('img.msg-media-img').forEach(im => {
+      if (!im.complete) {
+        im.addEventListener('load', () => {
+          if ((cl.scrollHeight - cl.scrollTop - cl.clientHeight) < 260 || shouldStick) {
+            cl.scrollTop = cl.scrollHeight;
+          }
+          syncJumpBtn();
+        }, { once: true });
+      }
+    });
+    const ci = document.getElementById('chat-input');
+    if (ci) {
+      ci.style.height = 'auto';
+      ci.style.height = Math.min(124, Math.max(42, ci.scrollHeight)) + 'px';
+      if (chatInputHadFocus && !S.chatLightbox) {
+        ci.focus({ preventScroll: true });
+        if (chatSelStart != null && chatSelEnd != null) {
+          try { ci.setSelectionRange(chatSelStart, chatSelEnd); } catch (_) {}
+        }
+      }
+    }
+  }
 }
 
 function renderGoalPivotSheet() {
@@ -5479,6 +5920,12 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el?.id === 'chat-input') {
+    S.chatDraft = el.value;
+    el.style.height = 'auto';
+    el.style.height = Math.min(124, Math.max(42, el.scrollHeight)) + 'px';
+    return;
+  }
   if (el?.name === 'otp_code') {
     const digitsOnly = String(el.value || '').replace(/\D+/g, '').slice(0, 10);
     if (digitsOnly !== el.value) el.value = digitsOnly;
@@ -5496,6 +5943,19 @@ document.addEventListener('input', e => {
   }
 });
 
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && (S.chatLightbox || S.chatPickerId)) {
+    S.chatLightbox = null;
+    S.chatPickerId = null;
+    render();
+    return;
+  }
+  if (e.target?.id === 'chat-input' && e.key === 'Enter' && !e.shiftKey && window.innerWidth > 760) {
+    e.preventDefault();
+    document.getElementById('chat-form')?.requestSubmit();
+  }
+});
+
 document.addEventListener('cancel', e => {
   if (e.target?.id === 'future-wk-modal') {
     const cancel = S.pendingFutureCancel;
@@ -5510,6 +5970,10 @@ document.addEventListener('click', async e => {
     e.target.close();
     return;
   }
+  if (S.chatPickerId && !e.target.closest('.msg-picker') && !e.target.closest('[data-act="chat-picker-toggle"]')) {
+    S.chatPickerId = null;
+    render();
+  }
   const citeAnchor = e.target.closest('[data-cite-url]');
   if (citeAnchor) {
     const url = citeAnchor.getAttribute('data-cite-url');
@@ -5523,6 +5987,46 @@ document.addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act, v = btn.dataset.v;
+  if (act === 'chat-picker-toggle') {
+    const id = btn.dataset.id || null;
+    S.chatPickerId = String(S.chatPickerId || '') === String(id || '') ? null : id;
+    render();
+    return;
+  }
+  if (act === 'chat-react') {
+    await toggleChatReaction(btn.dataset.id, btn.dataset.rx);
+    return;
+  }
+  if (act === 'chat-attach-trigger') {
+    document.getElementById('chat-file-input')?.click();
+    return;
+  }
+  if (act === 'chat-attach-clear') {
+    clearPendingChatMedia();
+    render();
+    return;
+  }
+  if (act === 'chat-lightbox-open') {
+    const url = btn.dataset.url || '';
+    if (!url) return;
+    S.chatLightbox = { url, mediaType: btn.dataset.mtype || 'image', name: btn.dataset.mname || '' };
+    const lbHost = document.getElementById('chat-lightbox-host');
+    if (lbHost) lbHost.innerHTML = renderChatLightbox();
+    return;
+  }
+  if (act === 'chat-lightbox-close' || (act === 'chat-lightbox-bg' && e.target === btn)) {
+    S.chatLightbox = null;
+    const lbHost = document.getElementById('chat-lightbox-host');
+    if (lbHost) lbHost.innerHTML = '';
+    return;
+  }
+  if (act === 'chat-jump-bottom') {
+    const cl = document.getElementById('chat-list');
+    S.chatUnseenBelow = false;
+    if (cl) cl.scrollTo({ top: cl.scrollHeight, behavior: 'smooth' });
+    btn.classList.remove('show');
+    return;
+  }
   if (act === 'open-goal-sheet') {
     const setSh = document.getElementById('settings-sheet');
     if (setSh?.open) setSh.close();
@@ -6137,6 +6641,15 @@ document.addEventListener('change', async e => {
     }
     e.target.value = '';
   }
+  if (e.target.id === 'chat-file-input' && e.target.files?.[0]) {
+    try {
+      await prepareChatMediaFile(e.target.files[0]);
+    } catch (err) {
+      toast(err?.message || 'Could not attach media');
+    }
+    e.target.value = '';
+    return;
+  }
   if (e.target.id === 'photo-pose') { S.photoPose = e.target.value; }
   if (e.target.id === 'photo-file' && e.target.files?.[0]) {
     await uploadProgressPhoto(e.target.files[0], S.photoPose);
@@ -6643,8 +7156,8 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'chat-form') {
     e.preventDefault();
     const inp = e.target.elements.body;
-    await sendChat(inp.value);
-    inp.value = '';
+    await sendChat(inp?.value || S.chatDraft || '');
+    return;
   }
   if (e.target.dataset.cadd) {
     e.preventDefault();
@@ -6694,6 +7207,16 @@ document.addEventListener('visibilitychange', async () => {
     if (latestVer && latestVer !== _bootVer) location.reload();
   } catch (_) {}
 });
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    if (S.tab !== 'chat') return;
+    const cl = document.getElementById('chat-list');
+    if (cl && (cl.scrollHeight - cl.scrollTop - cl.clientHeight) < 220) {
+      requestAnimationFrame(() => { cl.scrollTop = cl.scrollHeight; });
+    }
+  });
+}
 
 initAuth();
 })();

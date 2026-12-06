@@ -993,14 +993,20 @@ Deno.serve(async (req) => {
      ROUTE 3D: Instant Coach <-> Client Chat Notification Engine
      Triggered by SQL trigger (on_clf_message_created) AND/OR app fetch, deduplicated & debounced
      ------------------------------------------------------------------ */
-  if (body.action === 'notify_chat_message' && body.client_id && body.body) {
+  if (body.action === 'notify_chat_message' && body.client_id && (body.body || body.media_type)) {
     const clientId = String(body.client_id || '').trim();
     const msgId = String(body.message_id || '').trim();
     const senderRole = body.sender_role === 'coach' ? 'coach' : 'client';
+    const mediaType = body.media_type === 'video' ? 'video' : body.media_type === 'image' ? 'image' : '';
+    const mediaLabel = mediaType === 'video' ? 'Video attached' : mediaType === 'image' ? 'Photo attached' : '';
     const rawMsgText = String(body.body || '').trim();
     const msgText = rawMsgText
       .replace(/(\d+\.\d*?[1-9])0+(\s*lb\b)/gi, '$1$2')
       .replace(/(\d+)\.0+(\s*lb\b)/gi, '$1$2');
+    const displayMsgText = msgText || (mediaType === 'video' ? 'Shared a video in Coach Chat.' : mediaType === 'image' ? 'Shared a photo in Coach Chat.' : '');
+    const mediaPillHtml = mediaLabel
+      ? `<div style="display:inline-block;margin-bottom:${msgText ? '8px' : '0'};padding:3px 9px;border-radius:999px;background:#16302B;border:1px solid #2A5B51;color:#25D6B2;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase">${esc(mediaLabel)}</div>${msgText ? '<br>' : ''}`
+      : '';
     const isGoalPivotReq = /^\s*Goal Pivot Request:/i.test(msgText);
     const isCoachingWin = /^\s*Coaching Win\b/i.test(msgText);
 
@@ -1063,6 +1069,7 @@ Deno.serve(async (req) => {
         message_id: msgId,
         client_id: clientId,
         sender_role: 'coach',
+        media_type: mediaType || null,
       });
       if (!chatLock.claimed) {
         return new Response(JSON.stringify({ ok: true, deduped: true }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -1070,8 +1077,8 @@ Deno.serve(async (req) => {
       const html = wrapClfEmail(
         'Direct Coach Message',
         `Coach Kyle sent you a message, ${first}`,
-        `<div style="padding:15px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:10px;margin:12px 0;color:#F4F7F6;white-space:pre-wrap">${esc(msgText)}</div>
-         <p style="font-size:13.5px;color:#9BB0AC">Open the <b>CLF Protocol</b> app on your phone (Chat tab) or tap below to reply directly.</p>`,
+        `<div style="padding:15px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:10px;margin:12px 0;color:#F4F7F6;white-space:pre-wrap">${mediaPillHtml}${msgText ? esc(msgText) : esc(displayMsgText)}</div>
+         <p style="font-size:13.5px;color:#9BB0AC">Open the <b>CLF Protocol</b> app on your phone (Chat tab) or tap below to view and reply directly.</p>`,
         'Open Chat & Reply ->',
         `${SITE_URL}/client.html?tab=chat`,
       );
@@ -1088,13 +1095,17 @@ Deno.serve(async (req) => {
         ? `Goal Pivot Request from ${cName} | CLF Protocol`
         : isCoachingWin
           ? `Coaching Win from ${cName} | CLF Protocol`
-          : `New CLF Chat from ${cName}`;
-      const eyebrow = isGoalPivotReq ? 'Goal Pivot Request' : isCoachingWin ? 'Client Win Logged' : 'Client Chat Alert';
+          : mediaType
+            ? `New CLF ${mediaType === 'video' ? 'Video' : 'Photo'} from ${cName}`
+            : `New CLF Chat from ${cName}`;
+      const eyebrow = isGoalPivotReq ? 'Goal Pivot Request' : isCoachingWin ? 'Client Win Logged' : mediaType ? 'Client Media Shared' : 'Client Chat Alert';
       const heading = isGoalPivotReq
         ? `${cName} requested a Goal & Macro Pivot`
         : isCoachingWin
           ? `${cName} shared a Coaching Win`
-          : `${cName} messaged you in CLF Protocol`;
+          : mediaType
+            ? `${cName} shared a ${mediaType} in CLF Protocol`
+            : `${cName} messaged you in CLF Protocol`;
       const primaryLabel = isGoalPivotReq ? 'Review Pivot in Coach Dashboard ->' : 'Reply in Coach Dashboard ->';
       const primaryUrl = isGoalPivotReq ? pivotStudioUrl : replyChatUrl;
       const secondaryLabel = isGoalPivotReq ? 'Reply in Coach Dashboard ->' : 'Open Client Overview ->';
@@ -1108,6 +1119,7 @@ Deno.serve(async (req) => {
         client_id: clientId,
         sender_role: 'client',
         is_goal_pivot: isGoalPivotReq,
+        media_type: mediaType || null,
       });
       if (!chatLock.claimed) {
         return new Response(JSON.stringify({ ok: true, deduped: true }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -1115,9 +1127,9 @@ Deno.serve(async (req) => {
       const html = wrapClfEmail(
         eyebrow,
         heading,
-        `<div style="padding:15px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:10px;margin:12px 0;color:#F4F7F6;white-space:pre-wrap">${esc(msgText)}</div>
+        `<div style="padding:15px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:10px;margin:12px 0;color:#F4F7F6;white-space:pre-wrap">${mediaPillHtml}${msgText ? esc(msgText) : esc(displayMsgText)}</div>
          <p style="font-size:13px;color:#9BB0AC;margin:10px 0 0">${esc(client.phase || 'CLF Protocol')}${cEmail ? ` &middot; ${esc(cEmail)}` : ''}</p>
-         <p style="font-size:12.5px;color:#7F9692;margin:6px 0 0">${isGoalPivotReq ? 'Tap below to open the Goal &amp; Macro Pivot Studio pre-filled with their request, or jump straight into their Direct Chat.' : 'Tap below to jump straight into their Direct Chat inside Coach HQ.'}</p>`,
+         <p style="font-size:12.5px;color:#7F9692;margin:6px 0 0">${isGoalPivotReq ? 'Tap below to open the Goal &amp; Macro Pivot Studio pre-filled with their request, or jump straight into their Direct Chat.' : 'Tap below to view and reply inside Coach HQ.'}</p>`,
         primaryLabel,
         primaryUrl,
         secondaryLabel,
