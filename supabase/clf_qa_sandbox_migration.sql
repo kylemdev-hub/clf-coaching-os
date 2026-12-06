@@ -157,7 +157,7 @@ begin
       'daily_checkin_notify', true,
       'sunday_weighin_notify', true
     ),
-    last_wearable_source = 'Apple Health',
+    last_wearable_source = 'apple_health',
     last_wearable_sync_at = now()
     where id = v_cid;
   exception when undefined_column then
@@ -290,7 +290,7 @@ begin
           when v_day = 21 then 'Feeling leaned out and strong heading into Week 4.'
           else ''
         end,
-        'Apple Health', now()
+        'apple_health', now()
       )
       on conflict (client_id, date) do update
       set weight = excluded.weight,
