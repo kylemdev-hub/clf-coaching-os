@@ -93,11 +93,6 @@ jobs:
                   sys.exit(1)
           PY
 
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
       - name: Deploy clf-automations Edge Function (JWT verification OFF)
         if: hashFiles('supabase/functions/clf-automations/index.ts') != ''
         env:
@@ -106,7 +101,7 @@ jobs:
           HAS_PREV=0
           git rev-parse --verify HEAD~1 >/dev/null 2>&1 && HAS_PREV=1
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HAS_PREV" -eq 0 ] || git diff --name-only HEAD~1 HEAD | grep -Eq '^(supabase/functions/clf-automations/|\.github/workflows/supabase-deploy\.yml)'; then
-            supabase functions deploy clf-automations --project-ref rvktkrodnkfktvpbleib --no-verify-jwt
+            npx --yes supabase@2 functions deploy clf-automations --project-ref rvktkrodnkfktvpbleib --no-verify-jwt
           else
             echo "clf-automations unchanged in this push; skipping Edge Function deploy."
           fi
