@@ -1,0 +1,4 @@
+project_id = "rvktkrodnkfktvpbleib"
+
+[functions.clf-automations]
+verify_jwt = false

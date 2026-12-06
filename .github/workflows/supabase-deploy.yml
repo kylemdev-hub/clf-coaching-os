@@ -1,0 +1,112 @@
+name: Deploy Supabase Automations & SQL
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase-deploy.yml'
+  workflow_dispatch:
+    inputs:
+      sql_file:
+        description: 'Optional repo-relative SQL file to execute (e.g. supabase/clf_goal_pivot_migration.sql)'
+        required: false
+        default: ''
+
+concurrency:
+  group: clf-supabase-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-supabase:
+    name: Sync SQL & Edge Functions to Supabase
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Verify SUPABASE_ACCESS_TOKEN secret is configured
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "${SUPABASE_ACCESS_TOKEN}" ]; then
+            echo "::error::Missing SUPABASE_ACCESS_TOKEN secret. Add it at Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Apply changed SQL migrations via Supabase Management API
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          INPUT_SQL_FILE: ${{ inputs.sql_file }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.request, urllib.error
+
+          token = os.environ["SUPABASE_ACCESS_TOKEN"].strip()
+          project_ref = "rvktkrodnkfktvpbleib"
+          manual_sql = os.environ.get("INPUT_SQL_FILE", "").strip()
+
+          if manual_sql:
+              sql_files = [manual_sql]
+          else:
+              has_prev = subprocess.run(["git", "rev-parse", "--verify", "HEAD~1"], capture_output=True).returncode == 0
+              if has_prev:
+                  res = subprocess.run(
+                      ["git", "diff", "--name-only", "--diff-filter=AM", "HEAD~1", "HEAD", "--", "supabase/"],
+                      capture_output=True, text=True
+                  )
+                  sql_files = [f.strip() for f in res.stdout.splitlines() if f.strip().endswith(".sql")]
+              else:
+                  sql_files = []
+
+          if not sql_files:
+              print("No new or modified SQL files in this push; skipping SQL step.")
+              sys.exit(0)
+
+          url = f"https://api.supabase.com/v1/projects/{project_ref}/database/query"
+          for path in sql_files:
+              if not os.path.isfile(path):
+                  print(f"Skipping missing path: {path}")
+                  continue
+              print(f"Executing SQL migration: {path}")
+              with open(path, "r", encoding="utf-8") as fh:
+                  query = fh.read()
+              req = urllib.request.Request(
+                  url,
+                  data=json.dumps({"query": query}).encode("utf-8"),
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                      "User-Agent": "CLF-GitHub-Actions/1.0",
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=90) as resp:
+                      print(f"SQL succeeded ({resp.status}) for {path}")
+              except urllib.error.HTTPError as err:
+                  body = err.read().decode("utf-8", errors="replace")
+                  print(f"HTTP {err.code} failed on {path}: {body}", file=sys.stderr)
+                  sys.exit(1)
+          PY
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy clf-automations Edge Function (JWT verification OFF)
+        if: hashFiles('supabase/functions/clf-automations/index.ts') != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          HAS_PREV=0
+          git rev-parse --verify HEAD~1 >/dev/null 2>&1 && HAS_PREV=1
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HAS_PREV" -eq 0 ] || git diff --name-only HEAD~1 HEAD | grep -Eq '^(supabase/functions/clf-automations/|\.github/workflows/supabase-deploy\.yml)'; then
+            supabase functions deploy clf-automations --project-ref rvktkrodnkfktvpbleib --no-verify-jwt
+          else
+            echo "clf-automations unchanged in this push; skipping Edge Function deploy."
+          fi
