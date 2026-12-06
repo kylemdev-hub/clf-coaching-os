@@ -55,34 +55,28 @@ begin
     end if;
   end if;
 
-  /* Resolve Coach Kyle primary user ID */
-  select u.id
+  /* Resolve Coach Kyle primary coach_id matching public.coaches FK and active roster */
+  select c.coach_id
   into v_coach_id
-  from auth.users u
-  where lower(trim(u.email)) = 'kyle@clashlabfitness.com'
-  order by u.created_at asc
+  from public.clients c
+  join public.coaches co on co.id = c.coach_id
+  where c.coach_id is not null
+    and coalesce(c.active, false) = true
+  group by c.coach_id
+  order by count(*) desc, min(c.created_at) asc
   limit 1;
 
   if v_coach_id is null then
-    select u.id
+    select co.id
     into v_coach_id
-    from auth.users u
-    where lower(trim(u.email)) in ('clashlabfitness@gmail.com', 'kylemdev@gmail.com')
-    order by u.created_at asc
+    from public.coaches co
+    left join auth.users u on u.id = co.id
+    order by (lower(trim(coalesce(u.email, ''))) = 'kyle@clashlabfitness.com') desc, co.id asc
     limit 1;
   end if;
 
   if v_coach_id is null then
-    select c.coach_id
-    into v_coach_id
-    from public.clients c
-    where c.coach_id is not null
-    order by c.created_at asc
-    limit 1;
-  end if;
-
-  if v_coach_id is null then
-    raise exception 'Primary coach account not found';
+    raise exception 'Primary coach record not found in public.coaches';
   end if;
 
   /* Locate or create dedicated QA Test Client (never touches real clients or clftest) */
