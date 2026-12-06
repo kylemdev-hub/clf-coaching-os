@@ -1989,7 +1989,11 @@ function clientGoalHistory(c) {
 
 function clientPendingGoalReq(c) {
   const r = c?.pending_goal_request || c?.targets?.pending_goal_request || null;
-  return r && typeof r === 'object' && r.goal_type ? r : null;
+  if (!r || typeof r !== 'object' || !r.goal_type) return null;
+  const gw = r.goal_weight != null && Number.isFinite(Number(r.goal_weight))
+    ? Math.round(Number(r.goal_weight) * 10) / 10
+    : null;
+  return { ...r, goal_weight: gw };
 }
 
 function downloadSuppIcs(supp) {

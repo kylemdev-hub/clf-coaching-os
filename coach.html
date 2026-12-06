@@ -776,18 +776,30 @@ function capturePendingCoachDeepLink() {
     const client = (qs.get('client') || '').trim();
     const tab = (qs.get('tab') || '').trim();
     const view = (qs.get('view') || '').trim();
-    if (client || tab || view) {
-      sessionStorage.setItem('clf_coach_deeplink', JSON.stringify({ client, tab, view }));
+    const pivot = (qs.get('pivot') || '').trim();
+    if (client || tab || view || pivot) {
+      const payload = JSON.stringify({ client, tab, view, pivot, ts: Date.now() });
+      sessionStorage.setItem('clf_coach_deeplink', payload);
+      localStorage.setItem('clf_coach_deeplink', payload);
     }
   } catch (_) {}
 }
 function applyPendingCoachDeepLink() {
   try {
-    const raw = sessionStorage.getItem('clf_coach_deeplink');
+    let raw = sessionStorage.getItem('clf_coach_deeplink');
+    if (!raw) {
+      const lsRaw = localStorage.getItem('clf_coach_deeplink');
+      if (lsRaw) {
+        const parsed = JSON.parse(lsRaw);
+        if (parsed?.ts && (Date.now() - Number(parsed.ts)) < 900000) raw = lsRaw;
+        else localStorage.removeItem('clf_coach_deeplink');
+      }
+    }
     if (!raw) return;
     if (!S.allRoster.length) return;
     const dl = JSON.parse(raw);
     sessionStorage.removeItem('clf_coach_deeplink');
+    localStorage.removeItem('clf_coach_deeplink');
     if (dl.client) {
       const target = S.allRoster.find(c => c.id === dl.client || c.slug === dl.client);
       if (target) {
@@ -795,11 +807,17 @@ function applyPendingCoachDeepLink() {
         S.view = 'client';
         S.selId = target.id;
         const validTabs = ['overview', 'program', 'training', 'nutrition', 'supplements', 'measurements', 'messages'];
-        S.tab = validTabs.includes(dl.tab) ? dl.tab : 'messages';
+        const wantPivot = Boolean(dl.pivot && dl.pivot !== '0' && dl.pivot !== 'false');
+        S.tab = validTabs.includes(dl.tab) ? dl.tab : (wantPivot ? 'overview' : 'messages');
         if (S.tab === 'messages') markCoachClientRead(target.id);
         try { history.replaceState(null, '', location.pathname); } catch (_) {}
         setTimeout(() => {
-          if (S.tab === 'messages') document.querySelector('#coach-chat-form input[name="body"]')?.focus();
+          if (wantPivot) {
+            const preset = dl.pivot === '1' || dl.pivot === 'true' ? '' : dl.pivot;
+            openPivotStudioForClient(target.id, preset);
+          } else if (S.tab === 'messages') {
+            document.querySelector('#coach-chat-form input[name="body"]')?.focus();
+          }
         }, 80);
         return;
       }
@@ -1609,7 +1627,11 @@ function effectiveGoalHistory(c) {
 
 function effectivePendingGoalReq(c) {
   const r = c?.pending_goal_request || c?.targets?.pending_goal_request || null;
-  return r && typeof r === 'object' && r.goal_type ? r : null;
+  if (!r || typeof r !== 'object' || !r.goal_type) return null;
+  const gw = r.goal_weight != null && Number.isFinite(Number(r.goal_weight))
+    ? Math.round(Number(r.goal_weight) * 10) / 10
+    : null;
+  return { ...r, goal_weight: gw };
 }
 
 function calcGoalMacroSuggestion(c, a, modeKey, customGoalWt) {
