@@ -425,5 +425,98 @@ $$;
 revoke all on function public.qa_run_scenario(text) from public, anon;
 grant execute on function public.qa_run_scenario(text) to authenticated, service_role;
 
-/* Create Alex QA (Test Client) and fire the initial v3.4.7 Goal Pivot Request scenario */
-select public.qa_run_scenario('goal_pivot_request');
+/* Lightweight QA message/email trigger without reseeding baseline check-ins */
+create or replace function public.qa_fire_message(
+  p_kind text default 'client_chat'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_kind text := lower(trim(coalesce(p_kind, 'client_chat')));
+  v_cid uuid;
+  v_coach_id uuid;
+  v_sender text := 'client';
+  v_body text;
+  v_msg_id text;
+  v_req jsonb;
+begin
+  if auth.uid() is not null then
+    if not (
+      lower(coalesce(auth.jwt() ->> 'email', '')) in (
+        'kyle@clashlabfitness.com',
+        'clashlabfitness@gmail.com',
+        'kylemdev@gmail.com'
+      )
+      or exists (select 1 from public.clients c where c.coach_id = auth.uid())
+    ) then
+      raise exception 'Coach access required';
+    end if;
+  end if;
+
+  select id, coach_id
+  into v_cid, v_coach_id
+  from public.clients
+  where slug = 'clf-qa-sandbox'
+     or lower(trim(coalesce(email, ''))) = 'kylemdev+clfqa@gmail.com'
+  order by created_at asc
+  limit 1;
+
+  if v_cid is null then
+    perform public.qa_run_scenario('reset');
+    select id, coach_id
+    into v_cid, v_coach_id
+    from public.clients
+    where slug = 'clf-qa-sandbox'
+       or lower(trim(coalesce(email, ''))) = 'kylemdev+clfqa@gmail.com'
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if v_kind = 'goal_pivot_request' then
+    v_req := jsonb_build_object(
+      'goal_type', 'maintain',
+      'goal_weight', 175,
+      'reason', 'Hit 175 lb right on schedule! Energy and lifts feel strong, ready to reverse calories up to maintenance.',
+      'current_weight', 174.8,
+      'requested_at', now()
+    );
+    update public.clients
+    set pending_goal_request = v_req,
+        updated_at = now()
+    where id = v_cid;
+    v_sender := 'client';
+    v_body := 'Goal Pivot Request: Maintenance / Reverse (Target 175 lb). Note: Hit 175 lb right on schedule! Energy and lifts feel strong, ready to reverse calories up to maintenance.';
+  elsif v_kind = 'coaching_win' then
+    v_sender := 'client';
+    v_body := 'Coaching Win: Hit 80 lb x 10 on Incline DB Bench while dropping 5 lb over the past 3 weeks!';
+  elsif v_kind = 'coach_reply' then
+    v_sender := 'coach';
+    v_body := 'Strong work hitting 175 lb right on schedule, Alex! Swap incline press to neutral-grip DB press on Upper B tomorrow and keep RPE around 8. Reviewing your Maintenance pivot targets now.';
+  else
+    v_sender := 'client';
+    v_body := 'Quick check before Upper B tomorrow: left shoulder felt slightly tight on incline press warm-ups. Should I swap to neutral-grip DB press this week?';
+  end if;
+
+  insert into public.messages (client_id, coach_id, sender_role, body)
+  values (v_cid, v_coach_id, v_sender, v_body)
+  returning id::text into v_msg_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'kind', v_kind,
+    'client_id', v_cid,
+    'sender_role', v_sender,
+    'message_id', v_msg_id
+  );
+end;
+$$;
+
+revoke all on function public.qa_fire_message(text) from public, anon;
+grant execute on function public.qa_fire_message(text) to authenticated, service_role;
+
+/* Wave 1: Fire client_chat (to kyle@clashlabfitness.com) and coach_reply (to kylemdev+clfqa@gmail.com) */
+select public.qa_fire_message('client_chat');
+select public.qa_fire_message('coach_reply');
