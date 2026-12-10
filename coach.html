@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="clf-ui.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="clf-form-hud.js?v=1"></script>
+<script src="clf-form-hud.js?v=2"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#050707;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -2612,11 +2612,11 @@ function buildCheckinDraft(c, a) {
     lines.push('Weight: no weigh-ins this week. Even 3 or 4 mornings gives us a real trend.');
   }
   if (prot != null && tProt) {
-    lines.push(`Protein: averaged ${Math.round(prot)}g against your ${tProt}g target (${last7.length} of 7 days logged). ${prot >= tProt - 10 ? 'Great job, keep that floor.' : 'Let's close that gap. Easiest win is one shake or a palm of lean protein at breakfast.'}`);
+    lines.push(`Protein: averaged ${Math.round(prot)}g against your ${tProt}g target (${last7.length} of 7 days logged). ${prot >= tProt - 10 ? 'Great job, keep that floor.' : "Let's close that gap. Easiest win is one shake or a palm of lean protein at breakfast."}`);
   } else if (tProt) {
     lines.push(`Protein: not much logged this week. Your target is ${tProt}g. Log it for 5 days this week so we can see where you are.`);
   }
-  if (prescribed) lines.push(`Training: ${done} of ${prescribed} sets done${done >= prescribed ? '. Every session in, love it.' : done >= prescribed * 0.75 ? '. Solid week.' : '. Let's get every session in this week, even if one is a shorter version.'}`);
+  if (prescribed) lines.push(`Training: ${done} of ${prescribed} sets done${done >= prescribed ? '. Every session in, love it.' : done >= prescribed * 0.75 ? '. Solid week.' : ". Let's get every session in this week, even if one is a shorter version."}`);
   if (prLifts.length) lines.push(`PRs: ${prLifts.slice(0, 4).join(', ')}. That is real progress.`);
   if (steps != null && tSteps) lines.push(`Steps: averaging ${fmt(Math.round(steps))} a day (target ${fmt(tSteps)}).`);
   if (sleep != null && sleep < 6.5) lines.push(`Sleep: averaging ${fmt(sleep, 1)} hrs. Getting closer to 7 will help recovery and hunger more than anything else on this list.`);
