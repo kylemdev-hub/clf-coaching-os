@@ -356,6 +356,41 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
     </form>`;
   }
 
+  /* Founding cohort offer (coach-editable in coach.html > Automations) */
+  let COHORT = null;
+  function cohortLive(v) {
+    if (!v || v.cohort_enabled === false) return false;
+    const dl = v.cohort_deadline ? String(v.cohort_deadline).slice(0, 10) : '';
+    if (dl && Date.now() > Date.parse(`${dl}T23:59:59-08:00`)) return false;
+    if (v.cohort_spots_left != null && Number(v.cohort_spots_left) <= 0) return false;
+    return true;
+  }
+  function renderCohort(applyHref) {
+    if (!cohortLive(COHORT)) return '';
+    const v = COHORT;
+    const label = v.cohort_label || 'January Head Start';
+    const dl = v.cohort_deadline ? String(v.cohort_deadline).slice(0, 10) : '';
+    const dlLabel = dl ? new Date(`${dl}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : '';
+    const spots = v.cohort_spots_left != null ? `${v.cohort_spots_left} spot${Number(v.cohort_spots_left) === 1 ? '' : 's'} left` : '';
+    const meta = [dlLabel ? `Enrollment closes ${dlLabel}` : '', spots].filter(Boolean).join(' &middot; ');
+    return `<div class="callout accent" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+          <strong style="margin:0">Founding Cohort: ${esc(label)}</strong>
+          ${meta ? `<span class="mono" style="font-size:11.5px;color:var(--accent-text)">${meta}</span>` : ''}
+        </div>
+        <div style="font-size:13.5px;line-height:1.55">${esc(v.cohort_blurb || 'Start in December and hit January 1 with your program, macros and habits already running.')}</div>
+        <a class="btn btn-primary" style="margin-top:12px;width:100%" href="${esc(applyHref)}&amp;utm_campaign=cohort">Claim a ${esc(label)} Spot &rarr;</a>
+      </div>`;
+  }
+  if (sb) {
+    sb.from('vault_settings').select('cohort_enabled,cohort_label,cohort_blurb,cohort_deadline,cohort_spots_left').eq('id', 1).maybeSingle()
+      .then(({ data, error }) => {
+        if (error || !data) return;
+        COHORT = data;
+        if (cohortLive(COHORT) && document.getElementById('reset-btn')) render();
+      }).catch(() => {});
+  }
+
   function renderResult() {
     const r = S.result;
     const applyParams = new URLSearchParams({
@@ -422,6 +457,8 @@ h2{font-size:16px;font-weight:600;letter-spacing:-.015em;margin:0 0 6px}
           <div class="mono" style="font-size:11.5px;color:var(--text-3);margin-top:6px">Verified Client &middot; Custom Split + CLF Protocol App (Google Play, iOS &amp; Web)</div>
         </div>
       </div>
+
+      ${renderCohort(applyHref)}
 
       <div class="callout">
         <strong>Want Coach Kyle to Build Your Exact 8-Week Program &amp; App?</strong>

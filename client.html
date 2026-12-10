@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="clf-ui.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="clf-form-hud.js?v=1"></script>
+<script src="clf-share-card.js?v=1"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#030404;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -4401,7 +4402,7 @@ function renderClientWinCard() {
             </label>
             <label class="field" style="margin-top:10px">
               <span>Weight / PR milestone (optional, e.g. -18 lb or +35 lb squat)</span>
-              <input name="milestone" type="text" maxlength="60" placeholder="Optional milestone">
+              <input name="milestone" type="text" maxlength="60" placeholder="Optional milestone" value="${esc(S.winMilestoneDraft || '')}">
             </label>
             <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--text-2);margin-top:10px;cursor:pointer">
               <input type="checkbox" name="consent" checked style="margin-top:3px">
@@ -4561,6 +4562,51 @@ function viewAuth() {
   </div>`;
 }
 
+function cohortOfferLive(v) {
+  if (!v || v.cohort_enabled === false) return false;
+  const dl = v.cohort_deadline ? String(v.cohort_deadline).slice(0, 10) : '';
+  if (dl && Date.now() > Date.parse(`${dl}T23:59:59-08:00`)) return false;
+  if (v.cohort_spots_left != null && Number(v.cohort_spots_left) <= 0) return false;
+  return true;
+}
+
+async function loadCohortOffer() {
+  if (S.cohortLoaded || S.cohortLoading || !sb) return;
+  S.cohortLoading = true;
+  try {
+    const { data, error } = await sb.from('vault_settings')
+      .select('cohort_enabled,cohort_label,cohort_blurb,cohort_deadline,cohort_spots_left')
+      .eq('id', 1).maybeSingle();
+    if (!error && data) S.cohort = data;
+  } catch (_) {}
+  S.cohortLoading = false;
+  S.cohortLoaded = true;
+  if (cohortOfferLive(S.cohort) && isExplorerAccount()) render();
+}
+
+function renderCohortOfferCard(applyHref, native) {
+  if (!S.cohortLoaded) { loadCohortOffer(); return ''; }
+  const v = S.cohort;
+  if (!cohortOfferLive(v)) return '';
+  const dl = v.cohort_deadline ? String(v.cohort_deadline).slice(0, 10) : '';
+  const dlLabel = dl ? new Date(`${dl}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  const spots = v.cohort_spots_left != null ? `${v.cohort_spots_left} spot${Number(v.cohort_spots_left) === 1 ? '' : 's'} left` : '';
+  const meta = [dlLabel ? `Closes ${dlLabel}` : '', spots].filter(Boolean).join(' · ');
+  const label = v.cohort_label || 'January Head Start';
+  return `<div class="cohort-offer" style="margin-top:12px;padding:13px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(45,212,191,.13),rgba(45,212,191,.03));border:1px solid rgba(45,212,191,.38);box-shadow:inset 3px 0 0 var(--accent)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="font:700 10.5px/1.2 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--accent)">Founding Cohort · ${esc(label)}</span>
+      ${meta ? `<span style="font:600 10.5px/1.2 var(--mono);color:var(--text-2)">${esc(meta)}</span>` : ''}
+    </div>
+    <div style="margin-top:7px;font-size:13.5px;line-height:1.5;color:var(--text)">${esc(v.cohort_blurb || 'Start in December and hit January 1 with your program, macros and habits already running.')}</div>
+    <div style="margin-top:10px">
+      ${native
+        ? `<button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center" data-act="cohort-ask">Ask Kyle About the ${esc(label)}</button>`
+        : `<a class="btn btn-primary btn-sm" style="width:100%;justify-content:center;text-decoration:none" href="${esc(applyHref)}${applyHref.includes('?') ? '&' : '?'}utm_source=explorer&amp;utm_campaign=cohort">Claim a ${esc(label)} Spot →</a>`}
+    </div>
+  </div>`;
+}
+
 function renderExplorerTourBanner() {
   if (!isExplorerAccount()) return '';
   const c = S.client || {};
@@ -4608,6 +4654,7 @@ function renderExplorerTourBanner() {
         <span class="explorer-go">${ic('right')}</span>
       </button>`).join('')}
     </div>
+    ${renderCohortOfferCard(applyHref, native)}
     <div class="explorer-ctas">
       ${native
         ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1 1 100%;justify-content:center" data-act="tour-ask-coach">Message Kyle for Custom 8-Week Split</button>`
@@ -4778,6 +4825,69 @@ function renderClientGoalSection() {
   </div>`;
 }
 
+/* 1-tap 9:16 session / PR share card + milestone win prompt */
+function buildShareCardData() {
+  const exs = [...dayExercises(S.day), ...extraDayExercises(S.week, S.day)];
+  let sets = 0, vol = 0, prs = 0;
+  const lifts = [];
+  exs.forEach(ex => {
+    const rows = Array.from({ length: ex.sets }, (_, i) => getSet(S.week, S.day, ex.name, i + 1)).filter(r => r.done);
+    if (!rows.length) return;
+    sets += rows.length;
+    let best = rows[0], bestE = -1, pr = false;
+    rows.forEach(r => {
+      const w = Number(r.weight) || 0, rp = Number(r.reps) || 0;
+      vol += w * rp;
+      const e = ex.is_bodyweight || !w ? rp : (e1rm(w, rp) || 0);
+      if (e > bestE) { bestE = e; best = r; }
+      if (isPR(ex, r)) pr = true;
+    });
+    if (pr) prs++;
+    const bw = Number(best.weight) || 0, br = Number(best.reps) || 0;
+    lifts.push({ name: ex.name, best: ex.is_bodyweight || !bw ? `${br || rows.length} ${br ? 'reps' : 'sets'}` : `${fmt(bw)} lb × ${br}`, pr });
+  });
+  lifts.sort((a, b) => Number(b.pr) - Number(a.pr));
+  return {
+    title: prs ? (prs === 1 ? 'NEW PR' : `${prs} NEW PRS`) : 'SESSION COMPLETE',
+    week: S.week, day: S.day,
+    date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    lifts: lifts.slice(0, 6), more: Math.max(0, lifts.length - 6),
+    sets, volume: Math.round(vol), prs,
+  };
+}
+
+function winPromptKey() {
+  return `clf_winprompt_${S.client?.id || 'x'}_${S.week}`;
+}
+
+function renderShareStrip(pct, prLift) {
+  if (!window.CLFShareCard) return '';
+  if (pct < 100 && !prLift) return '';
+  let showWin = false;
+  if (!isExplorerAccount() && !S.winSubmitted && S.mode !== 'demo') {
+    const milestoneWk = [2, 4, 8].includes(Number(S.week));
+    let dismissed = false;
+    try { dismissed = !!localStorage.getItem(winPromptKey()); } catch (_) {}
+    showWin = !dismissed && (!!prLift || (milestoneWk && pct === 100));
+  }
+  return `<div class="share-strip" style="margin:12px 0 4px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(45,212,191,.12),rgba(45,212,191,.03));border:1px solid rgba(45,212,191,.34)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="min-width:0;flex:1 1 180px">
+        <div style="font-size:14px;font-weight:700;color:var(--text)">${prLift ? `New PR on ${esc(prLift)}` : 'Session complete'}</div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:2px">Grab your story card. Lifts, top sets and PRs, ready to post.</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" data-act="share-card">${ic('spark')}Share Card</button>
+    </div>
+    ${showWin ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid rgba(45,212,191,.2)">
+      <div style="font-size:12.5px;color:var(--text-2);flex:1 1 180px">${prLift ? 'That is a real win.' : `Week ${S.week} done.`} Got 2 sentences for Kyle on what has changed so far?</div>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="btn btn-secondary btn-sm" data-act="win-prompt" data-ms="${esc(prLift ? `PR: ${prLift}` : `Week ${S.week}`)}">Tell Kyle</button>
+        <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="win-prompt-dismiss">Not now</button>
+      </div>
+    </div>` : ''}
+  </div>`;
+}
+
 function viewTrain() {
   const c = S.client;
   const ds = daysList();
@@ -4841,7 +4951,7 @@ function viewTrain() {
 
     ${pinned ? `<div class="coach-note">
       <div class="coach-note-head">COACH NOTE <span>${new Date(pinned.created_at).toLocaleDateString('en-US', { month:'short', day:'numeric' })}</span></div>
-      <p>${esc(pinned.message)}</p>
+      <p style="white-space:pre-line">${esc(pinned.message)}</p>
     </div>` : ''}
 
     <div class="seg" ${many ? 'data-many="true"' : ''}>
@@ -4856,6 +4966,8 @@ function viewTrain() {
       <div class="progress-meta"><span>${totalSets ? `${doneSets} of ${totalSets} sets${extraDoneSets ? ` (+${extraDoneSets} extra)` : ''}` : `${extraDoneSets} of ${extraTotalSets} extra sets`}</span><span class="num">${pct}%</span></div>
       <div class="track"><i style="width:${pct}%" ${pct === 100 ? 'data-tone="ok"' : ''}></i></div>
     </div>
+
+    ${renderShareStrip(pct, (() => { for (const ex of allExs) { for (let i = 1; i <= ex.sets; i++) { if (isPR(ex, getSet(S.week, S.day, ex.name, i))) return ex.name; } } return ''; })())}
 
     <div class="ex-list">
       ${allExs.map((ex, idx) => {
@@ -6415,6 +6527,24 @@ document.addEventListener('click', async e => {
     if (S.tab === 'progress') S.tourVisitedProgress = true;
     render(true);
     window.scrollTo(0, 0);
+  }
+  else if (act === 'share-card') {
+    if (!window.CLFShareCard) return;
+    try { await window.CLFShareCard.open(buildShareCardData()); } catch (_) { toast('Could not build the share card'); }
+  }
+  else if (act === 'win-prompt' || act === 'win-prompt-dismiss') {
+    try { localStorage.setItem(winPromptKey(), '1'); } catch (_) {}
+    if (act === 'win-prompt-dismiss') { render(); return; }
+    S.winMilestoneDraft = btn.dataset.ms || '';
+    S.showWinForm = true;
+    S.tab = 'progress';
+    render(true);
+    setTimeout(() => document.getElementById('client-win-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  }
+  else if (act === 'cohort-ask') {
+    S.tab = 'chat';
+    render(true);
+    await sendChat(`Hey Kyle! I am exploring CLF Protocol and want to hear about the ${S.cohort?.cohort_label || 'January Head Start'}.`);
   }
   else if (act === 'tour-ask-coach') {
     S.tab = 'chat';

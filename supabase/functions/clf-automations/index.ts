@@ -48,6 +48,7 @@ function wrapClfEmail(
   ctaUrl?: string,
   secondaryLabel?: string,
   secondaryUrl?: string,
+  unsubUrl?: string,
 ) {
   const stamp = `${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC · #${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
   const ctaBlock = ctaLabel && ctaUrl
@@ -75,6 +76,7 @@ function wrapClfEmail(
         Coach Kyle de Vroede &middot; ISSA CPT &middot; USAF Vet<br>
         <a href="${SITE_URL}" style="color:#25D6B2;text-decoration:none">clashlabfitness.com</a>
         <div style="margin-top:4px;font-family:monospace;font-size:10.5px;color:#475956">Dispatched ${esc(stamp)}</div>
+        ${unsubUrl ? `<div style="margin-top:10px;font-size:11.5px;color:#5B6E6A">You are getting this because you signed up at clashlabfitness.com. <a href="${esc(unsubUrl)}" style="color:#7F9692;text-decoration:underline">Unsubscribe</a></div>` : ''}
       </div>
     </div>
   </div>
@@ -187,13 +189,15 @@ async function finalizeEmailLock(logId: string | null, ok: boolean, extraPatch: 
   } catch (_) {}
 }
 
-async function sendResend(to: string, subject: string, html: string, replyTo = COACH_EMAIL) {
+async function sendResend(to: string, subject: string, html: string, replyTo = COACH_EMAIL, extraHeaders?: Record<string, string>) {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return { ok: false, error: 'Missing RESEND_API_KEY secret' };
+  const payload: Record<string, unknown> = { from: FROM_EMAIL, to: [to], reply_to: replyTo, subject, html };
+  if (extraHeaders && Object.keys(extraHeaders).length) payload.headers = extraHeaders;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: FROM_EMAIL, to: [to], reply_to: replyTo, subject, html }),
+    body: JSON.stringify(payload),
   });
   return { ok: res.ok, status: res.status, body: await res.text() };
 }
@@ -330,6 +334,294 @@ async function verifyStripeSig(rawBody: string, sigHeader: string, secret: strin
   const mac = await crypto.subtle.sign('HMAC', cryptoKey, enc.encode(`${ts}.${rawBody}`));
   const hex = Array.from(new Uint8Array(mac)).map((b) => b.toString(16).padStart(2, '0')).join('');
   return hex === v1;
+}
+
+/* ==========================================================================
+   GROWTH ENGINE: unsubscribe tokens, cohort settings, lead nurture sequences
+   ========================================================================== */
+const QA_SLUGS = new Set(['app-review-test', 'clf-qa-sandbox']);
+const lowerEmail = (s: unknown) => String(s ?? '').trim().toLowerCase();
+const firstNameOf = (s: unknown) => {
+  const f = String(s ?? '').trim().split(/\s+/)[0] || '';
+  return f && f.toLowerCase() !== 'explorer' ? f : '';
+};
+
+async function unsubToken(email: string): Promise<string> {
+  const enc = new TextEncoder();
+  const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || 'clf';
+  const key = await crypto.subtle.importKey('raw', enc.encode(`unsub:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(lowerEmail(email)));
+  return Array.from(new Uint8Array(mac)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function unsubLinks(email: string) {
+  const e = lowerEmail(email);
+  const t = await unsubToken(e);
+  const qs = `e=${encodeURIComponent(e)}&t=${t}`;
+  const pageUrl = `${SITE_URL}/unsubscribe.html?${qs}`;
+  const oneClickUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/clf-automations?action=unsubscribe&${qs}`;
+  return {
+    pageUrl,
+    headers: {
+      'List-Unsubscribe': `<${oneClickUrl}>, <mailto:${COACH_EMAIL}?subject=unsubscribe>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    } as Record<string, string>,
+  };
+}
+
+async function applyUnsubscribe(email: string) {
+  const e = lowerEmail(email);
+  const enc = encodeURIComponent(e);
+  const now = new Date().toISOString();
+  await Promise.allSettled([
+    sbFetch(`newsletter_subscribers?email=ilike.${enc}`, { method: 'PATCH', body: JSON.stringify({ status: 'unsubscribed', updated_at: now }) }),
+    sbFetch(`clients?email=ilike.${enc}`, { method: 'PATCH', body: JSON.stringify({ marketing_opt_out: true }) }),
+    sbFetch(`expo_leads?email=ilike.${enc}`, { method: 'PATCH', body: JSON.stringify({ unsubscribed: true }) }),
+  ]);
+  const key = Deno.env.get('RESEND_API_KEY');
+  if (key) {
+    try {
+      await fetch(`https://api.resend.com/contacts/${enc}`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unsubscribed: true }),
+      });
+    } catch (_) {}
+  }
+  await logAutomation('marketing_unsubscribe', e, 'Marketing unsubscribe', 'done');
+}
+
+type Cohort = { active: boolean; label: string; blurb: string; deadline: string | null; deadlineLabel: string; spotsLeft: number | null };
+
+async function loadCohort(): Promise<Cohort> {
+  const fallback: Cohort = { active: false, label: 'January Head Start', blurb: '', deadline: null, deadlineLabel: '', spotsLeft: null };
+  try {
+    const r = await sbFetch('vault_settings?id=eq.1&select=cohort_enabled,cohort_label,cohort_blurb,cohort_deadline,cohort_spots_left');
+    const rows = r.ok ? await r.json() : [];
+    const v = rows?.[0];
+    if (!v) return fallback;
+    const deadline = v.cohort_deadline ? String(v.cohort_deadline) : null;
+    const notExpired = !deadline || Date.now() <= Date.parse(`${deadline}T23:59:59-08:00`);
+    const spotsLeft = v.cohort_spots_left == null ? null : Number(v.cohort_spots_left);
+    const deadlineLabel = deadline
+      ? new Date(`${deadline}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })
+      : '';
+    return {
+      active: v.cohort_enabled !== false && notExpired && (spotsLeft == null || spotsLeft > 0),
+      label: String(v.cohort_label || 'January Head Start'),
+      blurb: String(v.cohort_blurb || ''),
+      deadline,
+      deadlineLabel,
+      spotsLeft,
+    };
+  } catch (_) {
+    return fallback;
+  }
+}
+
+type NurtureList = 'explorer' | 'newsletter' | 'expo';
+const NURTURE_HOURS = [44, 115, 235];
+const NURTURE_MIN_GAP_HRS = 60;
+
+function applyUrlFor(email: string, first: string, src: string) {
+  const qs = new URLSearchParams();
+  if (email) qs.set('email', email);
+  if (first) qs.set('first_name', first);
+  qs.set('utm_source', 'nurture');
+  qs.set('utm_campaign', src);
+  return `${SITE_URL}/apply.html?${qs.toString()}`;
+}
+
+function cohortParagraph(c: Cohort) {
+  if (!c.active) return '';
+  const spots = c.spotsLeft != null ? ` ${c.spotsLeft} spot${c.spotsLeft === 1 ? '' : 's'} left.` : '';
+  const closes = c.deadlineLabel ? ` Enrollment closes ${esc(c.deadlineLabel)}.` : '';
+  return `<div style="margin:16px 0;padding:14px 16px;background:#111917;border:1px solid #233D37;border-left:3px solid #25D6B2;border-radius:10px">
+    <div style="font-family:monospace;font-size:11px;letter-spacing:.08em;color:#25D6B2;text-transform:uppercase;font-weight:700">${esc(c.label)}</div>
+    <div style="margin-top:6px;color:#F4F7F6;font-size:14.5px;line-height:1.55">${esc(c.blurb || 'Start in December and hit January 1 with your program, macros and habits already running.')}${closes}${spots}</div>
+  </div>`;
+}
+
+/* Builds the subject + html for a given list/step. rec = row from the source table. */
+function nurtureEmail(list: NurtureList, step: number, rec: Record<string, any>, cohort: Cohort, unsubUrl: string) {
+  const email = lowerEmail(rec.email);
+  const first = list === 'explorer' ? firstNameOf(rec.full_name) : firstNameOf(rec.first_name);
+  const hey = first ? `Hey ${esc(first)},` : 'Hey,';
+  const apply = applyUrlFor(email, first, `${list}_d${[2, 5, 10][step] || 0}`);
+  const priceLine = `<p>The <b>8-Week Custom Intensive is $100</b>. <b>Ongoing 1-on-1 is $50/mo</b>. Both include the full CLF Protocol app on iPhone, Android and web.</p>`;
+  const replyLine = `<p style="font-size:13.5px;color:#9BB0AC">Questions? Hit reply. It comes straight to me.</p>`;
+  const headStartCta = cohort.active ? `Apply for the ${cohort.label} ->` : 'Apply for 1-on-1 Coaching ->';
+  let subj = '';
+  let html = '';
+
+  if (list === 'expo') {
+    const cal = esc(rec.calories);
+    const prot = esc(rec.protein_g);
+    if (step === 0) {
+      subj = `How are the ${rec.calories} kcal and ${rec.protein_g}g protein feeling${first ? `, ${first}` : ''}?`;
+      html = wrapClfEmail('CLF Nutrition & Training Tip', 'Quick check-in on your Macro Blueprint',
+        `<p>${hey} two days ago you grabbed your Clash Lab Fitness starting numbers (<b>${cal} kcal &middot; ${prot}g protein &middot; ${esc(rec.recommended_split)}</b>).</p>
+         <p><b>Coach tip #1:</b> Hit within 10g of your ${prot}g protein target and take 5g of creatine daily for 14 straight days before you touch calories. Consistency beats perfection every single week.</p>
+         <p>Want me to build your exact gym program and handle the weekly adjustments 1-on-1?</p>`,
+        'Apply for Custom Coaching ->', apply, undefined, undefined, unsubUrl);
+    } else if (step === 1) {
+      subj = `Want me to build your custom ${rec.days_per_week || 4}-day CLF split${first ? `, ${first}` : ''}?`;
+      html = wrapClfEmail('1-on-1 Coaching Invitation', `Stop guessing your workouts${first ? `, ${first}` : ''}`,
+        `<p>Numbers on paper are step one. Progressive overload, form cues and weekly accountability are what actually change your physique.</p>
+         ${cohortParagraph(cohort)}${priceLine}`,
+        cohort.active ? headStartCta : 'Claim Your Coaching Spot ->', apply, undefined, undefined, unsubUrl);
+    } else {
+      subj = 'How a stuck lifter dropped 25 lb in 12 weeks on CLF Protocol';
+      html = wrapClfEmail('Verified Client Case Study', `Real results without starving${first ? `, ${first}` : ''}`,
+        `<p>Before joining Clash Lab Fitness, one of my clients was completely stalled and could not drop scale weight no matter how little he ate.</p>
+         <p>Instead of slashing food harder, we rebuilt his protein floor, locked in 5g daily creatine and progressive overload inside <b>CLF Protocol</b>, and adjusted macros only when the 2-week rolling data called for it. Result: <b>down 25 lb in 3 months</b> while getting stronger.</p>
+         ${cohortParagraph(cohort)}
+         <p>If you are ready for that system built around your ${esc(rec.days_per_week || 4)}-day schedule, tap below (your stats are pre-filled):</p>`,
+        cohort.active ? headStartCta : 'Start Your 8-Week Protocol ->', apply, undefined, undefined, unsubUrl);
+    }
+    return { subj, html };
+  }
+
+  if (list === 'explorer') {
+    if (step === 0) {
+      subj = `3 things to try in CLF Protocol this week${first ? `, ${first}` : ''}`;
+      html = wrapClfEmail('Explorer Mode', 'Get the most out of your free tour',
+        `<p>${hey} you opened CLF Protocol in Explorer Mode a couple of days ago. Here is how to get real value out of it before you decide anything:</p>
+         <p><b>1. Open any lift and tap Form HUD.</b> It shows the bar path and joint angles I coach, with the most common fault right next to it.<br>
+         <b>2. Log one real set.</b> Weight and reps. The app tracks your PRs from there.<br>
+         <b>3. Do a 30-second check-in.</b> Even just bodyweight. That habit is what actually moves the needle.</p>
+         ${replyLine}`,
+        'Open CLF Protocol ->', `${SITE_URL}/client.html`, undefined, undefined, unsubUrl);
+    } else if (step === 1) {
+      subj = 'Why most people stall in month 2';
+      html = wrapClfEmail('Coach Kyle', 'The month 2 stall (and the fix)',
+        `<p>${hey} here is the pattern I see over and over. Weeks 1 to 4 go great. Then the scale stops, the lifts flatten, and people either cut food harder or quit.</p>
+         <p>The fix is almost never less food. It is usually three things:</p>
+         <p><b>A protein floor you hit every day.</b> Roughly 0.8 to 1g per pound of goal bodyweight.<br>
+         <b>A program that adds load on purpose.</b> Same lifts, a little more weight or one more rep, logged every week.<br>
+         <b>Someone reading your 2-week trend</b> before anything gets changed.</p>
+         <p>That last part is what coaching is.</p>
+         ${cohortParagraph(cohort)}`,
+        headStartCta, apply, undefined, undefined, unsubUrl);
+    } else {
+      subj = cohort.active ? `Last note on the ${cohort.label}${first ? `, ${first}` : ''}` : `Last note from me${first ? `, ${first}` : ''}`;
+      html = wrapClfEmail('Coach Kyle', cohort.active ? `${cohort.label}: last call` : 'Ready when you are',
+        `<p>${hey} this is the last email I will send you about coaching.</p>
+         ${cohortParagraph(cohort)}
+         <p>What you get: a program built around your schedule and equipment, macros set from your actual numbers, weekly check-ins with me, and the full CLF Protocol app unlocked.</p>
+         ${priceLine}
+         <p>If now is not the right time, no problem at all. Explorer Mode stays free and you can reach me by replying here any time.</p>`,
+        headStartCta, apply, undefined, undefined, unsubUrl);
+    }
+    return { subj, html };
+  }
+
+  /* newsletter */
+  if (step === 0) {
+    subj = first ? `The one habit I would start with, ${first}` : 'The one habit I would start with';
+    html = wrapClfEmail('Clash Lab Dispatch', 'Start with protein',
+      `<p>${hey} thanks for being on the list. Quick one.</p>
+       <p>If you only change one thing this month, make it protein. Aim for roughly <b>0.8 to 1g per pound of goal bodyweight</b>, every day, before you worry about anything else. It protects muscle while you lose fat and it makes the rest of the plan easier to stick to.</p>
+       <p>Want to see how I set up training and tracking for clients? You can tour the CLF Protocol app free. No card needed.</p>`,
+      'Take the Free App Tour ->', `${SITE_URL}/client.html?tour=1`, undefined, undefined, unsubUrl);
+  } else if (step === 1) {
+    subj = 'The deadlift mistake I see every week';
+    html = wrapClfEmail('Clash Lab Dispatch', 'Hips shooting up first',
+      `<p>${hey} this is the one I correct the most.</p>
+       <p>The hips rise before the chest. The bar drifts away from the legs, the back rounds to finish the rep, and your lower back takes the load your hamstrings and glutes should be taking.</p>
+       <p><b>The cue that fixes it for most people:</b> push the floor away and keep the bar dragging up your shins. Chest and hips rise together.</p>
+       <p>Want your own starting numbers? The free Macro Blueprint takes about a minute and emails you calories, protein and a training split for your schedule.</p>`,
+      'Get My Macro Blueprint ->', `${SITE_URL}/expo.html?utm_source=nurture&utm_campaign=newsletter_d5`, undefined, undefined, unsubUrl);
+  } else {
+    subj = cohort.active ? `The ${cohort.label} is open${first ? `, ${first}` : ''}` : `Want me to build your plan${first ? `, ${first}` : ''}?`;
+    html = wrapClfEmail('Clash Lab Dispatch', cohort.active ? `${cohort.label}` : '1-on-1 coaching',
+      `<p>${hey} if you have been reading these and thinking about getting help with your training and nutrition, this is the easiest time to start.</p>
+       ${cohortParagraph(cohort)}
+       <p>What you get: a program built around your schedule and equipment, macros set from your actual numbers, weekly check-ins with me, and the full CLF Protocol app unlocked.</p>
+       ${priceLine}${replyLine}`,
+      headStartCta, apply, undefined, undefined, unsubUrl);
+  }
+  return { subj, html };
+}
+
+/* Sends one nurture step and advances the row. Returns true when sent. */
+async function sendNurtureStep(list: NurtureList, rec: Record<string, any>, cohort: Cohort, source: string) {
+  const email = lowerEmail(rec.email);
+  if (!email) return { ok: false, error: 'No email' };
+  const step = list === 'expo' ? Number(rec.drip_stage || 0) : Number(rec.nurture_step || 0);
+  if (step >= 3) return { ok: false, error: 'Sequence already complete' };
+  const links = await unsubLinks(email);
+  const { subj, html } = nurtureEmail(list, step, rec, cohort, links.pageUrl);
+  const lock = await claimEmailLock(`nurture:${list}:${rec.id}:${step}`, 'lead_nurture', email, subj, { list, step: step + 1, source });
+  if (!lock.claimed) return { ok: false, error: 'Step already sent' };
+  const sent = await sendResend(email, subj, html, COACH_EMAIL, links.headers);
+  await finalizeEmailLock(lock.logId, sent.ok, { subject: subj });
+  if (!sent.ok) return { ok: false, error: `Resend ${sent.status || ''}`.trim() };
+  const nowIso = new Date().toISOString();
+  const table = list === 'expo' ? 'expo_leads' : list === 'explorer' ? 'clients' : 'newsletter_subscribers';
+  const patch = list === 'expo'
+    ? { drip_stage: step + 1, last_emailed_at: nowIso }
+    : { nurture_step: step + 1, nurture_last_sent_at: nowIso };
+  await sbFetch(`${table}?id=eq.${rec.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+  return { ok: true, step: step + 1, subject: subj };
+}
+
+/* Daily cron: Day 2 / 5 / 10 sequences across expo leads, Explorer accounts and newsletter subscribers. */
+async function runLeadNurture() {
+  const now = Date.now();
+  const cohort = await loadCohort();
+  const [expoRes, explRes, nlRes, allClientsRes, bannedRes, allExpoRes] = await Promise.all([
+    sbFetch('expo_leads?converted=eq.false&drip_stage=lt.3&unsubscribed=not.is.true&select=*'),
+    sbFetch('clients?account_tier=eq.explorer&banned=not.is.true&marketing_opt_out=not.is.true&nurture_step=lt.3&select=id,email,full_name,slug,created_at,nurture_step,nurture_last_sent_at'),
+    sbFetch('newsletter_subscribers?status=eq.subscribed&nurture_step=lt.3&select=id,email,first_name,created_at,nurture_step,nurture_last_sent_at'),
+    sbFetch('clients?select=email,account_tier,marketing_opt_out'),
+    sbFetch('banned_emails?select=email'),
+    sbFetch('expo_leads?select=email'),
+  ]);
+  const expo = expoRes.ok ? await expoRes.json() : [];
+  const explorers = explRes.ok ? await explRes.json() : [];
+  const subs = nlRes.ok ? await nlRes.json() : [];
+  const allClients = allClientsRes.ok ? await allClientsRes.json() : [];
+  const banned = new Set((bannedRes.ok ? await bannedRes.json() : []).map((b: { email?: string }) => lowerEmail(b.email)));
+  const optedOut = new Set(allClients.filter((c: any) => c.marketing_opt_out).map((c: any) => lowerEmail(c.email)));
+  const clientEmails = new Set(allClients.map((c: any) => lowerEmail(c.email)).filter(Boolean));
+  const coachingEmails = new Set(allClients.filter((c: any) => c.account_tier !== 'explorer').map((c: any) => lowerEmail(c.email)).filter(Boolean));
+  const expoEmails = new Set(expo.map((l: any) => lowerEmail(l.email)));
+  const anyExpoEmails = new Set((allExpoRes.ok ? await allExpoRes.json() : []).map((l: any) => lowerEmail(l.email)));
+  const sentThisRun = new Set<string>();
+  let sent = 0;
+
+  const due = (createdAt: string, step: number, lastSent: string | null) => {
+    if (step >= 3 || !createdAt) return false;
+    const ageHrs = (now - Date.parse(createdAt)) / 3600000;
+    if (ageHrs < NURTURE_HOURS[step]) return false;
+    if (lastSent && (now - Date.parse(lastSent)) / 3600000 < NURTURE_MIN_GAP_HRS) return false;
+    return true;
+  };
+  const blocked = (em: string) => !em || banned.has(em) || optedOut.has(em) || sentThisRun.has(em);
+
+  for (const l of expo) {
+    const em = lowerEmail(l.email);
+    if (blocked(em) || coachingEmails.has(em)) continue;
+    if (!due(l.created_at, Number(l.drip_stage || 0), l.last_emailed_at)) continue;
+    const r = await sendNurtureStep('expo', l, cohort, 'cron');
+    if (r.ok) { sent++; sentThisRun.add(em); }
+  }
+  for (const c of explorers) {
+    const em = lowerEmail(c.email);
+    if (blocked(em) || QA_SLUGS.has(String(c.slug || '')) || expoEmails.has(em)) continue;
+    if (!due(c.created_at, Number(c.nurture_step || 0), c.nurture_last_sent_at)) continue;
+    const r = await sendNurtureStep('explorer', c, cohort, 'cron');
+    if (r.ok) { sent++; sentThisRun.add(em); }
+  }
+  for (const s of subs) {
+    const em = lowerEmail(s.email);
+    if (blocked(em) || clientEmails.has(em) || anyExpoEmails.has(em)) continue;
+    if (!due(s.created_at, Number(s.nurture_step || 0), s.nurture_last_sent_at)) continue;
+    const r = await sendNurtureStep('newsletter', s, cohort, 'cron');
+    if (r.ok) { sent++; sentThisRun.add(em); }
+  }
+  return sent;
 }
 
 Deno.serve(async (req) => {
@@ -595,6 +887,19 @@ Deno.serve(async (req) => {
   }
   if (req.method === 'GET' && urlObj.searchParams.get('action')) {
     urlObj.searchParams.forEach((val, key) => { body[key] = val; });
+  }
+
+  /* ------------------------------------------------------------------
+     ROUTE 1B: Public marketing unsubscribe (unsubscribe.html + RFC 8058 one-click POST)
+     ------------------------------------------------------------------ */
+  if (body.action === 'unsubscribe' || urlObj.searchParams.get('action') === 'unsubscribe') {
+    const e = lowerEmail(body.e || body.email || urlObj.searchParams.get('e'));
+    const t = String(body.t || body.token || urlObj.searchParams.get('t') || '');
+    const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+    if (!e || !t) return json({ ok: false, error: 'Missing link details' }, 400);
+    if (t !== (await unsubToken(e))) return json({ ok: false, error: 'This unsubscribe link is invalid or expired' }, 403);
+    await applyUnsubscribe(e);
+    return json({ ok: true, email: e });
   }
 
   /* ------------------------------------------------------------------
@@ -1271,7 +1576,7 @@ Deno.serve(async (req) => {
       html = wrapClfEmail(
         'Weekly Coaching Note',
         `New note pinned for you, ${first}`,
-        `<div style="padding:14px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:8px;margin:12px 0;color:#F4F7F6">${esc(body.message)}</div><p>This note is also pinned at the top of your Train screen inside CLF Protocol.</p>`,
+        `<div style="padding:14px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:8px;margin:12px 0;color:#F4F7F6;white-space:pre-wrap">${esc(body.message)}</div><p>This note is also pinned at the top of your Train screen inside CLF Protocol.</p>`,
         'Open Training App ->',
         `${SITE_URL}/client.html`,
       );
@@ -1463,7 +1768,29 @@ Deno.serve(async (req) => {
   }
 
   /* ==================================================================
-     ROUTE 5C: Daily Lifecycle (24h Stripe Recovery + Week 7 Phase Gate + Day 2/5/10 Drip)
+     ROUTE 5B2: Coach 1-click "Send Next Nurture Step" (coach.html Growth view)
+     ================================================================== */
+  if (body.action === 'lead_nurture_send_next' && body.list && body.id) {
+    const list = String(body.list) as NurtureList;
+    const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+    if (!['explorer', 'newsletter', 'expo'].includes(list)) return json({ ok: false, error: 'Unknown list' }, 400);
+    const table = list === 'expo' ? 'expo_leads' : list === 'explorer' ? 'clients' : 'newsletter_subscribers';
+    const rRes = await sbFetch(`${table}?id=eq.${encodeURIComponent(String(body.id))}&select=*`);
+    const rec = (rRes.ok ? await rRes.json() : [])[0];
+    if (!rec) return json({ ok: false, error: 'Lead not found' }, 404);
+    const em = lowerEmail(rec.email);
+    const bRes = await sbFetch(`banned_emails?email=ilike.${encodeURIComponent(em)}&select=email`);
+    const isBanned = bRes.ok && (await bRes.json()).length > 0;
+    const unsub = (list === 'expo' && rec.unsubscribed) || (list === 'explorer' && (rec.marketing_opt_out || rec.banned)) || (list === 'newsletter' && rec.status !== 'subscribed');
+    if (isBanned || unsub) return json({ ok: false, error: 'This contact has unsubscribed or is blocked' }, 409);
+    if (list === 'explorer' && QA_SLUGS.has(String(rec.slug || ''))) return json({ ok: false, error: 'QA account skipped' }, 409);
+    const cohort = await loadCohort();
+    const r = await sendNurtureStep(list, rec, cohort, 'coach_manual');
+    return json(r.ok ? { ok: true, step: r.step, message: `Sent Day ${[2, 5, 10][(r.step || 1) - 1]} email: ${r.subject}` } : { ok: false, error: r.error }, r.ok ? 200 : 409);
+  }
+
+  /* ==================================================================
+     ROUTE 5C: Daily Lifecycle (24h Stripe Recovery + Week 7 Phase Gate + Day 2/5/10 Lead Nurture)
      ================================================================== */
   if (body.action === 'daily_lifecycle_check') {
     let actions = 0;
@@ -1551,63 +1878,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    /* C. Day-2, Day-5 & Day-10 Expo Calculator Drip */
-    const lRes = await sbFetch('expo_leads?converted=eq.false&drip_stage=lt.3&select=*');
-    const leads = lRes.ok ? await lRes.json() : [];
-    for (const l of leads) {
-      const ageHrs = (now - Date.parse(l.created_at)) / 3600000;
-      const first = l.first_name || 'there';
-      if ((l.drip_stage || 0) === 0 && ageHrs >= 44) {
-        const subj = `How are the ${l.calories} kcal & ${l.protein_g}g protein feeling, ${first}?`;
-        await sendResend(
-          l.email,
-          subj,
-          wrapClfEmail(
-            'CLF Nutrition & Training Tip',
-            `Quick check-in on your Macro Blueprint`,
-            `<p>Hey ${first}, two days ago you grabbed your Clash Lab Fitness starting numbers (<b>${l.calories} kcal &middot; ${l.protein_g}g protein &middot; ${esc(l.recommended_split)}</b>).</p>
-             <p><b>Coach tip #1:</b> Hit within +/- 10g of your ${l.protein_g}g protein target and 5g Creatine daily for 14 straight days before touching calories. Consistency beats perfection every single week.</p>
-             <p>Want me to build your exact gym program and track your weekly adjustments 1-on-1?</p>`,
-            'Apply for Custom Coaching ->',
-            `${SITE_URL}/apply.html?email=${encodeURIComponent(l.email)}&first_name=${encodeURIComponent(first)}`,
-          ),
-        );
-        await sbFetch(`expo_leads?id=eq.${l.id}`, { method: 'PATCH', body: JSON.stringify({ drip_stage: 1, last_emailed_at: new Date().toISOString() }) });
-        actions++;
-      } else if (l.drip_stage === 1 && ageHrs >= 115) {
-        const subj = `Want me to build your custom ${l.days_per_week}-day CLF split, ${first}?`;
-        await sendResend(
-          l.email,
-          subj,
-          wrapClfEmail(
-            '1-on-1 Coaching Invitation',
-            `Stop guessing your workouts, ${first}`,
-            `<p>Numbers on paper are step one; progressive overload, form cues, and weekly accountability are what actually change your physique.</p>
-             <p>I have coaching spots open for our <b>8-Week Custom Intensive ($100)</b> and <b>Ongoing 1-on-1 Coaching ($50/mo)</b>, including full access to the CLF Protocol iOS/Android/Web app.</p>`,
-            'Claim Your Coaching Spot ->',
-            `${SITE_URL}/apply.html?email=${encodeURIComponent(l.email)}&first_name=${encodeURIComponent(first)}`,
-          ),
-        );
-        await sbFetch(`expo_leads?id=eq.${l.id}`, { method: 'PATCH', body: JSON.stringify({ drip_stage: 2, last_emailed_at: new Date().toISOString() }) });
-        actions++;
-      } else if (l.drip_stage === 2 && ageHrs >= 235) {
-        const subj = `How a stuck lifter dropped 25 lb in 12 weeks on CLF Protocol`;
-        await sendResend(
-          l.email,
-          subj,
-          wrapClfEmail(
-            'Verified Client Case Study',
-            `Real results without starving, ${first}`,
-            `<p>Before joining Clash Lab Fitness, one of my clients was completely stalled and could not drop scale weight no matter how little he ate.</p>
-             <p>Instead of slashing food harder, we rebuilt his protein floor, locked in 5g daily creatine + progressive overload inside <b>CLF Protocol</b>, and adjusted macros only when 2-week rolling data called for it. Result: <b>down 25 lb in 3 months</b> while getting stronger.</p>
-             <p>If you are ready for that exact system built around your ${esc(l.days_per_week)}-day schedule, tap below (your stats are pre-filled):</p>`,
-            'Start Your 8-Week Protocol ->',
-            `${SITE_URL}/apply.html?email=${encodeURIComponent(l.email)}&first_name=${encodeURIComponent(first)}`,
-          ),
-        );
-        await sbFetch(`expo_leads?id=eq.${l.id}`, { method: 'PATCH', body: JSON.stringify({ drip_stage: 3, last_emailed_at: new Date().toISOString() }) });
-        actions++;
-      }
+    /* C. Day-2 / 5 / 10 Lead Nurture (expo leads, Explorer accounts, newsletter subscribers) */
+    try {
+      actions += await runLeadNurture();
+    } catch (err) {
+      await logAutomation('lead_nurture', COACH_EMAIL, 'Lead nurture error', 'failed', { error: String((err as Error)?.message || err) });
     }
 
     await logAutomation('daily_lifecycle', COACH_EMAIL, `Daily Lifecycle Check (${actions} emails sent)`);

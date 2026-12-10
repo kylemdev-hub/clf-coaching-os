@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#040606">
+  <meta name="robots" content="noindex">
+  <title>Email Preferences · Clash Lab Fitness</title>
+  <link rel="icon" type="image/png" href="email-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:#040606;color:#EFF6F5;color-scheme:dark;font-family:"Geist",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+    body{padding:calc(40px + env(safe-area-inset-top)) 16px 60px}
+    .wrap{max-width:520px;margin:0 auto;background:#0A0E0F;border:1px solid rgba(255,255,255,.085);border-radius:18px;padding:28px 24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.048),0 14px 40px rgba(0,0,0,.42)}
+    .brand{display:inline-flex;align-items:center;gap:11px;font-weight:600;font-size:15px;margin-bottom:22px;color:#EFF6F5;text-decoration:none}
+    .brand img{width:38px;height:38px;border-radius:10px;border:1px solid rgba(45,212,191,.36)}
+    .t{color:#2DD4BF}
+    h1{font-size:26px;letter-spacing:-.03em;margin:0 0 10px;line-height:1.15}
+    p{color:#9BA9A8;margin:0 0 14px}
+    .em{color:#EFF6F5;font-weight:600;word-break:break-all}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:12px;border:1px solid #2DD4BF;background:#2DD4BF;color:#03221C;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+    .btn.ghost{background:transparent;color:#2DD4BF}
+    .btn[disabled]{opacity:.6;cursor:wait}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+    .note{font-size:13px;color:#6E827E;margin-top:18px}
+    .err{color:#F59E8B}
+    a{color:#2DD4BF}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="brand" href="index.html">
+      <img src="email-logo.png" alt="Clash Lab Fitness" width="38" height="38">
+      <span>Clash Lab <span class="t">Fitness</span></span>
+    </a>
+    <div id="ui"></div>
+  </main>
+<script>
+(() => {
+  const FN = 'https://rvktkrodnkfktvpbleib.supabase.co/functions/v1/clf-automations';
+  const qs = new URLSearchParams(location.search);
+  const email = (qs.get('e') || '').trim().toLowerCase();
+  const token = (qs.get('t') || '').trim();
+  const ui = document.getElementById('ui');
+  const esc = s => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+  function view(state, msg) {
+    if (state === 'missing') {
+      ui.innerHTML = `<h1>Email preferences</h1>
+        <p>This link is missing some details. To stop marketing emails, reply to any email from me with "unsubscribe" or email <a href="mailto:kyle@clashlabfitness.com?subject=unsubscribe">kyle@clashlabfitness.com</a> and I will take care of it.</p>`;
+      return;
+    }
+    if (state === 'done') {
+      ui.innerHTML = `<h1>You are unsubscribed</h1>
+        <p><span class="em">${esc(email)}</span> will not get any more tips or coaching offers from Clash Lab Fitness.</p>
+        <p>If you are a coaching client, you will still get account emails like login codes and coach messages.</p>
+        <div class="row"><a class="btn ghost" href="index.html">Back to clashlabfitness.com</a></div>`;
+      return;
+    }
+    ui.innerHTML = `<h1>Unsubscribe from Clash Lab emails?</h1>
+      <p>This stops training tips, newsletter emails and coaching offers sent to <span class="em">${esc(email)}</span>.</p>
+      ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+      <div class="row">
+        <button type="button" class="btn" id="go">Unsubscribe</button>
+        <a class="btn ghost" href="index.html">Keep me on the list</a>
+      </div>
+      <p class="note">Changed your mind later? Just sign up again on the site.</p>`;
+    document.getElementById('go').addEventListener('click', submit);
+  }
+
+  async function submit(ev) {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Working...';
+    try {
+      const res = await fetch(FN, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'unsubscribe', e: email, t: token }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.ok) return view('done');
+      view('ask', out.error || 'Something went wrong. Please try again or reply "unsubscribe" to any email.');
+    } catch (_) {
+      view('ask', 'Network error. Please try again or reply "unsubscribe" to any email.');
+    }
+  }
+
+  view(email && token ? 'ask' : 'missing');
+})();
+</script>
+</body>
+</html>

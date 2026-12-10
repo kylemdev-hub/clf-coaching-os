@@ -678,6 +678,7 @@ const S = {
   manageAction: null, // { action: 'delete'|'ban'|'archive'|'restore'|'promote', ids: [], names: [] }
   intakes: [],
   expoLeads: [],
+  newsletter: [],
   testimonials: [],
   autoLogs: [],
   autoBusy: false,
@@ -957,7 +958,9 @@ async function sendCoachAutomation(payload, fallbackHref) {
       return false;
     }
     const errBody = await res.text().catch(() => '');
-    toast('Automation error: ' + (errBody.slice(0, 80) || res.status));
+    let errMsg = errBody;
+    try { const j = JSON.parse(errBody); errMsg = j.error || j.message || errBody; } catch (_) {}
+    toast((res.status === 409 ? '' : 'Automation error: ') + (String(errMsg).slice(0, 90) || res.status));
     return false;
   } catch (err) {
     S.autoBusy = false;
@@ -1076,6 +1079,9 @@ function loadDemo() {
   ];
   S.expoLeads = [
     { id:'d-ex1', first_name:'Demo Lead', email:'demo.lead@example.com', age:29, height_label:'6\'0"', weight_lb:208, goal_weight_lb:190, goal:'cut', days_per_week:4, calories:2290, protein_g:200, carbs_g:220, fats_g:65, water_oz:115, recommended_split:'4-Day Upper / Lower Progressive Overload', source:'booth_kiosk', drip_stage:1, converted:false, created_at:new Date(today - DAY_MS).toISOString() },
+  ];
+  S.newsletter = [
+    { id:'d-nl1', email:'demo.reader@example.com', first_name:'Demo Reader', source:'home', status:'subscribed', nurture_step:0, created_at:new Date(today - 3 * DAY_MS).toISOString() },
   ];
   S.testimonials = [
     { id:'d-tm1', client_id:'d-demo-3', quote:'Sample verified testimonial preview inside Demo Mode.', milestone:'Sample Milestone', consent_verified_quote:true, created_at:new Date(today - 2 * DAY_MS).toISOString() },
@@ -1498,7 +1504,7 @@ async function fetchAll() {
   const tplQ = isOwner
     ? sb.from('program_templates').select('*').order('created_at', { ascending: false })
     : sb.from('program_templates').select('*').eq('coach_id', S.user.id).order('created_at', { ascending: false });
-  const [{ data: clients, error }, intakeRes, tplRes, expoRes, testRes, logRes, vModRes, vLesRes, vSetRes, vEntRes] = await Promise.all([
+  const [{ data: clients, error }, intakeRes, tplRes, expoRes, testRes, logRes, vModRes, vLesRes, vSetRes, vEntRes, nlRes] = await Promise.all([
     clientsQ,
     sb.from('intake_submissions').select('*').order('created_at', { ascending: false }),
     tplQ,
@@ -1509,6 +1515,7 @@ async function fetchAll() {
     sb.from('vault_lessons').select('*').order('lesson_order').order('created_at'),
     sb.from('vault_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('vault_entitlements').select('*').eq('active', true).order('created_at', { ascending: false }).limit(50),
+    sb.from('newsletter_subscribers').select('*').order('created_at', { ascending: false }).limit(150),
   ]);
   if (error) { toast('Load error: ' + error.message); return; }
   S.ownerCoachId = (clients && clients.find(c => c.coach_id)?.coach_id) || S.user?.id || null;
@@ -1523,6 +1530,7 @@ async function fetchAll() {
   S.vaultLessons = vLesRes.error ? [] : (vLesRes.data || []);
   if (!vSetRes.error && vSetRes.data) S.vaultSettings = { ...S.vaultSettings, ...vSetRes.data };
   S.vaultEntitlements = vEntRes.error ? [] : (vEntRes.data || []);
+  S.newsletter = nlRes.error ? [] : (nlRes.data || []);
   if (S.vaultModules.length && (!S.selVaultModId || !S.vaultModules.some(m => m.id === S.selVaultModId))) {
     S.selVaultModId = S.vaultModules[0].id;
   }
@@ -2562,6 +2570,66 @@ function viewOverview() {
   </div>`;
 }
 
+/* Weekly Check-In Draft Studio: auto-drafts editable feedback from the last 7 days */
+function buildCheckinDraft(c, a) {
+  const d = a.d;
+  const first = String(c.full_name || 'there').trim().split(/\s+/)[0] || 'there';
+  const since = Date.now() - 7 * DAY_MS;
+  const last7 = (d.checkins || []).filter(x => x.date && Date.parse(`${String(x.date).slice(0, 10)}T12:00:00`) >= since);
+  const avgOf = arr => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null;
+  const prot = avgOf(last7.map(x => Number(x.protein)).filter(v => v > 0));
+  const steps = avgOf(last7.map(x => Number(x.steps)).filter(v => v > 0));
+  const sleep = avgOf(last7.map(x => Number(x.sleep_hrs)).filter(v => v > 0));
+  const tProt = Number(c.targets?.protein) || null;
+  const tSteps = Number(c.targets?.steps) || null;
+  const gType = a.goalType || 'recomp';
+  const wk = a.wk;
+  const prescribed = (d.exercises || []).reduce((sum, e) => sum + (Number(e.sets) || 0), 0);
+  const done = a.doneSetsWk || 0;
+  const e1 = (w, r) => (!w || !r) ? 0 : (r === 1 ? w : w * (1 + r / 30));
+  const prLifts = [];
+  const byEx = {};
+  (d.sets || []).filter(x => x.done).forEach(x => {
+    const k = x.exercise_name;
+    const v = e1(Number(x.weight) || 0, Number(x.reps) || 0);
+    if (!v) return;
+    byEx[k] = byEx[k] || { prior: 0, cur: 0 };
+    if (x.week < wk) byEx[k].prior = Math.max(byEx[k].prior, v);
+    else if (x.week === wk) byEx[k].cur = Math.max(byEx[k].cur, v);
+  });
+  Object.entries(byEx).forEach(([k, v]) => { if (v.prior > 0 && v.cur > v.prior + 0.5) prLifts.push(k); });
+
+  const lines = [`Hey ${first}, here is your Week ${wk} check-in.`, ''];
+  if (a.avg7Wt != null) {
+    const rate = a.weeklyRateLb;
+    let read = '';
+    if (rate == null) read = 'Still building your 7-day baseline, so keep the daily weigh-ins coming.';
+    else if (gType === 'cut' || gType === 'bjj') read = rate <= -0.3 ? 'That is right where we want it.' : rate < 0.3 ? 'Scale has been pretty flat, so this week we tighten up the basics before touching calories.' : 'Trend ticked up a bit. Usually that is water, sodium or a couple of loose days. We will look again next week before changing anything.';
+    else if (gType === 'bulk') read = rate >= 0.2 && rate <= 0.8 ? 'Nice controlled gain. Exactly the pace we want.' : rate > 0.8 ? 'Gaining a little fast, so we will pull back slightly if it holds another week.' : 'Weight is holding, so we may need to add some food if lifts stall.';
+    else read = Math.abs(rate) <= 0.5 ? 'Holding steady while strength climbs is exactly what a recomp looks like.' : rate < 0 ? 'Trending down a little, which is fine as long as strength holds.' : 'Trending up a little. We will keep an eye on it.';
+    lines.push(`Weight: 7-day average is ${fmt(a.avg7Wt, 1)} lb${rate != null ? ` (${rate > 0 ? '+' : ''}${fmt(rate, 2)} lb/wk)` : ''}. ${read}`);
+  } else {
+    lines.push('Weight: no weigh-ins this week. Even 3 or 4 mornings gives us a real trend.');
+  }
+  if (prot != null && tProt) {
+    lines.push(`Protein: averaged ${Math.round(prot)}g against your ${tProt}g target (${last7.length} of 7 days logged). ${prot >= tProt - 10 ? 'Great job, keep that floor.' : 'Let's close that gap. Easiest win is one shake or a palm of lean protein at breakfast.'}`);
+  } else if (tProt) {
+    lines.push(`Protein: not much logged this week. Your target is ${tProt}g. Log it for 5 days this week so we can see where you are.`);
+  }
+  if (prescribed) lines.push(`Training: ${done} of ${prescribed} sets done${done >= prescribed ? '. Every session in, love it.' : done >= prescribed * 0.75 ? '. Solid week.' : '. Let's get every session in this week, even if one is a shorter version.'}`);
+  if (prLifts.length) lines.push(`PRs: ${prLifts.slice(0, 4).join(', ')}. That is real progress.`);
+  if (steps != null && tSteps) lines.push(`Steps: averaging ${fmt(Math.round(steps))} a day (target ${fmt(tSteps)}).`);
+  if (sleep != null && sleep < 6.5) lines.push(`Sleep: averaging ${fmt(sleep, 1)} hrs. Getting closer to 7 will help recovery and hunger more than anything else on this list.`);
+
+  let focus = '';
+  if (prot != null && tProt && prot < tProt - 10) focus = `hit ${tProt}g protein at least 5 of 7 days.`;
+  else if (prescribed && done < prescribed * 0.75) focus = 'get every scheduled session in.';
+  else if (steps != null && tSteps && steps < tSteps * 0.8) focus = `get your steps up toward ${fmt(tSteps)} a day.`;
+  else focus = 'keep stacking reps. When you hit the top of the rep range on a lift, add a little weight next session.';
+  lines.push('', `Focus for next week: ${focus}`, '', 'Proud of the work. Reply here if anything feels off.', 'Coach Kyle');
+  return lines.join('\n');
+}
+
 function viewClient(c) {
   if (S.tab === 'messages') markCoachClientRead(c.id);
   const a = clientAnalytics(c);
@@ -2597,7 +2665,7 @@ function viewClient(c) {
           <div class="chart">${svgWeight(c, d.checkins, d)}</div>
         </div>
         <div class="card">
-          <div class="card-head"><span class="card-title">Coach notes (pinned to client app)</span></div>
+          <div class="card-head"><span class="card-title">Coach notes (pinned to client app)</span><button type="button" class="btn btn-sm" data-act="draft-checkin" data-id="${esc(c.id)}">${ic('bolt')}Draft Weekly Check-In</button></div>
           <div class="note-box">
             <form id="note-form">
               <textarea name="message" required placeholder="Write weekly feedback or cues to pin at the top of ${esc(c.full_name)}'s Train screen…">${esc(S.prefillNote || '')}</textarea>
@@ -2608,7 +2676,7 @@ function viewClient(c) {
               <div class="note-meta"><span>${n.pinned ? 'PINNED' : 'Past note'} · ${new Date(n.created_at).toLocaleDateString()}</span>
                 <button type="button" class="btn-ghost btn-sm" style="border:0" data-act="del-note" data-id="${n.id}">Delete</button>
               </div>
-              <div>${esc(n.message)}</div>
+              <div style="white-space:pre-line">${esc(n.message)}</div>
             </div>`).join('')}
           </div>
         </div>
@@ -3579,6 +3647,36 @@ function viewIntake() {
   </div>`;
 }
 
+const NURTURE_DAYS = ['Day 2', 'Day 5', 'Day 10'];
+function nurtureStatusTag(step, stopped) {
+  if (stopped) return '<span class="tag">Unsubscribed</span>';
+  const n = Number(step || 0);
+  if (n >= 3) return '<span class="tag ok">Sequence done</span>';
+  if (n === 0) return '<span class="tag">Not started</span>';
+  return `<span class="tag accent">${NURTURE_DAYS[n - 1]} sent</span>`;
+}
+function nurtureNextBtn(list, id, step, stopped) {
+  const n = Number(step || 0);
+  if (stopped || n >= 3) return '';
+  return `<button type="button" class="btn btn-sm" data-act="nurture-next" data-list="${list}" data-id="${esc(id)}" data-step="${n}">${ic('mail')}Send ${NURTURE_DAYS[n]} Now</button>`;
+}
+function nurtureRows() {
+  const qa = new Set(['app-review-test', 'clf-qa-sandbox']);
+  const clientEmails = new Set(S.allRoster.map(c => String(c.email || '').toLowerCase()).filter(Boolean));
+  const expoEmails = new Set(S.expoLeads.map(l => String(l.email || '').toLowerCase()).filter(Boolean));
+  const explorers = (S.explorers || []).filter(c => c.email && !qa.has(String(c.slug || ''))).map(c => ({
+    list: 'explorer', id: c.id, name: c.full_name && !/^explorer$/i.test(String(c.full_name).trim()) ? c.full_name : '', email: c.email,
+    step: c.nurture_step || 0, stopped: !!c.marketing_opt_out, created_at: c.created_at, source: 'Explorer app',
+    note: expoEmails.has(String(c.email).toLowerCase()) ? 'Gets expo drip first' : '',
+  }));
+  const subs = (S.newsletter || []).map(n => ({
+    list: 'newsletter', id: n.id, name: n.first_name || '', email: n.email,
+    step: n.nurture_step || 0, stopped: n.status !== 'subscribed', created_at: n.created_at, source: n.source || 'newsletter',
+    note: clientEmails.has(String(n.email || '').toLowerCase()) ? 'Already in app' : expoEmails.has(String(n.email || '').toLowerCase()) ? 'Gets expo drip instead' : '',
+  }));
+  return [...explorers, ...subs].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+}
+
 function viewAutomations() {
   const expoUrl = location.href.replace(/(?:coach|client)\.html.*$/i, 'expo.html');
   const kioskUrl = `${expoUrl}?kiosk=1`;
@@ -3611,6 +3709,34 @@ function viewAutomations() {
       </div>
       <button type="button" class="btn btn-accent" data-act="broadcast-pw-setup">${ic('mail')}Send to All Active Clients (${S.clients.filter(c => c.email && !c.banned).length})</button>
     </div>
+
+    ${(() => {
+      const qa = new Set(['app-review-test', 'clf-qa-sandbox']);
+      const unlinked = S.clients.filter(c => c.email && !c.banned && !c.auth_user_id && !qa.has(String(c.slug || '')));
+      const lastInvite = em => {
+        const lg = S.autoLogs.find(l => String(l.recipient_email || '').toLowerCase() === String(em).toLowerCase() && /app_invite|password_setup/.test(String(l.event_type || '')));
+        return lg ? new Date(lg.created_at).toLocaleDateString() : '';
+      };
+      return `<div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <div>
+          <span class="card-title">Clients Not Signed Into the App Yet</span>
+          <span class="card-sub" style="margin-left:8px">${unlinked.length ? `${unlinked.length} active client${unlinked.length === 1 ? '' : 's'} with no app login` : 'Everyone is signed in'}</span>
+        </div>
+        <span class="tag ${unlinked.length ? 'warn' : 'ok'}">${unlinked.length ? 'Needs a nudge' : 'All linked'}</span>
+      </div>
+      ${unlinked.length ? `<div style="padding:0 16px 14px">
+        <div style="font-size:12.5px;color:var(--text-2);padding:8px 0 4px">Resend sends a fresh 6-digit setup code plus App Store and Google Play links.</div>
+        ${unlinked.map(c => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line-soft)">
+          <div style="min-width:0">
+            <div style="font-weight:600;font-size:13.5px">${esc(c.full_name)}</div>
+            <div style="font-size:11.5px;color:var(--text-3)">${esc(c.email)}${lastInvite(c.email) ? ` &middot; last invite ${lastInvite(c.email)}` : ''}</div>
+          </div>
+          <button type="button" class="btn btn-sm" data-act="send-auto-email" data-tpl="app_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-fallback="${esc(buildInviteMailto(c.full_name, c.email))}">${ic('mail')}Resend App Onboarding</button>
+        </div>`).join('')}
+      </div>` : ''}
+    </div>`;
+    })()}
 
     <div class="grid g4" style="margin-top:16px">
       <div class="card card-pad">
@@ -3669,6 +3795,66 @@ function viewAutomations() {
       </div>
     </div>
 
+    ${(() => {
+      const rows = nurtureRows();
+      const live = rows.filter(r => !r.stopped && r.step < 3 && !r.note).length;
+      return `<div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <div>
+          <span class="card-title">Lead Nurture: Explorer &amp; Newsletter</span>
+          <span class="card-sub" style="margin-left:8px">${rows.length} contacts &middot; ${live} in sequence &middot; auto-sends Day 2 / 5 / 10 at 9 AM PT</span>
+        </div>
+        <span class="tag accent">Unsubscribe link on every email</span>
+      </div>
+      <div style="padding:0 16px 16px">
+        <div style="font-size:12.5px;color:var(--text-2);padding:10px 0 6px;line-height:1.5"><b>Explorer:</b> Day 2 app walkthrough (Form HUD, log a set, check-in), Day 5 month-2 stall + ${esc(S.vaultSettings.cohort_label || 'Head Start')}, Day 10 last call. <b>Newsletter:</b> Day 2 protein habit + free app tour, Day 5 deadlift fault + Macro Blueprint, Day 10 coaching invite. Contacts already in the expo drip or coaching are skipped automatically.</div>
+        ${!rows.length ? `<div style="padding:16px 0;color:var(--text-3);font-size:13px">No Explorer signups or newsletter subscribers yet.</div>` :
+        `<div style="max-height:420px;overflow:auto">${rows.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line-soft)">
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:13.5px">${esc(r.name || r.email)}</strong>
+              ${r.name ? `<span style="font-size:12px;color:var(--text-2)">${esc(r.email)}</span>` : ''}
+              ${nurtureStatusTag(r.step, r.stopped)}
+              <span class="tag">${esc(r.list === 'explorer' ? 'Explorer' : r.source)}</span>
+              ${r.note ? `<span style="font-size:11.5px;color:var(--text-3)">${esc(r.note)}</span>` : ''}
+            </div>
+            <div style="font-size:11.5px;color:var(--text-3);margin-top:3px">Joined ${r.created_at ? new Date(r.created_at).toLocaleDateString() : 'N/A'}</div>
+          </div>
+          <div class="actions">${r.note ? '' : nurtureNextBtn(r.list, r.id, r.step, r.stopped)}</div>
+        </div>`).join('')}</div>`}
+      </div>
+    </div>`;
+    })()}
+
+    ${(() => {
+      const v = S.vaultSettings || {};
+      const dl = v.cohort_deadline ? String(v.cohort_deadline).slice(0, 10) : '';
+      const expired = dl && Date.now() > Date.parse(`${dl}T23:59:59-08:00`);
+      const soldOut = v.cohort_spots_left != null && v.cohort_spots_left !== '' && Number(v.cohort_spots_left) <= 0;
+      const live = v.cohort_enabled !== false && !expired && !soldOut;
+      return `<div class="card" style="margin-top:16px">
+      <div class="card-head">
+        <div>
+          <span class="card-title">Founding Cohort Offer</span>
+          <span class="card-sub" style="margin-left:8px">Shows in Explorer Mode, the Macro Blueprint results screen, and Day 5 / 10 nurture emails</span>
+        </div>
+        <span class="tag ${live ? 'ok' : ''}">${live ? 'Live' : expired ? 'Deadline passed' : soldOut ? 'Full' : 'Hidden'}</span>
+      </div>
+      <form id="cohort-settings-form" style="padding:4px 16px 16px;display:grid;gap:10px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+          <label class="field" style="margin:0"><span>Offer Name</span><input name="cohort_label" maxlength="60" value="${esc(v.cohort_label || 'January Head Start')}"></label>
+          <label class="field" style="margin:0"><span>Enrollment Closes</span><input type="date" name="cohort_deadline" value="${esc(dl)}"></label>
+          <label class="field" style="margin:0"><span>Spots Left (blank = hide)</span><input type="number" min="0" max="99" name="cohort_spots_left" value="${v.cohort_spots_left ?? ''}" placeholder="Hidden"></label>
+        </div>
+        <label class="field" style="margin:0"><span>Short Pitch (1 to 2 sentences, no fake discounts)</span><textarea name="cohort_blurb" rows="2" maxlength="240">${esc(v.cohort_blurb || 'Start in December and hit January 1 with your program, macros and habits already running. Small group, coached 1-on-1 by Kyle.')}</textarea></label>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2)"><input type="checkbox" name="cohort_enabled" ${v.cohort_enabled !== false ? 'checked' : ''}> Show the offer</label>
+          <button type="submit" class="btn btn-accent btn-sm">${ic('tick')}Save Offer</button>
+        </div>
+      </form>
+    </div>`;
+    })()}
+
     <div class="card" style="margin-top:16px">
       <div class="card-head">
         <div><span class="card-title">Trade Show &amp; QR Calculator Leads</span><span class="card-sub" style="margin-left:8px">${S.expoLeads.length} captured via expo.html</span></div>
@@ -3678,6 +3864,7 @@ function viewAutomations() {
         ${!S.expoLeads.length ? `<div style="padding:22px 0;color:var(--text-3);font-size:13.5px">No QR calculator leads yet. Open <code>expo.html</code> or Booth Kiosk Mode at events to capture leads automatically.</div>` :
         S.expoLeads.map(l => {
           const dripTag = l.converted ? '<span class="tag ok">Converted</span>'
+            : l.unsubscribed ? '<span class="tag">Unsubscribed</span>'
             : (l.drip_stage || 0) >= 3 ? '<span class="tag accent">Day-10 Proof Sent</span>'
             : (l.drip_stage || 0) >= 2 ? '<span class="tag accent">Day-5 Drip Sent</span>'
             : (l.drip_stage || 0) === 1 ? '<span class="tag accent">Day-2 Drip Sent</span>'
@@ -3697,6 +3884,7 @@ function viewAutomations() {
               </div>
             </div>
             <div class="actions">
+              ${l.converted ? '' : nurtureNextBtn('expo', l.id, l.drip_stage || 0, !!l.unsubscribed)}
               <button class="btn btn-sm" data-act="send-auto-email" data-tpl="expo_followup" data-to="${esc(l.email)}" data-name="${esc(l.first_name || 'there')}" data-split="${esc(l.recommended_split || '')}" data-cal="${l.calories || ''}" data-prot="${l.protein_g || ''}" data-fallback="${esc(fbMail)}">${ic('mail')}Send Personal Invite</button>
               <a class="btn btn-accent btn-sm" href="${esc(prefill)}" target="_blank" rel="noopener">Open Pre-Filled Apply</a>
             </div>
@@ -3713,8 +3901,13 @@ function viewAutomations() {
           S.testimonials.map(t => `<div style="padding:12px 0;border-bottom:1px solid var(--line-soft)">
             <div style="font-size:13.5px;color:var(--text);line-height:1.5">"${esc(t.quote)}"</div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
-              <span style="font-size:12px;color:var(--text-3)">Verified Client${t.milestone ? ` &middot; ${esc(t.milestone)}` : ''} &middot; ${new Date(t.created_at).toLocaleDateString()}</span>
-              <button class="btn btn-sm" data-act="copy-testimonial" data-quote="${esc(t.quote)}">${ic('copy')}Copy Website Quote</button>
+              <span style="font-size:12px;color:var(--text-3)">${(() => { const cl = S.allRoster.find(c => c.id === t.client_id); return cl ? `${esc(String(cl.full_name || '').split(/\s+/)[0])} &middot; ` : ''; })()}Verified Client${t.milestone ? ` &middot; ${esc(t.milestone)}` : ''} &middot; ${new Date(t.created_at).toLocaleDateString()}</span>
+              <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                ${t.consent_verified_quote === false
+                  ? '<span class="tag">Private: no consent to feature</span>'
+                  : `<button class="btn btn-sm ${t.approved ? 'btn-accent' : ''}" data-act="approve-testimonial" data-id="${esc(t.id)}" data-v="${t.approved ? '0' : '1'}">${ic('tick')}${t.approved ? 'Approved' : 'Approve'}</button>
+                     <button class="btn btn-sm" data-act="copy-testimonial" data-quote="${esc(t.quote)}">${ic('copy')}Copy Website Quote</button>`}
+              </span>
             </div>
           </div>`).join('')}
         </div>
@@ -4487,6 +4680,18 @@ document.addEventListener('click', async e => {
       label: btn.textContent.trim(),
     }, btn.dataset.fallback || '');
   }
+  else if (act === 'nurture-next') {
+    const stepLabel = NURTURE_DAYS[Number(btn.dataset.step || 0)] || 'next';
+    if (!confirm(`Send the ${stepLabel} nurture email to this contact now?`)) return;
+    btn.disabled = true;
+    const ok = await sendCoachAutomation({
+      action: 'lead_nurture_send_next',
+      list: btn.dataset.list,
+      id: btn.dataset.id,
+      label: `${stepLabel} nurture email`,
+    }, '');
+    if (!ok) btn.disabled = false;
+  }
   else if (act === 'run-auto-job') {
     await sendCoachAutomation({
       action: btn.dataset.job,
@@ -4501,6 +4706,29 @@ document.addEventListener('click', async e => {
       action: 'broadcast_password_setup',
       label: `iOS Launch + Password Setup (${eligible.length} active clients)`,
     }, '');
+  }
+  else if (act === 'draft-checkin') {
+    const c = S.allRoster.find(x => String(x.id) === String(btn.dataset.id));
+    if (!c) return;
+    S.prefillNote = buildCheckinDraft(c, clientAnalytics(c));
+    render();
+    const ta = document.querySelector('#note-form textarea[name="message"]');
+    if (ta) { ta.style.minHeight = '260px'; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }
+    toast('Draft ready. Edit anything, then pin and send.');
+  }
+  else if (act === 'approve-testimonial') {
+    const t = S.testimonials.find(x => String(x.id) === String(btn.dataset.id));
+    if (!t) return;
+    const approved = btn.dataset.v === '1';
+    const patch = { approved, approved_at: approved ? new Date().toISOString() : null };
+    if (S.mode !== 'demo') {
+      let { error } = await sb.from('client_testimonials').update(patch).eq('id', t.id);
+      if (error && /approved_at/i.test(error.message || '')) ({ error } = await sb.from('client_testimonials').update({ approved }).eq('id', t.id));
+      if (error) { toast('Update failed: ' + error.message); return; }
+    }
+    Object.assign(t, patch);
+    toast(approved ? 'Win approved for the website' : 'Approval removed');
+    render();
   }
   else if (act === 'copy-testimonial') {
     const formatted = `"${btn.dataset.quote}"\nVerified Client`;
@@ -5415,6 +5643,27 @@ document.addEventListener('submit', async e => {
       toast(`Locked in ${nextGoalInfo.short} protocol for ${c.full_name}`);
     }
     await fetchAll();
+  }
+  if (e.target.id === 'cohort-settings-form') {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const spotsRaw = String(f.get('cohort_spots_left') ?? '').trim();
+    const payload = {
+      id: 1,
+      cohort_enabled: f.get('cohort_enabled') === 'on',
+      cohort_label: String(f.get('cohort_label') || '').trim().slice(0, 60) || 'January Head Start',
+      cohort_deadline: String(f.get('cohort_deadline') || '').trim() || null,
+      cohort_spots_left: spotsRaw === '' ? null : Math.max(0, Math.min(99, parseInt(spotsRaw, 10) || 0)),
+      cohort_blurb: String(f.get('cohort_blurb') || '').trim().slice(0, 240),
+      updated_at: new Date().toISOString(),
+    };
+    if (S.mode === 'demo') { S.vaultSettings = { ...S.vaultSettings, ...payload }; toast('Cohort offer saved (demo)'); render(); return; }
+    const { error } = await sb.from('vault_settings').upsert(payload);
+    if (error) { toast('Save failed: ' + error.message); return; }
+    S.vaultSettings = { ...S.vaultSettings, ...payload };
+    toast('Founding cohort offer saved');
+    render();
+    return;
   }
   if (e.target.id === 'vault-settings-form') {
     e.preventDefault();
