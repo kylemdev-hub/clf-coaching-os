@@ -18,6 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="clf-ui.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="clf-form-hud.js?v=1"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#030404;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -786,6 +787,13 @@ const CURATED_VIDEOS = {
   'push-ups': 'https://www.youtube.com/watch?v=vh72hbUqqfs',
 };
 
+const CURATED_URL_SET = new Set(Object.values(CURATED_VIDEOS));
+// A coach-set clip is any real URL that is not a YouTube search and not one of the stock curated demos.
+function isCoachCustomVideo(u) {
+  const s = String(u || '').trim();
+  return !isSearchVideoUrl(s) && !CURATED_URL_SET.has(s);
+}
+
 function isSearchVideoUrl(u) {
   const s = String(u || '').trim();
   return !s || !/^https?:\/\//i.test(s) || /youtube\.com\/results\b/i.test(s);
@@ -1356,22 +1364,45 @@ async function scheduleNativeRestNotif() {
 }
 
 let pushListenerBound = false;
-async function registerNativePushIfAvailable() {
+let lastPushTokenValue = '';
+async function savePushToken(tokenValue) {
+  if (!tokenValue || !sb) return false;
+  let uid = S.user?.id;
+  if (!uid) {
+    try { const { data } = await sb.auth.getUser(); uid = data?.user?.id; } catch (_) {}
+  }
+  if (!uid) return false;
+  const plat = window.Capacitor?.getPlatform?.() || (/android/i.test(navigator.userAgent || '') ? 'android' : 'ios');
+  // supabase-js v2 query builders are thenables without .catch(), so always destructure { error }.
+  try {
+    const { error } = await sb.from('push_tokens').upsert({
+      user_id: uid,
+      client_id: S.isCoach ? null : (S.client?.id || null),
+      platform: plat,
+      token: tokenValue,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,token' });
+    if (error) { console.warn('[push] token save failed', error.message); return false; }
+    return true;
+  } catch (e) {
+    console.warn('[push] token save threw', e?.message || e);
+    return false;
+  }
+}
+async function registerNativePushIfAvailable(opts = {}) {
   const pn = window.Capacitor?.Plugins?.PushNotifications;
-  if (!pn || S.mode === 'demo' || !S.user?.id || !S.client?.id) return;
+  if (!pn || S.mode === 'demo' || !S.user?.id) return;
+  if (!opts.coach && !S.client?.id) return;
   try {
     if (!pushListenerBound) {
       pushListenerBound = true;
       pn.addListener('registration', async token => {
-        if (!token?.value || !sb || !S.user?.id) return;
-        const plat = window.Capacitor?.getPlatform?.() || (/android/i.test(navigator.userAgent || '') ? 'android' : 'ios');
-        await sb.from('push_tokens').upsert({
-          user_id: S.user.id,
-          client_id: S.client?.id || null,
-          platform: plat,
-          token: token.value,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id,token' }).catch(() => {});
+        if (!token?.value) return;
+        lastPushTokenValue = token.value;
+        await savePushToken(token.value);
+      });
+      pn.addListener('registrationError', err => {
+        console.warn('[push] registration error', err?.error || err);
       });
       pn.addListener('pushNotificationActionPerformed', action => {
         const targetTab = action?.notification?.data?.tab;
@@ -3545,13 +3576,13 @@ async function onSignedIn(user) {
     } catch {}
     if (!qp && !previewMode && preferHq && !isNativeApp()) {
       S.isCoach = true;
-      try { registerNativePush(); } catch {}
+      try { registerNativePushIfAvailable({ coach: true }); } catch {}
       location.replace('coach.html');
       return;
     }
     if (!qp && !previewMode && preferHq && isNativeApp()) {
       S.isCoach = true;
-      try { registerNativePush(); } catch {}
+      try { registerNativePushIfAvailable({ coach: true }); } catch {}
       openNativeCoachHqOverlay();
       if (coachClients && coachClients.length > 0) {
         const activeOnly = coachClients.filter(c => c.active !== false && !c.banned && c.account_tier !== 'explorer');
@@ -4835,7 +4866,9 @@ function viewTrain() {
         const hasPR = rows.some(r => isPR(ex, r));
         const hint = nextTargetHint(ex, S.week);
         const isOpen = S.openEx === ex.name;
-        const vidUrl = resolveVideoUrl(ex);
+        const hud = isOpen && window.CLFFormHUD ? window.CLFFormHUD.cardParts(ex) : { has: false, button: '', slot: '' };
+        const coachClip = isOpen && isCoachCustomVideo(ex.video_url) ? String(ex.video_url).trim() : '';
+        const fallbackVid = isOpen && !hud.has && !coachClip ? curatedVideoUrl(ex.name) : '';
         const isReq = !!S.requestedExtras[`${S.day}|${ex.name.toLowerCase()}`];
         return `<div class="ex ${isOpen ? 'is-open' : ''} ${isDone ? 'is-done' : ''}">
           <button class="ex-head" data-act="toggle-ex" data-v="${esc(ex.name)}">
@@ -4853,12 +4886,17 @@ function viewTrain() {
             ${doneCount > 0 && !isDone ? `<span class="ex-prog" aria-hidden="true"><i style="width:${exPct}%"></i></span>` : ''}
           </button>
           ${isOpen ? `<div class="ex-body">
-            ${ex.cue || vidUrl ? `<div class="cue">
+            ${ex.cue || hud.has || coachClip || fallbackVid ? `<div class="cue">
               <div class="cue-top">
                 <strong>${ex.cue ? 'Coaching cue' : 'Exercise demo'}</strong>
-                ${vidUrl ? `<a class="video-link" href="${esc(vidUrl)}" target="_blank" rel="noopener">${ic('play')}Watch form</a>` : ''}
+                <span class="fhud-actions">
+                  ${hud.button || ''}
+                  ${coachClip ? `<a class="video-link" href="${esc(coachClip)}" target="_blank" rel="noopener">${ic('play')}Coach clip</a>` : ''}
+                  ${fallbackVid ? `<a class="video-link" href="${esc(fallbackVid)}" target="_blank" rel="noopener">${ic('play')}Watch form</a>` : ''}
+                </span>
               </div>
               ${ex.cue ? `<p>${esc(ex.cue)}</p>` : ''}
+              ${hud.slot || ''}
             </div>` : ''}
             <div class="sets">
               <div class="set-head"><span>Set</span><span>${ex.is_bodyweight ? 'BW' : 'Weight'}</span><span>Reps</span><span>RPE</span><span>Done</span></div>

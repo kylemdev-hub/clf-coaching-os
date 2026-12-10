@@ -18,6 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="clf-ui.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="clf-form-hud.js?v=1"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#050707;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -580,6 +581,13 @@ const CURATED_VIDEOS = {
   'skull crushers': 'https://www.youtube.com/watch?v=RavQHfFxbdA',
   'push-ups': 'https://www.youtube.com/watch?v=vh72hbUqqfs',
 };
+
+const CURATED_URL_SET = new Set(Object.values(CURATED_VIDEOS));
+// A coach-set clip is any real URL that is not a YouTube search and not one of the stock curated demos.
+function isCoachCustomVideo(u) {
+  const s = String(u || '').trim();
+  return !isSearchVideoUrl(s) && !CURATED_URL_SET.has(s);
+}
 
 function isSearchVideoUrl(u) {
   const s = String(u || '').trim();
@@ -2720,7 +2728,7 @@ function viewClient(c) {
         <thead><tr><th>Day</th><th>Exercise</th><th>Sets × Reps</th><th>Rest</th><th>Coaching Cue</th><th>Form Video</th><th class="r"></th></tr></thead>
         <tbody>
           ${d.exercises.map(ex => {
-            const hasCustom = !isSearchVideoUrl(ex.video_url);
+            const hasCustom = isCoachCustomVideo(ex.video_url);
             const resolved = resolveVideoUrl(ex);
             const isEditingVid = S.editVideoId === String(ex.id);
             return `<tr>
@@ -2731,12 +2739,13 @@ function viewClient(c) {
               <td class="wrap">${esc(ex.cue || '')}</td>
               <td>
                 <div class="vid-cell">
+                  ${window.CLFFormHUD && window.CLFFormHUD.hasRig(ex.name) ? `<button type="button" class="tag accent" data-fhud="preview" data-fhud-name="${esc(ex.name)}" data-fhud-sub="${esc(window.CLFFormHUD.rigTitle(ex.name))} rig" title="Preview the in-app Form HUD" style="cursor:pointer;border:1px solid var(--accent-line, rgba(45,212,191,.4))">HUD ▸</button>` : ''}
                   ${hasCustom
                     ? `<a href="${esc(ex.video_url.trim())}" target="_blank" rel="noopener" class="tag accent" title="${esc(ex.video_url.trim())}">Custom ↗</a>`
-                    : resolved
+                    : resolved && !(window.CLFFormHUD && window.CLFFormHUD.hasRig(ex.name))
                       ? `<a href="${esc(resolved)}" target="_blank" rel="noopener" class="tag ok" title="Curated demo: ${esc(resolved)}">Curated ↗</a>`
-                      : `<span class="tag">None</span>`}
-                  <button type="button" class="btn btn-ghost btn-sm" data-act="edit-ex-vid" data-id="${esc(ex.id)}">${isEditingVid ? 'Close' : (hasCustom ? 'Edit URL' : 'Override')}</button>
+                      : (window.CLFFormHUD && window.CLFFormHUD.hasRig(ex.name)) ? '' : `<span class="tag">None</span>`}
+                  <button type="button" class="btn btn-ghost btn-sm" data-act="edit-ex-vid" data-id="${esc(ex.id)}">${isEditingVid ? 'Close' : (hasCustom ? 'Edit URL' : 'Add clip')}</button>
                 </div>
               </td>
               <td class="r"><button class="btn btn-ghost btn-sm danger" data-act="del-ex" data-id="${esc(ex.id)}">${ic('trash')}</button></td>
