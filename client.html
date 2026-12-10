@@ -18,20 +18,20 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="clf-ui.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="clf-form-hud.js?v=2"></script>
+<script src="clf-form-hud.js?v=3"></script>
 <script src="clf-share-card.js?v=1"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box}
-html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#030404;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html,body{margin:0;padding:0;width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;background:#08090A;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button,input,textarea,select{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button{cursor:pointer;-webkit-user-select:none;user-select:none}
 a{color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 
 .app{
-  --bg:#050707; --surface:#0C1011; --surface-2:#111617; --surface-3:#192021;
-  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.125);
-  --text:#ECF3F2; --text-2:#9BA8A7; --text-3:#637070;
+  --bg:#08090A; --surface:#111317; --surface-2:#0D0F12; --surface-3:#181B21;
+  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.12);
+  --text:#F0F2F5; --text-2:#9BA8A7; --text-3:#6B777D;
   --accent:#2DD4BF; --accent-text:#5EEAD4; --accent-press:#14B8A6; --on-accent:#022320;
   --accent-tint:rgba(45,212,191,.10); --accent-line:rgba(45,212,191,.34);
   --ok:#4ADE80; --ok-tint:rgba(74,222,128,.10);
@@ -40,7 +40,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --ease:cubic-bezier(.22,1,.36,1);
   position:relative;max-width:520px;min-height:100dvh;margin:0 auto;overflow-x:clip;
-  background:radial-gradient(120% 420px at 50% -160px,rgba(45,212,191,.075),transparent 70%) no-repeat,var(--bg);
+  background:var(--bg);
   color:var(--text);font-family:var(--font);font-size:15px;line-height:1.45;
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
@@ -503,7 +503,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .health-optin-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--accent-line);border-radius:20px;padding:22px 20px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="clf-system.css?v=351">
+<link rel="stylesheet" href="clf-system.css?v=352">
 </head>
 <body>
 <div class="app" id="app">
@@ -934,7 +934,7 @@ function parseValidNum(raw, ruleKey) {
   const n = Number(s);
   if (!Number.isFinite(n) || n < rule.min || n > rule.max) {
     const unit = rule.unit === 'in' ? '"' : (rule.unit ? ' ' + rule.unit : '');
-    return { ok: false, error: `${rule.label} must be ${rule.min}–${fmt(rule.max)}${unit}` };
+    return { ok: false, error: `${rule.label} must be ${rule.min} to ${fmt(rule.max)}${unit}` };
   }
   return { ok: true, value: rule.dec > 0 ? +n.toFixed(rule.dec) : Math.round(n) };
 }
@@ -960,13 +960,13 @@ function makeDemoState() {
     health_sync_token: 'demo_token_replace_after_login',
   };
   const exercises = [
-    { day_name:'Full Body A', day_order:1, exercise_order:1, name:'Banded Goblet Squats', sets:3, target_reps:18, rep_label:'15–20', rest_sec:75, is_bodyweight:false, cue:'3-sec descent. Keep chest up and band tight.', video_url:CURATED_VIDEOS['banded goblet squats'] },
+    { day_name:'Full Body A', day_order:1, exercise_order:1, name:'Banded Goblet Squats', sets:3, target_reps:18, rep_label:'15-20', rest_sec:75, is_bodyweight:false, cue:'3-sec descent. Keep chest up and band tight.', video_url:CURATED_VIDEOS['banded goblet squats'] },
     { day_name:'Full Body A', day_order:1, exercise_order:2, name:'Tempo Push-Ups', sets:3, target_reps:null, rep_label:'Failure', rest_sec:75, is_bodyweight:true, cue:'3-sec down. Chest 1 inch from floor.', video_url:CURATED_VIDEOS['tempo push-ups'] },
     { day_name:'Full Body A', day_order:1, exercise_order:3, name:'Banded Seated Rows', sets:3, target_reps:15, rep_label:'15', rest_sec:60, is_bodyweight:false, cue:'Squeeze shoulder blades for 2 seconds at the top.', video_url:CURATED_VIDEOS['banded seated rows'] },
-    { day_name:'Full Body A', day_order:1, exercise_order:4, name:'Banded Overhead Press', sets:3, target_reps:15, rep_label:'12–15', rest_sec:75, is_bodyweight:false, cue:'Drive band high, lock out elbows at the top.', video_url:CURATED_VIDEOS['banded overhead press'] },
+    { day_name:'Full Body A', day_order:1, exercise_order:4, name:'Banded Overhead Press', sets:3, target_reps:15, rep_label:'12-15', rest_sec:75, is_bodyweight:false, cue:'Drive band high, lock out elbows at the top.', video_url:CURATED_VIDEOS['banded overhead press'] },
     { day_name:'Full Body B', day_order:2, exercise_order:1, name:'Banded Stiff-Leg Deadlifts', sets:3, target_reps:15, rep_label:'15', rest_sec:75, is_bodyweight:false, cue:'Hinge at hips. Feel the stretch in the hamstrings.', video_url:CURATED_VIDEOS['banded stiff-leg deadlifts'] },
     { day_name:'Full Body B', day_order:2, exercise_order:2, name:'Banded Lat Pulldowns', sets:3, target_reps:15, rep_label:'15', rest_sec:60, is_bodyweight:false, cue:'Anchor band high. Pull elbows to your pockets.', video_url:CURATED_VIDEOS['banded lat pulldowns'] },
-    { day_name:'Full Body B', day_order:2, exercise_order:3, name:'Banded Chest Press', sets:3, target_reps:18, rep_label:'15–20', rest_sec:75, is_bodyweight:false, cue:'Anchor band behind back. Punch forward and squeeze.', video_url:CURATED_VIDEOS['banded chest press'] },
+    { day_name:'Full Body B', day_order:2, exercise_order:3, name:'Banded Chest Press', sets:3, target_reps:18, rep_label:'15-20', rest_sec:75, is_bodyweight:false, cue:'Anchor band behind back. Punch forward and squeeze.', video_url:CURATED_VIDEOS['banded chest press'] },
     { day_name:'Full Body C', day_order:3, exercise_order:1, name:'Banded Goblet Squats', sets:3, target_reps:20, rep_label:'20', rest_sec:75, is_bodyweight:false, cue:'Aim for the high end of the rep range today.', video_url:CURATED_VIDEOS['banded goblet squats'] },
   ];
   const sets = [];
@@ -2314,6 +2314,82 @@ function nextTargetHint(ex, wk) {
   }
   return `Next target: ${w} lb × ${r + 1}`;
 }
+
+function priorSetRow(exName, beforeWeek, setNum) {
+  const rows = priorSetsFor(exName, beforeWeek);
+  if (!rows.length) return null;
+  let lastWk = 0;
+  for (const r of rows) if (r.week > lastWk) lastWk = r.week;
+  const wkRows = rows.filter(r => r.week === lastWk).sort((a, b) => a.set_num - b.set_num);
+  return wkRows.find(r => r.set_num === setNum) || wkRows[wkRows.length - 1] || null;
+}
+
+const noDash = s => String(s ?? '').replace(/[\u2013\u2014]/g, '-').replace(/\s*--\s*/g, ' - ');
+
+const sessionStartCache = {};
+let elapsedTimer = null;
+
+function formatElapsed(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? `${h}:${z(m)}:${z(s)}` : `${z(m)}:${z(s)}`;
+}
+
+function sessionElapsedInfo(wk, day, isComplete) {
+  const now = Date.now();
+  const recent = [];
+  Object.values(S.setsMap).forEach(r => {
+    if (!r.done || r.week !== wk || r.day_name !== day || !r.logged_at) return;
+    const t = Date.parse(r.logged_at);
+    if (Number.isFinite(t) && now - t >= -60000 && now - t <= 6 * 3600 * 1000) recent.push(t);
+  });
+  const mem = sessionStartCache[`${wk}|${day}`];
+  if (mem && now - mem <= 6 * 3600 * 1000) recent.push(mem);
+  if (!recent.length) {
+    return isComplete ? { text: 'COMPLETE', state: 'done', live: false } : { text: '00:00', state: 'idle', live: false };
+  }
+  const t0 = Math.min(...recent);
+  if (isComplete) {
+    const tEnd = Math.max(t0, ...recent);
+    return { text: formatElapsed(tEnd - t0), state: 'done', live: false };
+  }
+  return { text: formatElapsed(now - t0), state: 'on', live: true, t0 };
+}
+
+function syncTopBarHeight() {
+  const topEl = document.querySelector('.top');
+  if (topEl && topEl.offsetHeight > 0) {
+    document.documentElement.style.setProperty('--top-h', `${topEl.offsetHeight}px`);
+  }
+}
+
+function syncElapsedTicker() {
+  const el = document.getElementById('hud-elapsed');
+  if (!el || S.tab !== 'train') {
+    if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; }
+    return;
+  }
+  const tick = () => {
+    const node = document.getElementById('hud-elapsed');
+    if (!node || S.tab !== 'train') {
+      if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; }
+      return;
+    }
+    const t0 = Number(node.dataset.t0 || 0);
+    if (!t0) return;
+    const txt = formatElapsed(Date.now() - t0);
+    if (node.textContent !== txt) node.textContent = txt;
+  };
+  if (Number(el.dataset.t0 || 0) > 0) {
+    if (!elapsedTimer) elapsedTimer = setInterval(tick, 1000);
+  } else if (elapsedTimer) {
+    clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
+}
+window.addEventListener('resize', syncTopBarHeight, { passive: true });
 
 /* ------------------------------------------------------------------ *
  * Supabase Data Sync, Check-In Source Normalizer & Pending Write Queue
@@ -3694,12 +3770,14 @@ async function persistSet(row) {
       row[k] = null;
     }
   }
+  const nowIso = new Date().toISOString();
+  if (row.done) row.logged_at = nowIso;
   S.setsMap[setKey(row.week, row.day_name, row.exercise_name, row.set_num)] = row;
   if (S.mode === 'demo') return true;
   const payload = {
     client_id: S.client.id, week: row.week, day_name: row.day_name, exercise_name: row.exercise_name,
     set_num: row.set_num, weight: row.weight, reps: row.reps, rpe: row.rpe, done: !!row.done, note: row.note || '',
-    logged_at: new Date().toISOString(),
+    logged_at: nowIso,
   };
   const opKey = `set|${row.week}|${row.day_name}|${row.exercise_name}|${row.set_num}`;
   enqueuePendingWrite(S.client.id, opKey, { type: 'set', payload });
@@ -3885,9 +3963,11 @@ function triggerRestAlert() {
   } catch {}
 }
 
-function startRest(sec, label) {
+const REST_RING_C = 97.39;
+
+function startRest(sec, label, nextHint = '') {
   unlockRestAudio();
-  S.rest = { end: Date.now() + sec * 1000, total: sec, label, alerted: false };
+  S.rest = { end: Date.now() + sec * 1000, total: Math.max(1, sec), label, nextHint, alerted: false };
   clearInterval(restInt);
   restInt = setInterval(tickRest, 250);
   scheduleNativeRestNotif();
@@ -3898,12 +3978,19 @@ function addRestSeconds(sec) {
   if (!S.rest) return;
   unlockRestAudio();
   const now = Date.now();
-  if (S.rest.end <= now) {
+  if (sec < 0) {
+    S.rest.end = Math.max(now, S.rest.end + sec * 1000);
+    if (S.rest.end <= now) {
+      cancelNativeRestNotif();
+      tickRest();
+      return;
+    }
+  } else if (S.rest.end <= now) {
     S.rest.end = now + sec * 1000;
-    S.rest.total = sec;
+    S.rest.total = Math.max(1, sec);
   } else {
     S.rest.end += sec * 1000;
-    S.rest.total += sec;
+    S.rest.total = Math.max(S.rest.total, Math.ceil((S.rest.end - now) / 1000));
   }
   S.rest.alerted = false;
   clearInterval(restInt);
@@ -3917,13 +4004,19 @@ function tickRest() {
   if (!S.rest) { clearInterval(restInt); restInt = null; return; }
   const now = Date.now();
   const left = Math.max(0, Math.ceil((S.rest.end - now) / 1000));
+  const ratio = Math.max(0, Math.min(1, left / Math.max(1, S.rest.total)));
   const tEl = document.getElementById('dock-time');
   const bEl = document.getElementById('dock-bar');
+  const rEl = document.getElementById('dock-ring');
   if (tEl) {
     tEl.textContent = left ? `${Math.floor(left / 60)}:${z(left % 60)}` : 'Ready';
     tEl.classList.toggle('done', left === 0);
   }
-  if (bEl) bEl.style.width = `${Math.max(0, Math.min(100, (left / Math.max(1, S.rest.total)) * 100))}%`;
+  if (bEl) bEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+  if (rEl) {
+    rEl.style.strokeDashoffset = (REST_RING_C * (1 - ratio)).toFixed(2);
+    rEl.classList.toggle('done', left === 0);
+  }
   if (left === 0) {
     clearInterval(restInt);
     restInt = null;
@@ -3946,20 +4039,32 @@ function renderDock() {
   if (!host) return;
   if (!S.rest) { host.innerHTML = ''; return; }
   const left = Math.max(0, Math.ceil((S.rest.end - Date.now()) / 1000));
+  const ratio = Math.max(0, Math.min(1, left / Math.max(1, S.rest.total)));
   if (left === 0 && !S.rest.alerted) S.rest.alerted = true;
   const smartBtn = hasSmartCheckUnlocked()
-    ? `<button class="pill-btn" data-act="open-cns-check" style="border-color:rgba(37,214,178,.42);color:var(--accent)">Smart Check</button>`
+    ? `<button type="button" class="pill-btn" data-act="open-cns-check" style="border-color:rgba(45,212,191,.36);color:var(--accent);min-width:0;padding:0 8px" title="Smart Check">CNS</button>`
     : '';
+  const subTxt = S.rest.nextHint || `Rest · ${S.rest.label || 'Set'}`;
   host.innerHTML = `<div class="dock"><div class="dock-card">
     <div class="dock-inner">
-      <div><span class="dock-label">Rest · ${esc(S.rest.label)}</span><div class="dock-time num ${left === 0 ? 'done' : ''}" id="dock-time">${left ? `${Math.floor(left / 60)}:${z(left % 60)}` : 'Ready'}</div></div>
+      <div class="dock-left">
+        <svg class="dock-ring" viewBox="0 0 36 36" aria-hidden="true">
+          <circle class="dock-ring-bg" cx="18" cy="18" r="15.5"/>
+          <circle class="dock-ring-fg ${left === 0 ? 'done' : ''}" id="dock-ring" cx="18" cy="18" r="15.5" stroke-dasharray="${REST_RING_C}" stroke-dashoffset="${(REST_RING_C * (1 - ratio)).toFixed(2)}"/>
+        </svg>
+        <div class="dock-copy">
+          <div class="dock-time num ${left === 0 ? 'done' : ''}" id="dock-time">${left ? `${Math.floor(left / 60)}:${z(left % 60)}` : 'Ready'}</div>
+          <span class="dock-label">${esc(noDash(subTxt))}</span>
+        </div>
+      </div>
       <div class="dock-actions">
         ${smartBtn}
-        <button class="pill-btn" data-act="rest-add">+15s</button>
-        <button class="pill-btn" data-act="rest-close">Done</button>
+        <button type="button" class="pill-btn" data-act="rest-sub" aria-label="Subtract 15 seconds">-15s</button>
+        <button type="button" class="pill-btn" data-act="rest-add" aria-label="Add 15 seconds">+15s</button>
+        <button type="button" class="pill-btn pill-skip" data-act="rest-close" aria-label="Skip rest timer">Skip</button>
       </div>
     </div>
-    <div class="dock-track"><i id="dock-bar" style="width:${Math.max(0, Math.min(100, (left / Math.max(1, S.rest.total)) * 100))}%"></i></div>
+    <div class="dock-track"><i id="dock-bar" style="transform:scaleX(${ratio.toFixed(4)})"></i></div>
   </div></div>`;
 }
 
@@ -4962,10 +5067,21 @@ function viewTrain() {
       }).join('')}
     </div>
 
-    <div class="progress">
-      <div class="progress-meta"><span>${totalSets ? `${doneSets} of ${totalSets} sets${extraDoneSets ? ` (+${extraDoneSets} extra)` : ''}` : `${extraDoneSets} of ${extraTotalSets} extra sets`}</span><span class="num">${pct}%</span></div>
-      <div class="track"><i style="width:${pct}%" ${pct === 100 ? 'data-tone="ok"' : ''}></i></div>
-    </div>
+    ${(() => {
+      const openIdx = allExs.findIndex(x => x.name === S.openEx);
+      const firstOpen = allExs.findIndex(x => Array.from({ length: x.sets }, (_, i) => !getSet(S.week, S.day, x.name, i + 1).done).some(Boolean));
+      const exPos = allExs.length ? (openIdx >= 0 ? openIdx + 1 : (firstOpen >= 0 ? firstOpen + 1 : allExs.length)) : 0;
+      const elap = sessionElapsedInfo(S.week, S.day, baseTotal > 0 && baseDone >= baseTotal);
+      const setsTxt = totalSets ? `${doneSets}/${totalSets}${extraDoneSets ? ` +${extraDoneSets}` : ''}` : `${extraDoneSets}/${extraTotalSets}`;
+      return `<div class="hud-strip" role="region" aria-label="Session telemetry">
+        <div class="hud-cells">
+          <div class="hud-cell"><span class="hud-k">Exercise</span><span class="hud-v num">${allExs.length ? `${z(exPos)}/${z(allExs.length)}` : '00/00'}</span></div>
+          <div class="hud-cell"><span class="hud-k">Completed</span><span class="hud-v num">${setsTxt}<small>${pct}%</small></span></div>
+          <div class="hud-cell"><span class="hud-k">Elapsed</span><span class="hud-v num hud-live"><i class="hud-pip ${elap.state === 'on' ? 'is-on' : elap.state === 'done' ? 'is-done' : ''}"></i><span id="hud-elapsed" data-t0="${elap.t0 || 0}">${elap.text}</span></span></div>
+        </div>
+        <div class="hud-track"><i style="transform:scaleX(${(pct / 100).toFixed(3)})" ${pct === 100 ? 'data-tone="ok"' : ''}></i></div>
+      </div>`;
+    })()}
 
     ${renderShareStrip(pct, (() => { for (const ex of allExs) { for (let i = 1; i <= ex.sets; i++) { if (isPR(ex, getSet(S.week, S.day, ex.name, i))) return ex.name; } } return ''; })())}
 
@@ -4982,6 +5098,8 @@ function viewTrain() {
         const coachClip = isOpen && isCoachCustomVideo(ex.video_url) ? String(ex.video_url).trim() : '';
         const fallbackVid = isOpen && !hud.has && !coachClip ? curatedVideoUrl(ex.name) : '';
         const isReq = !!S.requestedExtras[`${S.day}|${ex.name.toLowerCase()}`];
+        const nextSetNum = (rows.find(r => !r.done) || {}).set_num || 0;
+        const exVol = rows.reduce((acc, r) => acc + (!ex.is_bodyweight && r.done && Number(r.weight) > 0 && Number(r.reps) > 0 ? Number(r.weight) * Number(r.reps) : 0), 0);
         return `<div class="ex ${isOpen ? 'is-open' : ''} ${isDone ? 'is-done' : ''}">
           <button class="ex-head" data-act="toggle-ex" data-v="${esc(ex.name)}">
             <span class="ex-idx">${isDone ? ic('tick') : (ex.is_extra ? '+' : z(idx + 1))}</span>
@@ -4991,11 +5109,11 @@ function viewTrain() {
                 ${ex.is_extra ? '<span class="extra-badge">EXTRA</span>' : ''}
                 ${hasPR ? '<span class="pr-badge">NEW PR</span>' : ''}
               </span>
-              <span class="ex-sub">${hint ? `<b>${esc(hint)}</b> · ` : ''}${doneCount}/${ex.sets} sets</span>
+              <span class="ex-sub">${hint ? `<b>${esc(noDash(hint))}</b> · ` : ''}${doneCount}/${ex.sets} sets</span>
             </span>
-            <span class="ex-target num">${ex.is_extra ? `${ex.sets} sets` : `${ex.sets} × ${esc(ex.rep_label)}`}</span>
+            <span class="ex-target num">${ex.is_extra ? `${ex.sets} sets` : `${ex.sets} × ${esc(noDash(ex.rep_label))}`}</span>
             <span class="ex-chev">${ic('chev')}</span>
-            ${doneCount > 0 && !isDone ? `<span class="ex-prog" aria-hidden="true"><i style="width:${exPct}%"></i></span>` : ''}
+            ${doneCount > 0 && !isDone ? `<span class="ex-prog" aria-hidden="true"><i style="transform:scaleX(${(exPct / 100).toFixed(3)})"></i></span>` : ''}
           </button>
           ${isOpen ? `<div class="ex-body">
             ${ex.cue || hud.has || coachClip || fallbackVid ? `<div class="cue">
@@ -5007,21 +5125,30 @@ function viewTrain() {
                   ${fallbackVid ? `<a class="video-link" href="${esc(fallbackVid)}" target="_blank" rel="noopener">${ic('play')}Watch form</a>` : ''}
                 </span>
               </div>
-              ${ex.cue ? `<p>${esc(ex.cue)}</p>` : ''}
+              ${ex.cue ? `<p>${esc(noDash(ex.cue))}</p>` : ''}
               ${hud.slot || ''}
             </div>` : ''}
             <div class="sets">
               <div class="set-head"><span>Set</span><span>${ex.is_bodyweight ? 'BW' : 'Weight'}</span><span>Reps</span><span>RPE</span><span>Done</span></div>
-              ${rows.map(r => `<div class="set ${r.done ? 'is-done' : ''}">
-                <span class="set-n num">${r.set_num}</span>
-                <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${ex.is_bodyweight ? 'BW' : 'lb'}" value="${r.weight ?? ''}" ${ex.is_bodyweight ? 'disabled' : ''} data-num-rule="set_weight" data-set-in="weight" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
-                <input class="num-input" type="text" inputmode="numeric" autocomplete="off" placeholder="${ex.target_reps || 'reps'}" value="${r.reps ?? ''}" data-num-rule="set_reps" data-set-in="reps" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
-                <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="8" value="${r.rpe ?? ''}" data-num-rule="set_rpe" data-set-in="rpe" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
-                <button class="set-check" data-act="check-set" data-ex="${esc(ex.name)}" data-n="${r.set_num}" data-rest="${ex.rest_sec || 90}">${ic('tick')}</button>
-              </div>`).join('')}
+              ${rows.map(r => {
+                const pr = priorSetRow(ex.name, S.week, r.set_num);
+                const hasVol = !ex.is_bodyweight && Number(r.weight) > 0 && Number(r.reps) > 0;
+                const volTxt = hasVol ? `${fmt(Number(r.weight) * Number(r.reps))} LB` : (ex.is_bodyweight && Number(r.reps) > 0 ? `BW × ${r.reps}` : `SET ${r.set_num}/${ex.sets}`);
+                const prevHtml = pr
+                  ? `<button type="button" class="set-prev num" data-act="fill-prev" data-ex="${esc(ex.name)}" data-n="${r.set_num}" data-w="${pr.weight ?? ''}" data-r="${pr.reps ?? ''}" data-rpe="${pr.rpe ?? ''}" title="Tap to fill from previous session">LAST <b>${ex.is_bodyweight ? `${pr.reps ?? 0} REPS` : `${pr.weight ?? 0} × ${pr.reps ?? 0}`}${pr.rpe != null ? ` @${pr.rpe}` : ''}</b></button>`
+                  : `<span class="set-hint">TARGET ${ex.is_bodyweight ? 'BW' : 'LOAD'} × ${esc(noDash(ex.rep_label || ex.target_reps || 'REPS'))}</span>`;
+                return `<div class="set ${r.done ? 'is-done' : ''} ${r.set_num === nextSetNum ? 'is-next' : ''}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-total-sets="${ex.sets}">
+                  <span class="set-n num">${z(r.set_num)}</span>
+                  <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${ex.is_bodyweight ? 'BW' : 'lb'}" value="${r.weight ?? ''}" ${ex.is_bodyweight ? 'disabled' : ''} data-num-rule="set_weight" data-set-in="weight" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
+                  <input class="num-input" type="text" inputmode="numeric" autocomplete="off" placeholder="${ex.target_reps || 'reps'}" value="${r.reps ?? ''}" data-num-rule="set_reps" data-set-in="reps" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
+                  <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="8" value="${r.rpe ?? ''}" data-num-rule="set_rpe" data-set-in="rpe" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
+                  <button type="button" class="set-check" data-act="check-set" data-ex="${esc(ex.name)}" data-n="${r.set_num}" data-rest="${ex.rest_sec || 90}" aria-label="Complete set ${r.set_num}" aria-pressed="${!!r.done}">${ic('tick')}</button>
+                  <div class="set-meta num">${prevHtml}<span class="set-vol" data-vol-row="${r.set_num}">${volTxt}</span></div>
+                </div>`;
+              }).join('')}
             </div>
             <div class="ex-foot">
-              <span>Rest ${ex.rest_sec || 90}s${hasPR ? ' · <b style="color:var(--accent);font-weight:500">New e1RM PR!</b>' : ''}</span>
+              <span>Rest ${ex.rest_sec || 90}s${exVol > 0 ? ` · <span class="num">Vol ${fmt(exVol)} lb</span>` : ''}${hasPR ? ' · <b style="color:var(--accent);font-weight:500">New e1RM PR!</b>' : ''}</span>
               ${ex.is_extra ? `<div class="ex-foot-actions">
                 ${ex.sets < 12 ? `<button type="button" class="mini-act" data-act="extra-add-set" data-ex="${esc(ex.name)}">+ Set</button>` : ''}
                 <button type="button" class="mini-act ${isReq ? 'accent' : ''}" data-act="req-extra" data-ex="${esc(ex.name)}" ${isReq ? 'disabled' : ''}>${isReq ? 'Requested ✓' : 'Ask Coach to add'}</button>
@@ -6165,6 +6292,8 @@ function render(isTabSwitch = false) {
     `;
     renderDock();
   }
+  syncTopBarHeight();
+  syncElapsedTicker();
   const cl = document.getElementById('chat-list');
   if (cl) {
     const shouldStick = (isTabSwitch && S.tab === 'chat') || S.chatForceScroll || prevChatTop == null || prevNearBottom;
@@ -6702,12 +6831,30 @@ document.addEventListener('click', async e => {
     if (cur.done && cur.reps == null) {
       const repInp = rowEl?.querySelector('[data-set-in="reps"]');
       if (repInp) { flashInvalid(repInp); repInp.focus(); }
-      toast('Enter reps (1–100) before completing set');
+      toast('Enter reps (1 to 100) before completing set');
       return;
     }
     requireFutureWeekConfirm(async () => {
-      const ok = await persistSet(cur);
-      if (!ok) return;
+      if (rowEl) {
+        rowEl.classList.toggle('is-done', !!cur.done);
+        if (cur.done) rowEl.classList.remove('is-next');
+      }
+      btn.setAttribute('aria-pressed', String(!!cur.done));
+      if (cur.done) {
+        sessionStartCache[`${S.week}|${S.day}`] = sessionStartCache[`${S.week}|${S.day}`] || Date.now();
+        const totalExSets = ex?.sets || n;
+        let nextHint = '';
+        for (let sn = 1; sn <= totalExSets; sn++) {
+          if (sn !== n && !getSet(S.week, S.day, exName, sn).done) { nextHint = `Next · Set ${sn}/${totalExSets} ${exName}`; break; }
+        }
+        if (!nextHint) {
+          const dayAll = [...dayExercises(S.day), ...extraDayExercises(S.week, S.day)];
+          const nxt = dayAll.find(x => x.name !== exName && Array.from({ length: x.sets }, (_, i) => !getSet(S.week, S.day, x.name, i + 1).done).some(Boolean));
+          nextHint = nxt ? `Next · ${nxt.name}` : 'Session Complete';
+        }
+        startRest(rest, exName, nextHint);
+      }
+      await persistSet(cur);
       if (cur.done) {
         if (ex && isPR(ex, cur)) toast('New PR logged!');
         try {
@@ -6727,7 +6874,6 @@ document.addEventListener('click', async e => {
             loggedAt: Date.now(),
           }));
         } catch {}
-        startRest(rest, exName);
       }
       render();
     }, () => {
@@ -6737,6 +6883,35 @@ document.addEventListener('click', async e => {
           inp.value = prev[sk] ?? '';
         }
       }
+    });
+  }
+  else if (act === 'fill-prev') {
+    const exName = btn.dataset.ex, n = Number(btn.dataset.n);
+    const ex = findDayExercise(S.day, exName, S.week);
+    const rowEl = btn.closest('.set');
+    const wRaw = btn.dataset.w ?? '', rRaw = btn.dataset.r ?? '', rpeRaw = btn.dataset.rpe ?? '';
+    const prev = getSet(S.week, S.day, exName, n);
+    const patch = {};
+    if (!ex?.is_bodyweight && wRaw !== '') patch.weight = Number(wRaw);
+    if (rRaw !== '') patch.reps = Number(rRaw);
+    if (prev.rpe == null && rpeRaw !== '') patch.rpe = Number(rpeRaw);
+    if (rowEl) {
+      if (patch.weight != null) { const wi = rowEl.querySelector('[data-set-in="weight"]'); if (wi) wi.value = patch.weight; }
+      if (patch.reps != null) { const ri = rowEl.querySelector('[data-set-in="reps"]'); if (ri) ri.value = patch.reps; }
+      if (patch.rpe != null) { const ei = rowEl.querySelector('[data-set-in="rpe"]'); if (ei) ei.value = patch.rpe; }
+      const volEl = rowEl.querySelector('[data-vol-row]');
+      if (volEl) {
+        const wv = patch.weight ?? prev.weight, rv = patch.reps ?? prev.reps;
+        volEl.textContent = !ex?.is_bodyweight && Number(wv) > 0 && Number(rv) > 0
+          ? `${fmt(Number(wv) * Number(rv))} LB`
+          : (ex?.is_bodyweight && Number(rv) > 0 ? `BW × ${rv}` : volEl.textContent);
+      }
+    }
+    requireFutureWeekConfirm(async () => {
+      const noteTag = ex?.is_extra ? (ex.is_bodyweight ? 'bw' : (prev.note || 'extra')) : (prev.note || '');
+      await persistSet({ ...prev, ...patch, note: noteTag });
+    }, () => {
+      render();
     });
   }
   else if (act === 'open-coach-hq') {
@@ -6749,6 +6924,7 @@ document.addEventListener('click', async e => {
     e.preventDefault();
     openSmartCheckSheet();
   }
+  else if (act === 'rest-sub') { addRestSeconds(-15); }
   else if (act === 'rest-add') { addRestSeconds(15); }
   else if (act === 'rest-close') { S.rest = null; clearInterval(restInt); restInt = null; cancelNativeRestNotif(); renderDock(); }
   else if (act === 'oauth-login') { await signInWithOAuthProvider(v === 'apple' ? 'apple' : 'google'); }
@@ -7081,6 +7257,20 @@ document.addEventListener('change', async e => {
       persistCheckin(S.checkDate, { [k]: res.value });
     }
   }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el || !el.dataset?.setIn) return;
+  const rowEl = el.closest('.set');
+  const volEl = rowEl?.querySelector('[data-vol-row]');
+  if (!rowEl || !volEl) return;
+  const bw = rowEl.dataset.bw === '1';
+  const tot = rowEl.dataset.totalSets || '';
+  const n = el.dataset.n || '';
+  const w = Number(rowEl.querySelector('[data-set-in="weight"]')?.value || 0);
+  const r = Number(rowEl.querySelector('[data-set-in="reps"]')?.value || 0);
+  volEl.textContent = !bw && w > 0 && r > 0 ? `${fmt(w * r)} LB` : (bw && r > 0 ? `BW × ${r}` : `SET ${n}/${tot}`);
 });
 
 document.addEventListener('submit', async e => {
