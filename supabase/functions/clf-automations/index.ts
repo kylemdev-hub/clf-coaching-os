@@ -307,6 +307,13 @@ async function issueSixDigitLoginCode(email: string, ttlMinutes = 30, userId: st
   return { sixDigitCode, codeHash, expiresAt };
 }
 
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 async function verifyCoachJwt(authHeader: string | null): Promise<boolean> {
   if (!authHeader?.startsWith('Bearer ')) return false;
   const token = authHeader.slice(7);
@@ -1446,8 +1453,14 @@ Deno.serve(async (req) => {
     }
   }
 
-  /* Verify Coach JWT or pg_cron source for coach-triggered / scheduled routes */
-  const isCron = body.source === 'pg_cron';
+  /* Verify Coach JWT, or a pg_cron call that carries the shared cron secret.
+     Cron auth only unlocks the scheduled routes, never coach email or broadcast routes. */
+  const CRON_ACTIONS = new Set(['sunday_checkin_nudge', 'monday_coach_digest', 'daily_lifecycle_check']);
+  const cronSecret = Deno.env.get('CLF_CRON_SECRET') || '';
+  const isCron = body.source === 'pg_cron'
+    && CRON_ACTIONS.has(String(body.action || ''))
+    && cronSecret.length >= 32
+    && safeEqual(req.headers.get('x-clf-cron-secret') || '', cronSecret);
   const isCoach = isCron || (await verifyCoachJwt(req.headers.get('Authorization')));
   if (!isCoach) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...CORS, 'Content-Type': 'application/json' } });
