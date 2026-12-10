@@ -1743,12 +1743,16 @@ async function syncNativeWearables(opts = {}) {
       }
 
       if (S.mode === 'app' && rowsToUpsert.length > 0) {
-        let { error } = await sb.from('checkins').upsert(rowsToUpsert, { onConflict: 'client_id,date' });
-        if (error && /active_kcal|resting_hr|hrv_ms|wearable_synced_at|PGRST204|column/i.test(error.message || '')) {
-          const coreRows = rowsToUpsert.map(({ active_kcal, resting_hr, hrv_ms, wearable_synced_at, ...rest }) => rest);
-          await sb.from('checkins').upsert(coreRows, { onConflict: 'client_id,date' });
+        const { error: wErr } = await upsertCheckinWithFallback(S.client.id, rowsToUpsert);
+        if (wErr) {
+          rowsToUpsert.forEach(r => enqueuePendingWrite(S.client.id, 'chk|' + r.date, { type: 'checkin', row: r }));
+          S.syncState = 'error';
+          updateChip();
         }
-        try { await sb.from('clients').update({ last_wearable_source: srcName, last_wearable_sync_at: new Date().toISOString() }).eq('id', S.client.id); } catch (_) {}
+        try {
+          const { error: rpcErr } = await sb.rpc('record_client_wearable_sync', { p_source: srcName });
+          if (rpcErr) await sb.from('clients').update({ last_wearable_source: srcName, last_wearable_sync_at: new Date().toISOString() }).eq('id', S.client.id);
+        } catch (_) {}
       }
 
       S.wearableSyncing = false;
@@ -2280,8 +2284,168 @@ function nextTargetHint(ex, wk) {
 }
 
 /* ------------------------------------------------------------------ *
- * Supabase Data Sync
+ * Supabase Data Sync, Check-In Source Normalizer & Pending Write Queue
  * ------------------------------------------------------------------ */
+const VALID_CHECKIN_SOURCES = new Set([
+  'manual', 'apple_health', 'health_connect', 'google_fit',
+  'garmin', 'whoop', 'oura', 'fitbit', 'samsung_health', 'wearable', 'mixed',
+]);
+
+function normalizeCheckinSource(src, fallback = 'manual') {
+  const s = String(src || '').trim().toLowerCase();
+  return VALID_CHECKIN_SOURCES.has(s) ? s : fallback;
+}
+
+function buildCheckinPayload(clientId, row, coreOnly = false, compatSource = false) {
+  let src = normalizeCheckinSource(row?.source, 'manual');
+  if (compatSource && src !== 'manual' && src !== 'apple_health') src = 'mixed';
+  const base = {
+    client_id: clientId,
+    date: row.date,
+    weight: row.weight ?? null,
+    calories: row.calories ?? null,
+    protein: row.protein ?? null,
+    water_oz: row.water_oz ?? null,
+    steps: row.steps ?? null,
+    sleep_hrs: row.sleep_hrs ?? null,
+    energy: row.energy ?? null,
+    joint_comfort: row.joint_comfort ?? null,
+    notes: String(row.notes ?? ''),
+    source: src,
+    updated_at: new Date().toISOString(),
+  };
+  if (coreOnly) return base;
+  return {
+    ...base,
+    resting_hr: row.resting_hr ?? null,
+    hrv_ms: row.hrv_ms ?? null,
+    active_kcal: row.active_kcal ?? null,
+    wearable_synced_at: row.wearable_synced_at || null,
+  };
+}
+
+async function upsertCheckinWithFallback(clientId, rowsOrSingle) {
+  if (!sb || !clientId) return { error: { message: 'Not connected' } };
+  const isArr = Array.isArray(rowsOrSingle);
+  const list = isArr ? rowsOrSingle : [rowsOrSingle];
+  const make = (coreOnly, compatSource) => {
+    const built = list.map(r => buildCheckinPayload(clientId, r, coreOnly, compatSource));
+    return isArr ? built : built[0];
+  };
+  let useCore = false;
+  let useCompatSrc = false;
+  let { error } = await sb.from('checkins').upsert(make(false, false), { onConflict: 'client_id,date' });
+  if (error && /jwt|expired|401|unauthorized/i.test(error.message || '')) {
+    try { await sb.auth.refreshSession(); } catch (_) {}
+    ({ error } = await sb.from('checkins').upsert(make(false, false), { onConflict: 'client_id,date' }));
+  }
+  if (error && /active_kcal|resting_hr|hrv_ms|wearable_synced_at|PGRST204|column/i.test(error.message || '')) {
+    useCore = true;
+    ({ error } = await sb.from('checkins').upsert(make(useCore, useCompatSrc), { onConflict: 'client_id,date' }));
+  }
+  if (error && /checkins_source_check|source|23514|check constraint/i.test(error.message || '')) {
+    useCompatSrc = true;
+    ({ error } = await sb.from('checkins').upsert(make(useCore, useCompatSrc), { onConflict: 'client_id,date' }));
+  }
+  return { error };
+}
+
+function pendingQueueKey(clientId) {
+  return `clf_pending_sync_${clientId || 'anon'}`;
+}
+
+function loadPendingQueue(clientId) {
+  if (!clientId) return {};
+  try {
+    const raw = localStorage.getItem(pendingQueueKey(clientId));
+    return raw ? (JSON.parse(raw) || {}) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePendingQueue(clientId, q) {
+  if (!clientId) return;
+  try {
+    const keys = Object.keys(q || {});
+    if (!keys.length) localStorage.removeItem(pendingQueueKey(clientId));
+    else localStorage.setItem(pendingQueueKey(clientId), JSON.stringify(q));
+  } catch {}
+}
+
+function enqueuePendingWrite(clientId, opKey, item) {
+  if (!clientId || !opKey) return;
+  const q = loadPendingQueue(clientId);
+  q[opKey] = { ...item, ts: Date.now() };
+  savePendingQueue(clientId, q);
+}
+
+function clearPendingWrite(clientId, opKey) {
+  if (!clientId || !opKey) return;
+  const q = loadPendingQueue(clientId);
+  if (opKey in q) {
+    delete q[opKey];
+    savePendingQueue(clientId, q);
+  }
+}
+
+function hasPendingWrites(clientId) {
+  return Object.keys(loadPendingQueue(clientId)).length > 0;
+}
+
+function overlayPendingWrites(clientId) {
+  const q = loadPendingQueue(clientId);
+  for (const item of Object.values(q)) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.type === 'set' && item.payload) {
+      const r = item.payload;
+      S.setsMap[setKey(r.week, r.day_name, r.exercise_name, r.set_num)] = r;
+    } else if (item.type === 'checkin' && item.row?.date) {
+      S.checkins[item.row.date] = { ...(S.checkins[item.row.date] || {}), ...item.row };
+    } else if (item.type === 'meas' && item.payload?.date) {
+      S.measurements = S.measurements.filter(m => m.date !== item.payload.date).concat(item.payload).sort((a, b) => a.date.localeCompare(b.date));
+    } else if (item.type === 'supp' && item.suppId && item.date) {
+      const k = suppKey(item.suppId, item.date);
+      if (item.next) S.suppLogs[k] = true;
+      else delete S.suppLogs[k];
+    }
+  }
+}
+
+let _flushingPending = false;
+async function flushPendingWrites(clientId) {
+  if (!sb || !clientId || S.mode === 'demo') return true;
+  if (_flushingPending) return !hasPendingWrites(clientId);
+  const q = loadPendingQueue(clientId);
+  const entries = Object.entries(q);
+  if (!entries.length) return true;
+  _flushingPending = true;
+  try {
+    try { await sb.auth.getSession(); } catch (_) {}
+    for (const [opKey, item] of entries) {
+      let err = null;
+      if (item.type === 'set' && item.payload) {
+        ({ error: err } = await sb.from('workout_sets').upsert({ ...item.payload, client_id: clientId }, { onConflict: 'client_id,week,day_name,exercise_name,set_num' }));
+      } else if (item.type === 'checkin' && item.row) {
+        ({ error: err } = await upsertCheckinWithFallback(clientId, item.row));
+      } else if (item.type === 'meas' && item.payload) {
+        ({ error: err } = await sb.from('measurements').upsert({ ...item.payload, client_id: clientId }, { onConflict: 'client_id,date' }));
+      } else if (item.type === 'supp' && item.suppId && item.date) {
+        ({ error: err } = item.next
+          ? await sb.from('supplement_logs').upsert({ client_id: clientId, supplement_id: item.suppId, date: item.date, taken: true }, { onConflict: 'supplement_id,date' })
+          : await sb.from('supplement_logs').delete().eq('supplement_id', item.suppId).eq('date', item.date));
+      }
+      if (!err) delete q[opKey];
+    }
+    savePendingQueue(clientId, q);
+    return Object.keys(q).length === 0;
+  } catch {
+    return false;
+  } finally {
+    _flushingPending = false;
+  }
+}
+
 async function loadClientBundle(clientRow) {
   S.client = clientRow;
   S.mode = 'app';
@@ -2293,6 +2457,10 @@ async function loadClientBundle(clientRow) {
   S.syncState = 'syncing';
   render();
   try {
+    try { await sb.auth.getSession(); } catch (_) {}
+    if (hasPendingWrites(clientRow.id)) {
+      await flushPendingWrites(clientRow.id);
+    }
     const [exRes, setRes, chkRes, measRes, noteRes, msgRes, phRes, suppRes, slogRes] = await Promise.all([
       sb.from('program_exercises').select('*').eq('client_id', clientRow.id).order('day_order').order('exercise_order'),
       sb.from('workout_sets').select('*').eq('client_id', clientRow.id),
@@ -2304,16 +2472,20 @@ async function loadClientBundle(clientRow) {
       sb.from('client_supplements').select('*').eq('client_id', clientRow.id).order('created_at'),
       sb.from('supplement_logs').select('*').eq('client_id', clientRow.id),
     ]);
+    if (exRes.error || setRes.error || chkRes.error) {
+      throw new Error((exRes.error || setRes.error || chkRes.error).message || 'Unable to reach server');
+    }
     S.exercises = exRes.data || [];
     S.setsMap = {};
     (setRes.data || []).forEach(r => { S.setsMap[setKey(r.week, r.day_name, r.exercise_name, r.set_num)] = r; });
     S.checkins = {};
     const bioExt = loadLocalBioExt(clientRow.id);
+    const bioDefaultSrc = /android/i.test(navigator.userAgent || '') ? 'health_connect' : 'apple_health';
     (chkRes.data || []).forEach(r => {
       S.checkins[r.date] = { ...(bioExt[r.date] || {}), ...r };
     });
     Object.entries(bioExt).forEach(([dt, ext]) => {
-      if (!S.checkins[dt]) S.checkins[dt] = { date: dt, source: 'apple_health', ...ext };
+      if (!S.checkins[dt]) S.checkins[dt] = { date: dt, source: bioDefaultSrc, ...ext };
     });
     S.measurements = measRes.data || [];
     S.notes = noteRes.data || [];
@@ -2338,6 +2510,9 @@ async function loadClientBundle(clientRow) {
       S.suppLogs = {};
       (slogRes.data || []).forEach(r => { if (r.taken) S.suppLogs[suppKey(r.supplement_id, r.date)] = true; });
     }
+    if (hasPendingWrites(clientRow.id)) {
+      overlayPendingWrites(clientRow.id);
+    }
     S.photoUrls = {};
     if (S.photos.length) {
       await Promise.all(S.photos.map(async p => {
@@ -2346,10 +2521,10 @@ async function loadClientBundle(clientRow) {
       }));
     }
     const ds = daysList();
-    S.day = ds[0] || '';
+    S.day = ds.includes(S.day) && S.day ? S.day : (ds[0] || '');
     S.openEx = null;
     S.showSuppForm = false;
-    S.syncState = 'ok';
+    S.syncState = hasPendingWrites(clientRow.id) ? 'error' : 'ok';
     syncNativeSuppReminders();
     syncNativeProtocolReminders();
     registerNativePushIfAvailable();
@@ -2364,6 +2539,7 @@ async function loadClientBundle(clientRow) {
       }
     }
   } catch (err) {
+    if (hasPendingWrites(clientRow.id)) overlayPendingWrites(clientRow.id);
     S.syncState = 'error';
     toast('Sync error: ' + err.message);
   }
@@ -2385,13 +2561,19 @@ async function toggleSuppTaken(suppId, dateStr) {
     saveLocalSuppFallback();
     return;
   }
+  const opKey = `supp|${supp.id}|${dateStr}`;
+  enqueuePendingWrite(S.client.id, opKey, { type: 'supp', suppId: supp.id, date: dateStr, next });
   S.syncState = 'syncing'; updateChip();
   const { error } = next
     ? await sb.from('supplement_logs').upsert({ client_id: S.client.id, supplement_id: supp.id, date: dateStr, taken: true }, { onConflict: 'supplement_id,date' })
     : await sb.from('supplement_logs').delete().eq('supplement_id', supp.id).eq('date', dateStr);
-  S.syncState = error ? 'error' : 'ok';
+  if (!error) {
+    clearPendingWrite(S.client.id, opKey);
+    if (hasPendingWrites(S.client.id)) await flushPendingWrites(S.client.id);
+  }
+  S.syncState = (error || hasPendingWrites(S.client.id)) ? 'error' : 'ok';
   updateChip();
-  if (error) toast('Sync warning: ' + error.message);
+  if (error) toast('Saved on device · Tap Retry when online');
 }
 
 async function acceptSuppRecommendation(suppId, remTime) {
@@ -3482,15 +3664,25 @@ async function persistSet(row) {
   }
   S.setsMap[setKey(row.week, row.day_name, row.exercise_name, row.set_num)] = row;
   if (S.mode === 'demo') return true;
-  S.syncState = 'syncing'; updateChip();
   const payload = {
     client_id: S.client.id, week: row.week, day_name: row.day_name, exercise_name: row.exercise_name,
     set_num: row.set_num, weight: row.weight, reps: row.reps, rpe: row.rpe, done: !!row.done, note: row.note || '',
     logged_at: new Date().toISOString(),
   };
-  const { error } = await sb.from('workout_sets').upsert(payload, { onConflict: 'client_id,week,day_name,exercise_name,set_num' });
-  S.syncState = error ? 'error' : 'ok';
-  if (error) toast('Save failed: ' + error.message);
+  const opKey = `set|${row.week}|${row.day_name}|${row.exercise_name}|${row.set_num}`;
+  enqueuePendingWrite(S.client.id, opKey, { type: 'set', payload });
+  S.syncState = 'syncing'; updateChip();
+  let { error } = await sb.from('workout_sets').upsert(payload, { onConflict: 'client_id,week,day_name,exercise_name,set_num' });
+  if (error && /jwt|expired|401|unauthorized/i.test(error.message || '')) {
+    try { await sb.auth.refreshSession(); } catch (_) {}
+    ({ error } = await sb.from('workout_sets').upsert(payload, { onConflict: 'client_id,week,day_name,exercise_name,set_num' }));
+  }
+  if (!error) {
+    clearPendingWrite(S.client.id, opKey);
+    if (hasPendingWrites(S.client.id)) await flushPendingWrites(S.client.id);
+  }
+  S.syncState = (error || hasPendingWrites(S.client.id)) ? 'error' : 'ok';
+  if (error) toast('Saved on device · Tap Retry when online');
   updateChip();
   return !error;
 }
@@ -3519,28 +3711,34 @@ function persistCheckin(date, patch) {
       }
     }
   }
+  const existing = S.checkins[date] || {};
+  const prevSrc = existing.source ? normalizeCheckinSource(existing.source, 'manual') : '';
+  const nextSrc = 'source' in cleanPatch
+    ? normalizeCheckinSource(cleanPatch.source, 'manual')
+    : (prevSrc && prevSrc !== 'manual' ? 'mixed' : 'manual');
   const cur = Object.assign(
-    { date, weight: null, calories: null, protein: null, water_oz: null, steps: null, sleep_hrs: null, resting_hr: null, hrv_ms: null, active_kcal: null, energy: null, joint_comfort: null, notes: '', source: 'manual' },
-    S.checkins[date] || {},
-    cleanPatch
+    { date, weight: null, calories: null, protein: null, water_oz: null, steps: null, sleep_hrs: null, resting_hr: null, hrv_ms: null, active_kcal: null, energy: null, joint_comfort: null, notes: '', source: nextSrc },
+    existing,
+    cleanPatch,
+    { source: nextSrc }
   );
   S.checkins[date] = cur;
   if (S.client?.id && ('resting_hr' in cleanPatch || 'hrv_ms' in cleanPatch || 'active_kcal' in cleanPatch)) {
     saveLocalBioExt(S.client.id, date, { resting_hr: cur.resting_hr, hrv_ms: cur.hrv_ms, active_kcal: cur.active_kcal });
   }
   if (S.mode === 'demo') return true;
+  const opKey = `chk|${date}`;
+  enqueuePendingWrite(S.client.id, opKey, { type: 'checkin', row: cur });
   S.syncState = 'syncing'; updateChip();
   clearTimeout(chkTimer);
   chkTimer = setTimeout(async () => {
-    const payload = { ...cur, client_id: S.client.id, updated_at: new Date().toISOString() };
-    delete payload.id;
-    let { error } = await sb.from('checkins').upsert(payload, { onConflict: 'client_id,date' });
-    if (error && /active_kcal|resting_hr|hrv_ms|wearable_synced_at|PGRST204|column/i.test(error.message || '')) {
-      const { active_kcal, resting_hr, hrv_ms, wearable_synced_at, ...corePayload } = payload;
-      ({ error } = await sb.from('checkins').upsert(corePayload, { onConflict: 'client_id,date' }));
+    const { error } = await upsertCheckinWithFallback(S.client.id, cur);
+    if (!error) {
+      clearPendingWrite(S.client.id, opKey);
+      if (hasPendingWrites(S.client.id)) await flushPendingWrites(S.client.id);
     }
-    S.syncState = error ? 'error' : 'ok';
-    if (error) toast('Check-in save failed');
+    S.syncState = (error || hasPendingWrites(S.client.id)) ? 'error' : 'ok';
+    if (error) toast('Saved on device · Tap Retry to sync check-in');
     updateChip();
   }, 450);
   return true;
@@ -3563,7 +3761,7 @@ async function saveMeasurement(form) {
     if (!res.ok) {
       flashInvalid(inp);
       inp.focus();
-      toast(`${label} must be 5–100"`);
+      toast(`${label} must be 5 to 100"`);
       return;
     }
     parsed[k] = res.value;
@@ -3580,17 +3778,27 @@ async function saveMeasurement(form) {
     photo_url,
     notes,
   };
+  S.measurements = S.measurements.filter(m => m.date !== row.date).concat(row).sort((a, b) => a.date.localeCompare(b.date));
   if (S.mode === 'demo') {
-    S.measurements = S.measurements.filter(m => m.date !== row.date).concat(row).sort((a, b) => a.date.localeCompare(b.date));
     S.showMeasForm = false;
     toast('Measurements saved (demo)'); render(); return;
   }
+  const opKey = `meas|${row.date}`;
+  enqueuePendingWrite(S.client.id, opKey, { type: 'meas', payload: row });
   S.syncState = 'syncing'; updateChip();
-  const { error } = await sb.from('measurements').upsert(row, { onConflict: 'client_id,date' });
-  if (error) { S.syncState = 'error'; toast('Save failed: ' + error.message); }
-  else {
-    S.measurements = S.measurements.filter(m => m.date !== row.date).concat(row).sort((a, b) => a.date.localeCompare(b.date));
-    S.syncState = 'ok'; toast('Measurements saved');
+  let { error } = await sb.from('measurements').upsert(row, { onConflict: 'client_id,date' });
+  if (error && /jwt|expired|401|unauthorized/i.test(error.message || '')) {
+    try { await sb.auth.refreshSession(); } catch (_) {}
+    ({ error } = await sb.from('measurements').upsert(row, { onConflict: 'client_id,date' }));
+  }
+  if (!error) {
+    clearPendingWrite(S.client.id, opKey);
+    if (hasPendingWrites(S.client.id)) await flushPendingWrites(S.client.id);
+    S.syncState = hasPendingWrites(S.client.id) ? 'error' : 'ok';
+    toast('Measurements saved');
+  } else {
+    S.syncState = 'error';
+    toast('Saved on device · Tap Retry when online');
   }
   S.showMeasForm = false;
   render();
@@ -6433,13 +6641,16 @@ document.addEventListener('click', async e => {
     const t0 = performance.now();
     setClientRefreshing(true);
     try {
-      if (S.mode !== 'demo' && S.client) await loadClientBundle(S.client);
+      if (S.mode !== 'demo' && S.client) {
+        await flushPendingWrites(S.client.id);
+        await loadClientBundle(S.client);
+      }
     } finally {
       await new Promise(r => setTimeout(r, Math.max(0, 450 - (performance.now() - t0))));
-      S.syncState = S.mode === 'demo' ? prevSync : 'ok';
+      S.syncState = S.mode === 'demo' ? prevSync : (hasPendingWrites(S.client?.id) ? 'error' : 'ok');
       setClientRefreshing(false);
     }
-    toast(S.mode === 'demo' ? 'Demo protocol synced' : 'Synced latest from coach');
+    toast(S.mode === 'demo' ? 'Demo protocol synced' : (S.syncState === 'ok' ? 'Synced latest from coach' : 'Offline · Changes remain saved on device'));
   }
   else if (act === 'step') {
     const k = btn.dataset.k, delta = Number(btn.dataset.d);
@@ -6527,11 +6738,14 @@ document.addEventListener('click', async e => {
       S.syncState = 'syncing';
       setClientRefreshing(true);
       try {
+        const flushed = await flushPendingWrites(S.client.id);
         await loadClientBundle(S.client);
-        S.syncState = 'ok';
-        toast('Re-synced with server');
+        const allClear = flushed && !hasPendingWrites(S.client.id);
+        S.syncState = allClear ? 'ok' : 'error';
+        toast(allClear ? 'All changes synced!' : 'Still offline · Changes saved on device');
       } catch {
         S.syncState = 'error';
+        toast('Connection unavailable · Changes saved on device');
       } finally {
         setClientRefreshing(false);
       }
@@ -7198,15 +7412,37 @@ let _lastSilentWearableTs = Date.now();
 fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })
   .then(r => { _bootVer = r.headers.get('etag') || r.headers.get('last-modified') || ''; })
   .catch(() => {});
+
+window.addEventListener('online', async () => {
+  if (S.mode !== 'app' || !S.client?.id) return;
+  if (hasPendingWrites(S.client.id) || S.syncState === 'error') {
+    S.syncState = 'syncing'; updateChip();
+    const ok = await flushPendingWrites(S.client.id);
+    S.syncState = (ok && !hasPendingWrites(S.client.id)) ? 'ok' : 'error';
+    updateChip();
+    if (S.syncState === 'ok') toast('Back online · Changes synced');
+  }
+});
+
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
-  if (S.mode === 'app' && !S.isCoach && S.client && hasNativeHealthBridge() && isHealthOptedIn(S.client.id) && (Date.now() - _lastSilentWearableTs > 600000)) {
-    _lastSilentWearableTs = Date.now();
-    syncNativeWearables({ silent: true });
-    return;
+  if (S.mode === 'app' && S.client?.id) {
+    try { await sb?.auth?.getSession(); } catch (_) {}
+    if (hasPendingWrites(S.client.id) || S.syncState === 'error') {
+      const ok = await flushPendingWrites(S.client.id);
+      if (ok && !hasPendingWrites(S.client.id)) {
+        S.syncState = 'ok';
+        updateChip();
+      }
+    }
+    if (!S.isCoach && hasNativeHealthBridge() && isHealthOptedIn(S.client.id) && (Date.now() - _lastSilentWearableTs > 600000)) {
+      _lastSilentWearableTs = Date.now();
+      syncNativeWearables({ silent: true });
+    }
   }
-  if (S.mode !== 'auth' || S.otpStep === 'verify' || !_bootVer) return;
-  if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  if (!_bootVer || S.otpStep === 'verify' || S.rest || S.chatSending) return;
+  if (S.client?.id && hasPendingWrites(S.client.id)) return;
+  if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
   try {
     const r = await fetch(`${location.pathname}?_ota=${Date.now()}`, { method: 'HEAD', cache: 'no-store' });
     const latestVer = r.headers.get('etag') || r.headers.get('last-modified') || '';
