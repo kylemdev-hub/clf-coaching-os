@@ -3761,19 +3761,31 @@ function viewAutomations() {
       </div>
     </div>
 
-    <div class="card" style="margin-top:16px">
-      <div class="card-head">
+    ${(() => {
+      const realRefClients = S.clients.filter(c => {
+        const em = String(c.email || '').trim().toLowerCase();
+        const sl = String(c.slug || '').trim().toLowerCase();
+        if (c.banned || c.account_tier === 'explorer') return false;
+        if (sl === 'app-review-test' || sl === 'clf-qa-sandbox') return false;
+        if (/^(clftest@|kylemdev\+clfqa@|ar_user|teamguardiandummy)/i.test(em) || em.endsWith('@privaterelay.appleid.com')) return false;
+        return true;
+      });
+      return `<div class="card" style="margin-top:16px">
+      <div class="card-head" style="flex-wrap:wrap;gap:10px">
         <div>
           <span class="card-title">Client Referral Engine ($25 Credit Loop)</span>
           <span class="card-sub" style="margin-left:8px">${refLeadCount} referred audits &middot; ${refIntakeCount} referred applications</span>
         </div>
-        <span class="tag accent">Live in client.html</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-accent btn-sm" data-act="broadcast-referral-invite">Email $25 Referral Invite to Roster</button>
+          <span class="tag accent">Live in client.html</span>
+        </div>
       </div>
       <div style="padding:0 16px 16px">
-        <div style="font-size:12.5px;color:var(--text-2);padding:10px 0 8px">Every active client has a 1-tap <b>Share via Text / DM</b> referral card inside their Progress tab. You can also copy any client's personal invite link below:</div>
-        ${!S.clients.length ? `<div style="padding:10px 0;color:var(--text-3);font-size:13px">Add or onboard your first client to generate personal referral links.</div>` :
-        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;margin-top:4px">
-          ${S.clients.map(c => {
+        <div style="font-size:12.5px;color:var(--text-2);padding:10px 0 8px">Every active client has a 1-tap <b>Share via Text / DM</b> referral card inside their Progress tab. You can also copy or email any client's personal invite link below:</div>
+        ${!realRefClients.length ? `<div style="padding:10px 0;color:var(--text-3);font-size:13px">Add or onboard your first client to generate personal referral links.</div>` :
+        `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;margin-top:4px">
+          ${realRefClients.map(c => {
             const first = String(c.full_name || 'Member').trim().split(/\s+/)[0] || 'Member';
             const rSlug = String(c.slug || first).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'member';
             const pUrl = `https://clashlabfitness.com/expo.html?ref=${encodeURIComponent(rSlug)}&ref_name=${encodeURIComponent(first)}`;
@@ -3788,12 +3800,16 @@ function viewAutomations() {
                 <div style="font-weight:600;font-size:13.5px">${esc(c.full_name)}</div>
                 <div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${cLeads} audit${cLeads === 1 ? '' : 's'} &middot; ${cApps} application${cApps === 1 ? '' : 's'}</div>
               </div>
-              <button type="button" class="btn btn-sm" data-act="copy-apply" data-url="${esc(pUrl)}">${ic('copy')}Copy Invite</button>
+              <div style="display:flex;align-items:center;gap:6px;flex:none">
+                ${c.email ? `<button type="button" class="btn btn-sm" data-act="send-auto-email" data-tpl="referral_invite" data-to="${esc(c.email)}" data-name="${esc(c.full_name)}" data-slug="${esc(rSlug)}">Email</button>` : ''}
+                <button type="button" class="btn btn-sm" data-act="copy-apply" data-url="${esc(pUrl)}">${ic('copy')}Copy</button>
+              </div>
             </div>`;
           }).join('')}
         </div>`}
       </div>
-    </div>
+    </div>`;
+    })()}
 
     ${(() => {
       const rows = nurtureRows();
@@ -4672,6 +4688,7 @@ document.addEventListener('click', async e => {
       template: btn.dataset.tpl,
       to: btn.dataset.to,
       name: btn.dataset.name || 'there',
+      slug: btn.dataset.slug || '',
       phase: btn.dataset.phase || '',
       plan_type: btn.dataset.plan || '',
       split: btn.dataset.split || '',
@@ -4699,12 +4716,28 @@ document.addEventListener('click', async e => {
     }, '');
   }
   else if (act === 'broadcast-pw-setup') {
-    const eligible = S.clients.filter(c => c.email && !c.banned);
+    const eligible = S.clients.filter(c => c.email && !c.banned && c.account_tier !== 'explorer' && !['app-review-test', 'clf-qa-sandbox'].includes(String(c.slug || '')));
     if (!eligible.length) { toast('No active clients have an email address yet.'); return; }
     if (!confirm(`Send the official Apple App Store launch + 1-click Set App Password email to ${eligible.length} active client${eligible.length === 1 ? '' : 's'}?\n\nRecipients: ${eligible.map(c => c.full_name).join(', ')}`)) return;
     await sendCoachAutomation({
       action: 'broadcast_password_setup',
       label: `iOS Launch + Password Setup (${eligible.length} active clients)`,
+    }, '');
+  }
+  else if (act === 'broadcast-referral-invite') {
+    const eligible = S.clients.filter(c => {
+      const em = String(c.email || '').trim().toLowerCase();
+      const sl = String(c.slug || '').trim().toLowerCase();
+      if (!em || c.banned || c.marketing_opt_out || c.account_tier === 'explorer') return false;
+      if (sl === 'app-review-test' || sl === 'clf-qa-sandbox') return false;
+      if (/^(clftest@|kylemdev\+clfqa@|ar_user|teamguardiandummy)/i.test(em) || em.endsWith('@privaterelay.appleid.com')) return false;
+      return true;
+    });
+    if (!eligible.length) { toast('No eligible active clients found.'); return; }
+    if (!confirm(`Send personalized $25 Referral Rewards invite emails to ${eligible.length} active client${eligible.length === 1 ? '' : 's'}?\n\nRecipients: ${eligible.map(c => c.full_name).join(', ')}`)) return;
+    await sendCoachAutomation({
+      action: 'broadcast_referral_invite',
+      label: `$25 Referral Rewards Broadcast (${eligible.length} active clients)`,
     }, '');
   }
   else if (act === 'draft-checkin') {

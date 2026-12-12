@@ -1627,6 +1627,41 @@ Deno.serve(async (req) => {
         chk.ctaLabel,
         chk.url,
       );
+    } else if (body.template === 'referral_invite') {
+      const refFirst = firstNameOf(body.name) || 'Member';
+      const rSlug = String(body.slug || refFirst).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'member';
+      const qs = `ref=${encodeURIComponent(rSlug)}&ref_name=${encodeURIComponent(refFirst)}`;
+      const auditUrl = `${SITE_URL}/expo.html?${qs}`;
+      const applyUrl = `${SITE_URL}/apply.html?${qs}`;
+      const shareSnippet = `Hey! I have been training 1-on-1 with Coach Kyle at Clash Lab Fitness (custom split, practical macros, and app). You can run his free 60-second macro and split audit here: ${auditUrl}`;
+      const unsub = await unsubLinks(cleanTo);
+      subj = `Your Personal Clash Lab Fitness Invite Link ($25 Coaching Credit)`;
+      html = wrapClfEmail(
+        'CLF Referral Rewards',
+        `Earn $25 off for every friend you bring in, ${first}`,
+        `<p>Appreciate the work you have been putting in on the roster. With the new year right around the corner, a lot of spouses, coworkers, and gym partners start looking for a structured training and nutrition plan that actually fits real life.</p>
+         <p>Your personal <b>Clash Lab Fitness</b> referral link is active now. Anytime someone uses your link and joins 1-on-1 coaching ($50/mo Ongoing or the $100 8-Week Intensive), my Coach Dashboard tags your name automatically and you earn a <b>$25 CLF Coaching Credit</b> toward your next month or next 8-week block. There is no cap on how many credits you can stack.</p>
+         <div style="padding:14px 16px;background:#0D1514;border:1px solid #1E3530;border-radius:12px;margin:14px 0;color:#E9F3F1;font-size:13.5px;line-height:1.55">
+           <div style="font-family:monospace;font-size:11px;letter-spacing:.06em;color:#25D6B2;text-transform:uppercase;font-weight:700;margin-bottom:6px">Your Personal Referral Links</div>
+           <div style="margin-bottom:8px"><b>Free 60-Sec Macro &amp; Split Audit (Best to Share First):</b><br><a href="${esc(auditUrl)}" style="color:#2DD4BF;word-break:break-all">${esc(auditUrl)}</a></div>
+           <div><b>Direct 1-on-1 Coaching Intake:</b><br><a href="${esc(applyUrl)}" style="color:#2DD4BF;word-break:break-all">${esc(applyUrl)}</a></div>
+         </div>
+         <div style="padding:12px 14px;background:#111917;border-left:3px solid #25D6B2;border-radius:8px;margin:12px 0;font-size:13px;color:#C4D3D0">
+           <b style="color:#F4F7F6">Quick Copy-Paste Text / DM:</b><br>${esc(shareSnippet)}
+         </div>
+         <p style="font-size:13.5px;color:#9BB0AC">You can also tap <b>Share via Text / DM</b> anytime inside your <b>Progress</b> tab in the CLF Protocol app.</p>`,
+        'Open Your Personal Invite Link ->',
+        auditUrl,
+        'Open CLF Protocol App ->',
+        `${SITE_URL}/client.html?tab=progress`,
+        unsub.pageUrl,
+      );
+      const sentRef = await sendResend(body.to, subj, html, COACH_EMAIL, unsub.headers);
+      await finalizeEmailLock(coachLock.logId, sentRef.ok, { subject: subj });
+      return new Response(JSON.stringify({ ok: sentRef.ok, message: sentRef.ok ? `Sent "${subj}"` : sentRef.error }), {
+        status: sentRef.ok ? 200 : 500,
+        headers: { ...CORS, 'Content-Type': 'application/json' },
+      });
     } else {
       subj = `Ready to Build Your Custom 8-Week Split, ${first}?`;
       html = wrapClfEmail(
@@ -1650,14 +1685,14 @@ Deno.serve(async (req) => {
      ROUTE 4B: 1-Click Broadcast Password Setup + iOS Launch to Active Roster
      ------------------------------------------------------------------ */
   if (body.action === 'broadcast_password_setup') {
-    let cRes = await sbFetch('clients?active=eq.true&select=id,full_name,email,banned,account_tier');
+    let cRes = await sbFetch('clients?active=eq.true&select=id,slug,full_name,email,banned,account_tier');
     if (!cRes.ok) cRes = await sbFetch('clients?active=eq.true&select=id,full_name,email');
     const rows = cRes.ok ? await cRes.json() : [];
     const seen = new Set<string>();
     let sentCount = 0;
 
     for (const c of rows) {
-      if (c.banned || c.account_tier === 'explorer') continue;
+      if (c.banned || c.account_tier === 'explorer' || QA_SLUGS.has(String(c.slug || ''))) continue;
       const email = String(c.email || '').trim().toLowerCase();
       if (!email || !email.includes('@') || seen.has(email)) continue;
       seen.add(email);
@@ -1691,6 +1726,78 @@ Deno.serve(async (req) => {
       message: sentCount
         ? `Sent iOS App Store + Password Setup email to ${sentCount} active client${sentCount === 1 ? '' : 's'}!`
         : 'No active clients with an email address found.',
+    }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+  }
+
+  /* ------------------------------------------------------------------
+     ROUTE 4C: 1-Click Broadcast $25 Referral Rewards Invite to Active Roster
+     ------------------------------------------------------------------ */
+  if (body.action === 'broadcast_referral_invite') {
+    const cRes = await sbFetch('clients?active=eq.true&select=id,slug,full_name,email,banned,account_tier,marketing_opt_out');
+    const rows = cRes.ok ? await cRes.json() : [];
+    const seen = new Set<string>();
+    const recipients: Array<{ name: string; email: string; auditUrl: string }> = [];
+    let sentCount = 0;
+
+    for (const c of rows) {
+      const slug = String(c.slug || '').trim();
+      const email = lowerEmail(c.email);
+      if (c.banned || c.marketing_opt_out || c.account_tier === 'explorer' || QA_SLUGS.has(slug)) continue;
+      if (!email || !email.includes('@') || seen.has(email)) continue;
+      if (/^(clftest@|kylemdev\+clfqa@|ar_user|teamguardiandummy)/i.test(email) || email.endsWith('@privaterelay.appleid.com')) continue;
+      seen.add(email);
+
+      const first = firstNameOf(c.full_name) || 'there';
+      const refFirst = firstNameOf(c.full_name) || 'Member';
+      const rSlug = String(slug || refFirst).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'member';
+      const qs = `ref=${encodeURIComponent(rSlug)}&ref_name=${encodeURIComponent(refFirst)}`;
+      const auditUrl = `${SITE_URL}/expo.html?${qs}`;
+      const applyUrl = `${SITE_URL}/apply.html?${qs}`;
+      const shareSnippet = `Hey! I have been training 1-on-1 with Coach Kyle at Clash Lab Fitness (custom split, practical macros, and app). You can run his free 60-second macro and split audit here: ${auditUrl}`;
+
+      const subj = `Your Personal Clash Lab Fitness Invite Link ($25 Coaching Credit)`;
+      const dayBucket = new Date().toISOString().slice(0, 10);
+      const lock = await claimEmailLock(`referral_broadcast:${dayBucket}:${email}`, 'referral_invite', email, subj, { slug: rSlug, audit_url: auditUrl });
+      if (!lock.claimed) continue;
+
+      const unsub = await unsubLinks(email);
+      const html = wrapClfEmail(
+        'CLF Referral Rewards',
+        `Earn $25 off for every friend you bring in, ${first}`,
+        `<p>Appreciate the work you have been putting in on the roster. With the new year right around the corner, a lot of spouses, coworkers, and gym partners start looking for a structured training and nutrition plan that actually fits real life.</p>
+         <p>Your personal <b>Clash Lab Fitness</b> referral link is active now. Anytime someone uses your link and joins 1-on-1 coaching ($50/mo Ongoing or the $100 8-Week Intensive), my Coach Dashboard tags your name automatically and you earn a <b>$25 CLF Coaching Credit</b> toward your next month or next 8-week block. There is no cap on how many credits you can stack.</p>
+         <div style="padding:14px 16px;background:#0D1514;border:1px solid #1E3530;border-radius:12px;margin:14px 0;color:#E9F3F1;font-size:13.5px;line-height:1.55">
+           <div style="font-family:monospace;font-size:11px;letter-spacing:.06em;color:#25D6B2;text-transform:uppercase;font-weight:700;margin-bottom:6px">Your Personal Referral Links</div>
+           <div style="margin-bottom:8px"><b>Free 60-Sec Macro &amp; Split Audit (Best to Share First):</b><br><a href="${esc(auditUrl)}" style="color:#2DD4BF;word-break:break-all">${esc(auditUrl)}</a></div>
+           <div><b>Direct 1-on-1 Coaching Intake:</b><br><a href="${esc(applyUrl)}" style="color:#2DD4BF;word-break:break-all">${esc(applyUrl)}</a></div>
+         </div>
+         <div style="padding:12px 14px;background:#111917;border-left:3px solid #25D6B2;border-radius:8px;margin:12px 0;font-size:13px;color:#C4D3D0">
+           <b style="color:#F4F7F6">Quick Copy-Paste Text / DM:</b><br>${esc(shareSnippet)}
+         </div>
+         <p style="font-size:13.5px;color:#9BB0AC">You can also tap <b>Share via Text / DM</b> anytime inside your <b>Progress</b> tab in the CLF Protocol app.</p>`,
+        'Open Your Personal Invite Link ->',
+        auditUrl,
+        'Open CLF Protocol App ->',
+        `${SITE_URL}/client.html?tab=progress`,
+        unsub.pageUrl,
+      );
+
+      const sent = await sendResend(email, subj, html, COACH_EMAIL, unsub.headers);
+      await finalizeEmailLock(lock.logId, sent.ok, { subject: subj });
+      if (sent.ok) {
+        sentCount++;
+        recipients.push({ name: String(c.full_name || refFirst), email, auditUrl });
+      }
+    }
+
+    await logAutomation('referral_invite_broadcast', COACH_EMAIL, `Referral Rewards ($25 Credit) Broadcast (${sentCount} active clients)`, 'sent', { count: sentCount });
+    return new Response(JSON.stringify({
+      ok: true,
+      sentCount,
+      recipients,
+      message: sentCount
+        ? `Sent $25 Referral Rewards invite email to ${sentCount} active client${sentCount === 1 ? '' : 's'}!`
+        : 'All eligible active clients already received today\'s referral invite.',
     }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
   }
 
