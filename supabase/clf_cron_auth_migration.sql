@@ -22,7 +22,8 @@ begin
   return net.http_post(
     url := 'https://rvktkrodnkfktvpbleib.supabase.co/functions/v1/clf-automations',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-clf-cron-secret', v_secret),
-    body := jsonb_build_object('action', p_action, 'source', 'pg_cron')
+    body := jsonb_build_object('action', p_action, 'source', 'pg_cron'),
+    timeout_milliseconds := 30000
   );
 end;
 $$;
