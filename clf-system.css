@@ -2590,3 +2590,66 @@ body.clf-doc-card .wrap {
   transition: transform 240ms linear;
   will-change: transform;
 }
+
+/* Inline Chat Rest Timer Strip & Mobile Keyboard Clearance */
+#chat-rest-host {
+  flex: 0 0 auto;
+}
+.app .chat-rest-strip {
+  background: #111317;
+  border-bottom: 1px solid rgba(45, 212, 191, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.app .chat-rest-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+}
+.app .chat-rest-strip .dock-ring {
+  width: 30px;
+  height: 30px;
+}
+.app .chat-rest-strip .dock-time {
+  font-size: 16.5px;
+  line-height: 1.05;
+}
+.app .chat-rest-strip .dock-label {
+  font-size: 10.5px;
+}
+.app .chat-rest-strip .dock-actions .pill-btn {
+  height: 30px;
+  min-width: 40px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+.app .dock {
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+@media (max-width: 760px) {
+  .app.is-kb-open .dock {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 12px);
+  }
+  .app.is-kb-open .tabbar {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .app.is-kb-open:has(.chat-view) {
+    padding-bottom: 8px;
+  }
+  .app.is-kb-open .chat-view .chat-page-head {
+    display: none;
+  }
+  .app.is-kb-open .chat-shell {
+    height: max(200px, calc(var(--clf-vvh, 100dvh) - var(--top-h, 58px) - 24px));
+    min-height: 200px;
+  }
+  .app.is-kb-open:has(.coach-bar) .chat-shell {
+    height: max(185px, calc(var(--clf-vvh, 100dvh) - var(--top-h, 58px) - 70px));
+    min-height: 185px;
+  }
+}
+

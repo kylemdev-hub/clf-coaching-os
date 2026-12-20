@@ -3879,14 +3879,21 @@ function viewAutomations() {
       <div style="padding:0 16px 16px">
         ${!S.expoLeads.length ? `<div style="padding:22px 0;color:var(--text-3);font-size:13.5px">No QR calculator leads yet. Open <code>expo.html</code> or Booth Kiosk Mode at events to capture leads automatically.</div>` :
         S.expoLeads.map(l => {
+          const hasMacros = Number(l.calories) > 0 && Number(l.protein_g) > 0;
           const dripTag = l.converted ? '<span class="tag ok">Converted</span>'
             : l.unsubscribed ? '<span class="tag">Unsubscribed</span>'
             : (l.drip_stage || 0) >= 3 ? '<span class="tag accent">Day-10 Proof Sent</span>'
             : (l.drip_stage || 0) >= 2 ? '<span class="tag accent">Day-5 Drip Sent</span>'
             : (l.drip_stage || 0) === 1 ? '<span class="tag accent">Day-2 Drip Sent</span>'
-            : '<span class="tag">Blueprint Sent</span>';
+            : hasMacros ? '<span class="tag">Blueprint Sent</span>' : '<span class="tag">App Tour Active</span>';
           const prefill = `apply.html?${new URLSearchParams({ first_name: l.first_name || '', email: l.email || '', age: l.age || '', height: l.height_label || '', weight: l.weight_lb || '', goal_weight: l.goal_weight_lb || '', days: l.days_per_week || 4 }).toString()}`;
-          const fbMail = `mailto:${encodeURIComponent(l.email)}?subject=${encodeURIComponent('Ready to build your custom CLF 8-Week Split?')}&body=${encodeURIComponent(`Hey ${l.first_name || 'there'},\n\nSaw your CLF Macro & Split Audit (${l.calories} kcal, ${l.protein_g}g protein, ${l.recommended_split}). Whenever you are ready to have me build your exact gym program and set up your CLF Protocol app, you can apply right here:\n\nhttps://clashlabfitness.com/${prefill}\n\nCoach Kyle\nClash Lab Fitness`)}`;
+          const fbBody = hasMacros
+            ? `Hey ${l.first_name || 'there'},\n\nSaw your CLF Macro & Split Audit (${l.calories} kcal, ${l.protein_g}g protein${l.recommended_split ? ', ' + l.recommended_split : ''}). Whenever you are ready to have me build your exact gym program and set up your CLF Protocol app, you can apply right here:\n\nhttps://clashlabfitness.com/${prefill}\n\nCoach Kyle\nClash Lab Fitness`
+            : `Hey ${l.first_name || 'there'},\n\nSaw you signed up to explore CLF Protocol${l.recommended_split ? ' (' + l.recommended_split + ')' : ''}. Whenever you are ready to have me build your custom gym program and practical macro targets 1-on-1, you can apply right here:\n\nhttps://clashlabfitness.com/${prefill}\n\nCoach Kyle\nClash Lab Fitness`;
+          const fbMail = `mailto:${encodeURIComponent(l.email)}?subject=${encodeURIComponent('Ready to build your custom CLF 8-Week Split?')}&body=${encodeURIComponent(fbBody)}`;
+          const macroSummaryHtml = hasMacros
+            ? `<b>${l.calories} kcal</b> (${l.protein_g}g P${l.carbs_g != null ? ` / ${l.carbs_g}g C / ${l.fats_g}g F` : ''})${l.recommended_split ? ` &middot; ${esc(l.recommended_split)}` : ''}`
+            : `<b>In-App Explorer Signup</b>${l.recommended_split ? ` &middot; ${esc(l.recommended_split)}` : ''}`;
           return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line-soft)">
             <div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -3896,12 +3903,12 @@ function viewAutomations() {
                 <span class="tag">${esc(l.source || 'expo_qr')}</span>
               </div>
               <div style="font-size:12.5px;color:var(--text-2);margin-top:3px">
-                <b>${l.calories} kcal</b> (${l.protein_g}g P / ${l.carbs_g}g C / ${l.fats_g}g F) &middot; ${esc(l.recommended_split || '')} &middot; ${new Date(l.created_at).toLocaleDateString()}
+                ${macroSummaryHtml} &middot; ${new Date(l.created_at).toLocaleDateString()}
               </div>
             </div>
             <div class="actions">
               ${l.converted ? '' : nurtureNextBtn('expo', l.id, l.drip_stage || 0, !!l.unsubscribed)}
-              <button class="btn btn-sm" data-act="send-auto-email" data-tpl="expo_followup" data-to="${esc(l.email)}" data-name="${esc(l.first_name || 'there')}" data-split="${esc(l.recommended_split || '')}" data-cal="${l.calories || ''}" data-prot="${l.protein_g || ''}" data-fallback="${esc(fbMail)}">${ic('mail')}Send Personal Invite</button>
+              <button class="btn btn-sm" data-act="send-auto-email" data-tpl="expo_followup" data-to="${esc(l.email)}" data-name="${esc(l.first_name || 'there')}" data-split="${esc(l.recommended_split || '')}" data-cal="${hasMacros ? l.calories : ''}" data-prot="${hasMacros ? l.protein_g : ''}" data-fallback="${esc(fbMail)}">${ic('mail')}Send Personal Invite</button>
               <a class="btn btn-accent btn-sm" href="${esc(prefill)}" target="_blank" rel="noopener">Open Pre-Filled Apply</a>
             </div>
           </div>`;

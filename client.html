@@ -503,7 +503,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .health-optin-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--accent-line);border-radius:20px;padding:22px 20px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="clf-system.css?v=352">
+<link rel="stylesheet" href="clf-system.css?v=353">
 </head>
 <body>
 <div class="app" id="app">
@@ -4036,8 +4036,12 @@ window.addEventListener('focus', () => {
 
 function renderDock() {
   const host = document.getElementById('dock-host');
-  if (!host) return;
-  if (!S.rest) { host.innerHTML = ''; return; }
+  const chatHost = document.getElementById('chat-rest-host');
+  if (!S.rest) {
+    if (host) host.innerHTML = '';
+    if (chatHost) chatHost.innerHTML = '';
+    return;
+  }
   const left = Math.max(0, Math.ceil((S.rest.end - Date.now()) / 1000));
   const ratio = Math.max(0, Math.min(1, left / Math.max(1, S.rest.total)));
   if (left === 0 && !S.rest.alerted) S.rest.alerted = true;
@@ -4045,8 +4049,7 @@ function renderDock() {
     ? `<button type="button" class="pill-btn" data-act="open-cns-check" style="border-color:rgba(45,212,191,.36);color:var(--accent);min-width:0;padding:0 8px" title="Smart Check">CNS</button>`
     : '';
   const subTxt = S.rest.nextHint || `Rest · ${S.rest.label || 'Set'}`;
-  host.innerHTML = `<div class="dock"><div class="dock-card">
-    <div class="dock-inner">
+  const controlsHtml = `
       <div class="dock-left">
         <svg class="dock-ring" viewBox="0 0 36 36" aria-hidden="true">
           <circle class="dock-ring-bg" cx="18" cy="18" r="15.5"/>
@@ -4062,8 +4065,19 @@ function renderDock() {
         <button type="button" class="pill-btn" data-act="rest-sub" aria-label="Subtract 15 seconds">-15s</button>
         <button type="button" class="pill-btn" data-act="rest-add" aria-label="Add 15 seconds">+15s</button>
         <button type="button" class="pill-btn pill-skip" data-act="rest-close" aria-label="Skip rest timer">Skip</button>
-      </div>
-    </div>
+      </div>`;
+  if (S.tab === 'chat' && chatHost) {
+    if (host) host.innerHTML = '';
+    chatHost.innerHTML = `<div class="chat-rest-strip" role="region" aria-label="Active rest timer">
+      <div class="chat-rest-main">${controlsHtml}</div>
+      <div class="dock-track"><i id="dock-bar" style="transform:scaleX(${ratio.toFixed(4)})"></i></div>
+    </div>`;
+    return;
+  }
+  if (chatHost) chatHost.innerHTML = '';
+  if (!host) return;
+  host.innerHTML = `<div class="dock"><div class="dock-card">
+    <div class="dock-inner">${controlsHtml}</div>
     <div class="dock-track"><i id="dock-bar" style="transform:scaleX(${ratio.toFixed(4)})"></i></div>
   </div></div>`;
 }
@@ -5884,6 +5898,7 @@ function viewChat() {
           </div>
         </div>
       </div>
+      <div id="chat-rest-host"></div>
       <div class="chat-stage">
         <div class="chat-list" id="chat-list">${rowsHtml}</div>
         <button type="button" class="chat-jump-btn${S.chatUnseenBelow ? ' show' : ''}" id="chat-jump-btn" data-act="chat-jump-bottom">${S.chatUnseenBelow ? 'New messages &darr;' : 'Jump to latest &darr;'}</button>
@@ -6232,6 +6247,7 @@ function render(isTabSwitch = false) {
     const lbHost = document.getElementById('chat-lightbox-host');
     if (lbHost) lbHost.innerHTML = renderChatLightbox();
     updateChip();
+    renderDock();
   } else {
     root.dataset.cid = String(c.id);
     root.innerHTML = `
@@ -7808,15 +7824,39 @@ document.addEventListener('visibilitychange', async () => {
   } catch (_) {}
 });
 
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', () => {
-    if (S.tab !== 'chat') return;
+let _baseMobileVvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+function isEditableInput(el) {
+  if (!el || !el.tagName) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  return el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|hidden)$/i.test(el.type || '');
+}
+function syncMobileKeyboardViewport() {
+  const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const focused = isEditableInput(document.activeElement);
+  if (!focused && window.innerWidth <= 760 && vvH > 320) {
+    _baseMobileVvH = Math.max(_baseMobileVvH || 0, vvH);
+  }
+  const kbOpen = window.innerWidth <= 760 && focused && ((window.innerHeight - vvH) > 105 || ((_baseMobileVvH || vvH) - vvH) > 135);
+  document.documentElement.style.setProperty('--clf-vvh', `${Math.round(vvH)}px`);
+  const appEl = document.getElementById('app');
+  if (appEl) appEl.classList.toggle('is-kb-open', kbOpen);
+  if (S.tab === 'chat') {
     const cl = document.getElementById('chat-list');
-    if (cl && (cl.scrollHeight - cl.scrollTop - cl.clientHeight) < 220) {
+    if (cl && (kbOpen || (cl.scrollHeight - cl.scrollTop - cl.clientHeight) < 220)) {
       requestAnimationFrame(() => { cl.scrollTop = cl.scrollHeight; });
     }
-  });
+  }
 }
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncMobileKeyboardViewport, { passive: true });
+}
+window.addEventListener('resize', syncMobileKeyboardViewport, { passive: true });
+window.addEventListener('orientationchange', () => {
+  _baseMobileVvH = 0;
+  setTimeout(syncMobileKeyboardViewport, 120);
+}, { passive: true });
+document.addEventListener('focusin', () => { setTimeout(syncMobileKeyboardViewport, 60); });
+document.addEventListener('focusout', () => { setTimeout(syncMobileKeyboardViewport, 80); });
 
 initAuth();
 })();

@@ -352,6 +352,14 @@ const firstNameOf = (s: unknown) => {
   const f = String(s ?? '').trim().split(/\s+/)[0] || '';
   return f && f.toLowerCase() !== 'explorer' ? f : '';
 };
+const isInternalOrReviewerEmail = (em: string) =>
+  !em ||
+  em.endsWith('@example.com') ||
+  /^(clftest@|reviewer@|kylemdev\+clfqa@|clashlabfitness\+test@|ar_user|teamguardiandummy)/i.test(em) ||
+  em === 'kyle@clashlabfitness.com' ||
+  em === 'clashlabfitness@gmail.com';
+const hasCalcMacros = (rec: Record<string, any> | null | undefined) =>
+  Boolean(rec && Number(rec.calories) > 0 && Number(rec.protein_g) > 0 && !/^app_signup:/i.test(String(rec.source || '')));
 
 async function unsubToken(email: string): Promise<string> {
   const enc = new TextEncoder();
@@ -462,12 +470,19 @@ function nurtureEmail(list: NurtureList, step: number, rec: Record<string, any>,
   let html = '';
 
   if (list === 'expo') {
-    const cal = esc(rec.calories);
-    const prot = esc(rec.protein_g);
+    if (!(Number(rec.calories) > 0 && Number(rec.protein_g) > 0)) {
+      return nurtureEmail('explorer', step, { ...rec, full_name: rec.full_name || rec.first_name || '' }, cohort, unsubUrl);
+    }
+    const calNum = Math.round(Number(rec.calories));
+    const protNum = Math.round(Number(rec.protein_g));
+    const cal = esc(calNum);
+    const prot = esc(protNum);
+    const splitLabel = String(rec.recommended_split || '').trim();
+    const splitPart = splitLabel ? ` &middot; ${esc(splitLabel)}` : '';
     if (step === 0) {
-      subj = `How are the ${rec.calories} kcal and ${rec.protein_g}g protein feeling${first ? `, ${first}` : ''}?`;
+      subj = `How are the ${calNum} kcal and ${protNum}g protein feeling${first ? `, ${first}` : ''}?`;
       html = wrapClfEmail('CLF Nutrition & Training Tip', 'Quick check-in on your Macro Blueprint',
-        `<p>${hey} two days ago you grabbed your Clash Lab Fitness starting numbers (<b>${cal} kcal &middot; ${prot}g protein &middot; ${esc(rec.recommended_split)}</b>).</p>
+        `<p>${hey} two days ago you grabbed your Clash Lab Fitness starting numbers (<b>${cal} kcal &middot; ${prot}g protein${splitPart}</b>).</p>
          <p><b>Coach tip #1:</b> Hit within 10g of your ${prot}g protein target and take 5g of creatine daily for 14 straight days before you touch calories. Consistency beats perfection every single week.</p>
          <p>Want me to build your exact gym program and handle the weekly adjustments 1-on-1?</p>`,
         'Apply for Custom Coaching ->', apply, undefined, undefined, unsubUrl);
@@ -583,18 +598,28 @@ async function runLeadNurture() {
     sbFetch('newsletter_subscribers?status=eq.subscribed&nurture_step=lt.3&select=id,email,first_name,created_at,nurture_step,nurture_last_sent_at'),
     sbFetch('clients?select=email,account_tier,marketing_opt_out'),
     sbFetch('banned_emails?select=email'),
-    sbFetch('expo_leads?select=email'),
+    sbFetch('expo_leads?select=email,calories,protein_g,source,drip_stage,last_emailed_at'),
   ]);
   const expo = expoRes.ok ? await expoRes.json() : [];
   const explorers = explRes.ok ? await explRes.json() : [];
   const subs = nlRes.ok ? await nlRes.json() : [];
   const allClients = allClientsRes.ok ? await allClientsRes.json() : [];
+  const allExpoRows = allExpoRes.ok ? await allExpoRes.json() : [];
   const banned = new Set((bannedRes.ok ? await bannedRes.json() : []).map((b: { email?: string }) => lowerEmail(b.email)));
   const optedOut = new Set(allClients.filter((c: any) => c.marketing_opt_out).map((c: any) => lowerEmail(c.email)));
   const clientEmails = new Set(allClients.map((c: any) => lowerEmail(c.email)).filter(Boolean));
   const coachingEmails = new Set(allClients.filter((c: any) => c.account_tier !== 'explorer').map((c: any) => lowerEmail(c.email)).filter(Boolean));
-  const expoEmails = new Set(expo.map((l: any) => lowerEmail(l.email)));
-  const anyExpoEmails = new Set((allExpoRes.ok ? await allExpoRes.json() : []).map((l: any) => lowerEmail(l.email)));
+  const anyCalcExpoEmails = new Set(allExpoRows.filter((l: any) => hasCalcMacros(l)).map((l: any) => lowerEmail(l.email)).filter(Boolean));
+  const anyExpoEmails = new Set(allExpoRows.map((l: any) => lowerEmail(l.email)).filter(Boolean));
+  const legacyAppStage = new Map<string, { step: number; last: string | null }>();
+  for (const row of allExpoRows) {
+    if (hasCalcMacros(row)) continue;
+    const em = lowerEmail(row.email);
+    const st = Number(row.drip_stage || 0);
+    if (!em || st <= 0) continue;
+    const prev = legacyAppStage.get(em);
+    if (!prev || st > prev.step) legacyAppStage.set(em, { step: st, last: row.last_emailed_at || null });
+  }
   const sentThisRun = new Set<string>();
   let sent = 0;
 
@@ -605,20 +630,24 @@ async function runLeadNurture() {
     if (lastSent && (now - Date.parse(lastSent)) / 3600000 < NURTURE_MIN_GAP_HRS) return false;
     return true;
   };
-  const blocked = (em: string) => !em || banned.has(em) || optedOut.has(em) || sentThisRun.has(em);
+  const blocked = (em: string) => !em || isInternalOrReviewerEmail(em) || banned.has(em) || optedOut.has(em) || sentThisRun.has(em);
 
   for (const l of expo) {
     const em = lowerEmail(l.email);
     if (blocked(em) || coachingEmails.has(em)) continue;
+    if (!hasCalcMacros(l) && clientEmails.has(em)) continue;
     if (!due(l.created_at, Number(l.drip_stage || 0), l.last_emailed_at)) continue;
     const r = await sendNurtureStep('expo', l, cohort, 'cron');
     if (r.ok) { sent++; sentThisRun.add(em); }
   }
   for (const c of explorers) {
     const em = lowerEmail(c.email);
-    if (blocked(em) || QA_SLUGS.has(String(c.slug || '')) || expoEmails.has(em)) continue;
-    if (!due(c.created_at, Number(c.nurture_step || 0), c.nurture_last_sent_at)) continue;
-    const r = await sendNurtureStep('explorer', c, cohort, 'cron');
+    if (blocked(em) || QA_SLUGS.has(String(c.slug || '')) || anyCalcExpoEmails.has(em)) continue;
+    const leg = legacyAppStage.get(em);
+    const effStep = Math.max(Number(c.nurture_step || 0), leg ? leg.step : 0);
+    const effLast = c.nurture_last_sent_at || (leg ? leg.last : null);
+    if (!due(c.created_at, effStep, effLast)) continue;
+    const r = await sendNurtureStep('explorer', { ...c, nurture_step: effStep, nurture_last_sent_at: effLast }, cohort, 'cron');
     if (r.ok) { sent++; sentThisRun.add(em); }
   }
   for (const s of subs) {
@@ -1663,11 +1692,15 @@ Deno.serve(async (req) => {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
     } else {
+      const hasMacros = Number(body.calories) > 0 && Number(body.protein) > 0;
+      const splitTxt = String(body.split || '').trim();
       subj = `Ready to Build Your Custom 8-Week Split, ${first}?`;
       html = wrapClfEmail(
         'Clash Lab Fitness',
-        `Following up on your Macro & Split Blueprint`,
-        `<p>Hey ${first}, hope those starting macro targets (${esc(body.calories)} kcal / ${esc(body.protein)}g protein) and your <b>${esc(body.split)}</b> outline were helpful!</p><p>Whenever you want a fully customized 8-week program built around your exact equipment with weekly check-ins inside the CLF Protocol app, tap below to apply:</p>`,
+        hasMacros ? `Following up on your Macro & Split Blueprint` : `Ready for a custom plan inside CLF Protocol?`,
+        hasMacros
+          ? `<p>Hey ${first}, hope those starting macro targets (${esc(Math.round(Number(body.calories)))} kcal / ${esc(Math.round(Number(body.protein)))}g protein)${splitTxt ? ` and your <b>${esc(splitTxt)}</b> outline` : ''} were helpful!</p><p>Whenever you want a fully customized 8-week program built around your exact equipment with weekly check-ins inside the CLF Protocol app, tap below to apply:</p>`
+          : `<p>Hey ${first}, thanks for checking out <b>CLF Protocol</b>${splitTxt ? ` (${esc(splitTxt)})` : ''}!</p><p>Whenever you want a fully customized 8-week program and practical macro targets built around your schedule and exact equipment with weekly 1-on-1 check-ins, tap below to apply:</p>`,
         'Apply for Custom Coaching ->',
         `${SITE_URL}/apply.html?email=${encodeURIComponent(body.to)}&first_name=${encodeURIComponent(first)}`,
       );
