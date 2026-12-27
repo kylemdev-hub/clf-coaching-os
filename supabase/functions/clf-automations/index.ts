@@ -1691,6 +1691,41 @@ Deno.serve(async (req) => {
         status: sentRef.ok ? 200 : 500,
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
+    } else if (body.template === 'onboarding_walkthrough') {
+      /* Personal step-by-step app onboarding note written by the coach.
+         Plain text is escaped; supported tokens: **bold**, [[IOS_LINK]], [[ANDROID_LINK]],
+         [[WEB_LINK]], [[SETUP_CODE]] (issues a fresh 48h 6-digit code + auth link). */
+      const rawMsg = String(body.message || '').slice(0, 8000);
+      const needsCode = rawMsg.includes('[[SETUP_CODE]]');
+      let actionLink = `${SITE_URL}/client.html`;
+      let codeBox = '';
+      if (needsCode) {
+        const authGen = await generateAuthLinkAndOtp(body.to, `${SITE_URL}/client.html?set_password=1`);
+        const { sixDigitCode } = await issueSixDigitLoginCode(body.to, 2880, authGen.userId || null);
+        if (authGen.actionLink) actionLink = authGen.actionLink;
+        codeBox = `<div style="margin:10px 0;padding:12px 14px;background:#111917;border:1px solid #233D37;border-radius:10px;font-size:13px;color:#C4D3D0"><b>6-Digit Setup Code:</b> <span style="font-family:monospace;font-size:18px;font-weight:800;letter-spacing:.14em;color:#25D6B2;margin-left:6px">${esc(sixDigitCode)}</span><div style="font-size:11.5px;color:#9BB0AC;margin-top:4px">Good for 48 hours.</div></div>`;
+      }
+      const linkCss = 'color:#2DD4BF;font-weight:700';
+      const bodyHtml = rawMsg.split(/\n{2,}/).map((para) => {
+        const p = esc(para.trim())
+          .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+          .replace(/\[\[IOS_LINK\]\]/g, `<a href="https://apps.apple.com/us/app/clf-protocol/id6840378009" style="${linkCss}">Download on the App Store</a>`)
+          .replace(/\[\[ANDROID_LINK\]\]/g, `<a href="https://play.google.com/store/apps/details?id=com.clashlabfitness.clfprotocol" style="${linkCss}">Get it on Google Play</a>`)
+          .replace(/\[\[WEB_LINK\]\]/g, `<a href="${SITE_URL}/client.html" style="${linkCss}">clashlabfitness.com/client.html</a>`)
+          .replace(/\n/g, '<br>');
+        if (p.includes('[[SETUP_CODE]]')) {
+          return p.split('[[SETUP_CODE]]').map((s) => s.replace(/^(<br>)+|(<br>)+$/g, '')).map((s) => (s ? `<p>${s}</p>` : '')).join(codeBox);
+        }
+        return p ? `<p>${p}</p>` : '';
+      }).join('');
+      subj = String(body.subject || `Let's get you set up in the CLF Protocol app, ${first}`).slice(0, 160);
+      html = wrapClfEmail(
+        'CLF Protocol Setup',
+        String(body.title || `Let's get you set up, ${first}`).slice(0, 120),
+        bodyHtml,
+        needsCode ? 'Set Your App Password on Web ->' : 'Open CLF Protocol ->',
+        actionLink,
+      );
     } else {
       const hasMacros = Number(body.calories) > 0 && Number(body.protein) > 0;
       const splitTxt = String(body.split || '').trim();
