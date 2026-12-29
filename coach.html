@@ -262,7 +262,7 @@ dialog.modal::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .msg-av{width:28px;height:28px;min-width:28px;max-width:28px;max-height:28px;border-radius:50%;flex:none;overflow:hidden;display:grid;place-items:center;background:var(--accent-tint);border:1px solid var(--accent-line);color:var(--accent);font:600 10.5px/1 var(--mono)}
 .msg-av img{width:100%;height:100%;max-width:28px;max-height:28px;object-fit:cover;display:block;border-radius:50%}
 </style>
-<link rel="stylesheet" href="clf-system.css?v=351">
+<link rel="stylesheet" href="clf-system.css?v=354">
 </head>
 <body class="coach">
 <div id="root"></div>
@@ -2244,35 +2244,77 @@ function buildTriageQueue() {
       });
     }
 
-    // 3d. Fresh PR Wins in Current Week
-    let bestPr = null;
-    Object.entries(a.liftMap || {}).forEach(([liftName, pts]) => {
-      if (!pts || pts.length < 2) return;
-      const curPt = pts.find(p => p.wk === a.wk);
-      if (!curPt) return;
-      const prevBest = Math.max(...pts.filter(p => p.wk < a.wk).map(p => p.v), 0);
-      if (prevBest > 0 && curPt.v > prevBest + 0.5) {
-        const gainLb = Math.round(curPt.v - prevBest);
-        if (!bestPr || gainLb > bestPr.gainLb) {
-          bestPr = { lift: liftName, e1: Math.round(curPt.v), gainLb };
+    // 3d. Fresh PR Wins (Weighted e1RM + Bodyweight Rep PRs in Current Week or Last 7 Days)
+    const prWins = [];
+    const setsByEx = new Map();
+    (a.d.sets || []).forEach(s => {
+      if (!s.done || !s.exercise_name) return;
+      const low = String(s.exercise_name).toLowerCase();
+      if (!setsByEx.has(low)) setsByEx.set(low, { name: s.exercise_name, rows: [] });
+      setsByEx.get(low).rows.push(s);
+    });
+    const cutoff7d = Date.now() - 7 * DAY_MS;
+    setsByEx.forEach(({ name, rows }) => {
+      const recent = rows.filter(r => r.week === a.wk || (r.logged_at && Date.parse(r.logged_at) >= cutoff7d));
+      if (!recent.length) return;
+      const recentWk = Math.max(...recent.map(r => Number(r.week || 0)));
+      const prior = rows.filter(r => Number(r.week || 0) < recentWk);
+      if (!prior.length) return;
+      const hasWt = recent.some(r => Number(r.weight || 0) > 0);
+      if (hasWt) {
+        let bestCur = 0, bestSet = null;
+        recent.forEach(r => {
+          const v = e1rm(Number(r.weight || 0), Number(r.reps || 0));
+          if (v && v > bestCur) { bestCur = v; bestSet = r; }
+        });
+        const prevBest = Math.max(...prior.map(r => e1rm(Number(r.weight || 0), Number(r.reps || 0)) || 0), 0);
+        if (prevBest > 0 && bestCur > prevBest + 0.5 && bestSet) {
+          const gain = Math.max(1, Math.round(bestCur - prevBest));
+          prWins.push({
+            lift: name,
+            isBw: false,
+            wk: recentWk,
+            badge: `+${gain} lb e1RM PR`,
+            summary: `${bestSet.weight} lb x ${bestSet.reps} (~${Math.round(bestCur)} lb est. 1RM, +${gain} lb PR)`,
+            chatBit: `+${gain} lb e1RM`,
+            score: gain,
+          });
+        }
+      } else {
+        const bestCur = Math.max(...recent.map(r => Number(r.reps || 0)), 0);
+        const prevBest = Math.max(...prior.map(r => Number(r.reps || 0)), 0);
+        if (prevBest > 0 && bestCur > prevBest) {
+          const gain = bestCur - prevBest;
+          prWins.push({
+            lift: name,
+            isBw: true,
+            wk: recentWk,
+            badge: `+${gain} rep${gain === 1 ? '' : 's'} PR`,
+            summary: `${bestCur} reps (+${gain} rep${gain === 1 ? '' : 's'} over prior best of ${prevBest})`,
+            chatBit: `+${gain} rep${gain === 1 ? '' : 's'}`,
+            score: gain * 2,
+          });
         }
       }
     });
-    if (bestPr) {
-      const id = `pr:${c.id}:${a.wk}`;
+    if (prWins.length) {
+      prWins.sort((x, y) => y.score - x.score);
+      const top = prWins[0];
+      const extraCnt = prWins.length - 1;
+      const id = `pr:${c.id}:${top.wk}:${top.lift.toLowerCase().slice(0, 24)}`;
       items.push({
         id,
         cat: 'pr',
         tone: 'ok',
-        badge: `+${bestPr.gainLb} lb e1RM PR`,
+        badge: extraCnt > 0 ? `${top.badge} (+${extraCnt} more)` : top.badge,
         client: c,
-        title: `${c.full_name} hit a new ${bestPr.lift} PR`,
-        desc: `Reached ~${bestPr.e1} lb estimated 1RM (+${bestPr.gainLb} lb PR in Week ${a.wk}). Send a quick hype note!`,
+        title: `${c.full_name} hit a new ${top.lift} PR`,
+        desc: `${top.summary} in Week ${top.wk}${extraCnt > 0 ? ` · Also PR'd: ${prWins.slice(1, 3).map(p => p.lift).join(', ')}` : ''}. Auto-detected even if they did not share a win.`,
         primaryLabel: 'Send Congrats',
         jumpTab: 'messages',
-        prefillChat: `Huge PR on ${bestPr.lift} this week (+${bestPr.gainLb} lb e1RM)! Execution is paying off, ${first}. Keep stacking clean reps!`,
+        prefillChat: `Huge PR on ${top.lift} (${top.chatBit})! Execution is paying off, ${first}. Keep stacking clean reps!`,
         done: !!doneMap[id],
-        rank: 40,
+        rank: 18,
       });
     }
   });

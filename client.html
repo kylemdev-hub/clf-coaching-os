@@ -503,7 +503,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .health-optin-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--accent-line);border-radius:20px;padding:22px 20px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="clf-system.css?v=353">
+<link rel="stylesheet" href="clf-system.css?v=354">
 </head>
 <body>
 <div class="app" id="app">
@@ -2296,6 +2296,245 @@ function isPR(ex, row) {
   if (ex.is_bodyweight) return bestReps > 0 && Number(row.reps) > bestReps;
   const cur = e1rm(Number(row.weight), Number(row.reps));
   return bestE1 > 0 && cur != null && cur > bestE1 + 0.5;
+}
+
+function prDetails(ex, row) {
+  if (!ex || !row?.done) return null;
+  const { bestE1, bestReps } = bestPrior(ex.name, row.week);
+  const w = Number(row.weight || 0), reps = Number(row.reps || 0);
+  if (ex.is_bodyweight || !(w > 0)) {
+    if (!(bestReps > 0 && reps > bestReps)) return null;
+    const delta = reps - bestReps;
+    return {
+      isBw: true,
+      exercise: ex.name,
+      setSummary: `${reps} reps (BW)${row.rpe != null ? ` @ RPE ${row.rpe}` : ''}`,
+      prevVal: bestReps,
+      newVal: reps,
+      delta,
+      unit: 'reps',
+      metricLabel: `+${delta} rep${delta === 1 ? '' : 's'} PR`,
+      peakScore: reps,
+    };
+  }
+  const cur = e1rm(w, reps);
+  if (!(bestE1 > 0 && cur != null && cur > bestE1 + 0.5)) return null;
+  const newRound = Math.round(cur);
+  const prevRound = Math.round(bestE1);
+  const delta = Math.max(1, Math.round(cur - bestE1));
+  return {
+    isBw: false,
+    exercise: ex.name,
+    setSummary: `${w} lb x ${reps}${row.rpe != null ? ` @ RPE ${row.rpe}` : ''}`,
+    prevVal: prevRound,
+    newVal: newRound,
+    delta,
+    unit: 'lb',
+    metricLabel: `+${delta} lb e1RM`,
+    peakScore: Math.round(cur * 10) / 10,
+  };
+}
+
+function claimPrPeak(clientId, week, exName, peakScore) {
+  const key = `${clientId || 'demo'}|w${week}|${String(exName || '').toLowerCase()}`;
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem('clf_pr_peak_v1') || '{}') || {}; } catch {}
+  const prev = Number(map[key] || 0);
+  if (peakScore <= prev + 0.25) return false;
+  map[key] = peakScore;
+  try {
+    const entries = Object.entries(map).slice(-80);
+    localStorage.setItem('clf_pr_peak_v1', JSON.stringify(Object.fromEntries(entries)));
+  } catch {}
+  return true;
+}
+
+function playPrChime() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const now = ctx.currentTime + 0.02;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i === notes.length - 1 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.075);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.075);
+      gain.gain.exponentialRampToValueAtTime(0.075, now + i * 0.075 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.075 + (i === notes.length - 1 ? 0.55 : 0.24));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.075);
+      osc.stop(now + i * 0.075 + 0.6);
+    });
+    setTimeout(() => { try { ctx.close(); } catch {} }, 1300);
+  } catch {}
+}
+
+let prFxRaf = 0;
+function firePrBurst(originEl) {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  try {
+    if (prFxRaf) { cancelAnimationFrame(prFxRaf); prFxRaf = 0; }
+    document.getElementById('pr-fx-canvas')?.remove();
+    const cv = document.createElement('canvas');
+    cv.id = 'pr-fx-canvas';
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth, H = window.innerHeight;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    if (!ctx) { cv.remove(); return; }
+    ctx.scale(dpr, dpr);
+
+    let ox = W * 0.5, oy = Math.min(H * 0.36, 280);
+    if (originEl && typeof originEl.getBoundingClientRect === 'function') {
+      const r = originEl.getBoundingClientRect();
+      if (r.width > 0 && r.top > 0 && r.top < H) {
+        ox = Math.max(40, Math.min(W - 40, r.left + r.width / 2));
+        oy = Math.max(80, Math.min(H - 120, r.top + r.height / 2));
+      }
+    }
+    const colors = ['#2DD4BF', '#5EEAD4', '#FFFFFF', '#FBBF24', '#14B8A6'];
+    const parts = [];
+    for (let i = 0; i < 74; i++) {
+      const ang = (Math.PI * 2 * i) / 74 + (Math.random() - 0.5) * 0.45;
+      const spd = 2.8 + Math.random() * 7.8;
+      parts.push({
+        x: ox + (Math.random() - 0.5) * 18,
+        y: oy + (Math.random() - 0.5) * 10,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - (2.4 + Math.random() * 3.2),
+        w: 4 + Math.random() * 5.5,
+        h: 2.5 + Math.random() * 3.5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.28,
+        color: colors[i % colors.length],
+        shape: i % 5 === 0 ? 'dot' : 'rect',
+        life: 0,
+        maxLife: 56 + Math.random() * 34,
+      });
+    }
+    const step = () => {
+      ctx.clearRect(0, 0, W, H);
+      let alive = 0;
+      for (const p of parts) {
+        p.life += 1;
+        if (p.life >= p.maxLife) continue;
+        alive++;
+        p.vx *= 0.975;
+        p.vy = p.vy * 0.975 + 0.19;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        const alpha = Math.max(0, 1 - Math.pow(p.life / p.maxLife, 1.8));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        if (p.shape === 'dot') {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.w * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+        ctx.restore();
+      }
+      if (alive > 0) {
+        prFxRaf = requestAnimationFrame(step);
+      } else {
+        prFxRaf = 0;
+        cv.remove();
+      }
+    };
+    prFxRaf = requestAnimationFrame(step);
+  } catch {}
+}
+
+let prBannerTimer = 0;
+function dismissPrBanner() {
+  if (prBannerTimer) { clearTimeout(prBannerTimer); prBannerTimer = 0; }
+  const el = document.getElementById('pr-banner');
+  if (!el) return;
+  el.classList.add('is-out');
+  setTimeout(() => { try { el.remove(); } catch {} }, 230);
+}
+
+function celebratePR(pr, originEl, coachAlerted) {
+  if (!pr) return;
+  firePrBurst(originEl);
+  playPrChime();
+  try {
+    const haptics = window.Capacitor?.Plugins?.Haptics;
+    if (haptics && typeof haptics.notification === 'function') {
+      haptics.notification({ type: 'SUCCESS' }).catch(() => {});
+    } else if (navigator.vibrate) {
+      navigator.vibrate([28, 36, 65]);
+    }
+  } catch {}
+
+  if (prBannerTimer) { clearTimeout(prBannerTimer); prBannerTimer = 0; }
+  document.getElementById('pr-banner')?.remove();
+  const el = document.createElement('div');
+  el.id = 'pr-banner';
+  el.className = 'pr-banner';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  const noteTxt = coachAlerted
+    ? 'Coach Kyle was notified automatically.'
+    : 'Saved to your Progress PR history.';
+  el.innerHTML = `
+    <div class="pr-banner-top">
+      <div class="pr-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+      </div>
+      <div class="pr-banner-copy">
+        <div class="pr-kicker">New Personal Record</div>
+        <div class="pr-title">${esc(pr.exercise)}</div>
+        <div class="pr-stats">
+          <span>${esc(pr.setSummary)}</span>
+          <span class="pr-delta">${esc(pr.metricLabel)}</span>
+        </div>
+      </div>
+    </div>
+    <div class="pr-banner-foot">
+      <span class="pr-banner-note">${esc(noteTxt)}</span>
+      <div class="pr-banner-acts">
+        ${window.CLFShareCard ? `<button type="button" class="mini-act accent" data-act="share-card">Share PR</button>` : ''}
+        <button type="button" class="mini-act" data-act="dismiss-pr-banner">Done</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  prBannerTimer = setTimeout(dismissPrBanner, 5600);
+}
+
+async function notifyCoachOfPR(ex, row, pr) {
+  if (S.mode !== 'app' || S.isCoach || isExplorerAccount() || !S.client?.id || !pr) return;
+  try {
+    await fetch(`${SUPABASE_URL}/functions/v1/clf-automations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify({
+        action: 'notify_client_pr',
+        client_id: S.client.id,
+        week: row.week,
+        day_name: row.day_name,
+        exercise_name: ex.name,
+        set_num: row.set_num,
+        weight: row.weight,
+        reps: row.reps,
+        rpe: row.rpe ?? null,
+        is_bodyweight: !!pr.isBw,
+      }),
+    });
+  } catch {}
 }
 
 function nextTargetHint(ex, wk) {
@@ -5143,26 +5382,27 @@ function viewTrain() {
               ${hud.slot || ''}
             </div>` : ''}
             <div class="sets">
-              <div class="set-head"><span>Set</span><span>${ex.is_bodyweight ? 'BW' : 'Weight'}</span><span>Reps</span><span>RPE</span><span>Done</span></div>
+              <div class="set-head"><span>Set</span><span>${ex.is_bodyweight ? 'BW' : 'Weight'}</span><span>Reps</span><button type="button" class="rpe-help-hdr" data-act="open-rpe-sheet" aria-label="What is RPE? Tap to open effort scale guide">RPE <span class="rpe-q" aria-hidden="true">?</span></button><span>Done</span></div>
               ${rows.map(r => {
                 const pr = priorSetRow(ex.name, S.week, r.set_num);
+                const rowIsPR = isPR(ex, r);
                 const hasVol = !ex.is_bodyweight && Number(r.weight) > 0 && Number(r.reps) > 0;
                 const volTxt = hasVol ? `${fmt(Number(r.weight) * Number(r.reps))} LB` : (ex.is_bodyweight && Number(r.reps) > 0 ? `BW × ${r.reps}` : `SET ${r.set_num}/${ex.sets}`);
                 const prevHtml = pr
                   ? `<button type="button" class="set-prev num" data-act="fill-prev" data-ex="${esc(ex.name)}" data-n="${r.set_num}" data-w="${pr.weight ?? ''}" data-r="${pr.reps ?? ''}" data-rpe="${pr.rpe ?? ''}" title="Tap to fill from previous session">LAST <b>${ex.is_bodyweight ? `${pr.reps ?? 0} REPS` : `${pr.weight ?? 0} × ${pr.reps ?? 0}`}${pr.rpe != null ? ` @${pr.rpe}` : ''}</b></button>`
                   : `<span class="set-hint">TARGET ${ex.is_bodyweight ? 'BW' : 'LOAD'} × ${esc(noDash(ex.rep_label || ex.target_reps || 'REPS'))}</span>`;
-                return `<div class="set ${r.done ? 'is-done' : ''} ${r.set_num === nextSetNum ? 'is-next' : ''}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-total-sets="${ex.sets}">
+                return `<div class="set ${r.done ? 'is-done' : ''} ${r.set_num === nextSetNum ? 'is-next' : ''} ${rowIsPR ? 'is-pr-set' : ''}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-total-sets="${ex.sets}">
                   <span class="set-n num">${z(r.set_num)}</span>
                   <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${ex.is_bodyweight ? 'BW' : 'lb'}" value="${r.weight ?? ''}" ${ex.is_bodyweight ? 'disabled' : ''} data-num-rule="set_weight" data-set-in="weight" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
                   <input class="num-input" type="text" inputmode="numeric" autocomplete="off" placeholder="${ex.target_reps || 'reps'}" value="${r.reps ?? ''}" data-num-rule="set_reps" data-set-in="reps" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
                   <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="8" value="${r.rpe ?? ''}" data-num-rule="set_rpe" data-set-in="rpe" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
                   <button type="button" class="set-check" data-act="check-set" data-ex="${esc(ex.name)}" data-n="${r.set_num}" data-rest="${ex.rest_sec || 90}" aria-label="Complete set ${r.set_num}" aria-pressed="${!!r.done}">${ic('tick')}</button>
-                  <div class="set-meta num">${prevHtml}<span class="set-vol" data-vol-row="${r.set_num}">${volTxt}</span></div>
+                  <div class="set-meta num">${prevHtml}<span class="set-vol" data-vol-row="${r.set_num}">${volTxt}${rowIsPR ? '<span class="set-pr-pill">PR</span>' : ''}</span></div>
                 </div>`;
               }).join('')}
             </div>
             <div class="ex-foot">
-              <span>Rest ${ex.rest_sec || 90}s${exVol > 0 ? ` · <span class="num">Vol ${fmt(exVol)} lb</span>` : ''}${hasPR ? ' · <b style="color:var(--accent);font-weight:500">New e1RM PR!</b>' : ''}</span>
+              <span>Rest ${ex.rest_sec || 90}s${exVol > 0 ? ` · <span class="num">Vol ${fmt(exVol)} lb</span>` : ''}${hasPR ? ` · <b style="color:var(--accent);font-weight:600">${ex.is_bodyweight ? 'New Rep PR!' : 'New e1RM PR!'}</b>` : ''}</span>
               ${ex.is_extra ? `<div class="ex-foot-actions">
                 ${ex.sets < 12 ? `<button type="button" class="mini-act" data-act="extra-add-set" data-ex="${esc(ex.name)}">+ Set</button>` : ''}
                 <button type="button" class="mini-act ${isReq ? 'accent' : ''}" data-act="req-extra" data-ex="${esc(ex.name)}" ${isReq ? 'disabled' : ''}>${isReq ? 'Requested ✓' : 'Ask Coach to add'}</button>
@@ -6140,6 +6380,63 @@ function renderSourcesSheet() {
   </dialog>`;
 }
 
+function renderRpeSheet() {
+  return `<dialog class="sheet" id="rpe-sheet" aria-label="What is RPE? Effort scale guide">
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <div class="sheet-head">
+        <h2 style="font-size:17.5px">What is RPE?</h2>
+        <button type="button" class="icon-btn" data-act="close-rpe-sheet" aria-label="Close RPE guide">${ic('x')}</button>
+      </div>
+      <p class="rpe-lead">
+        <b>RPE = Rate of Perceived Exertion (1 to 10).</b> It is simply how hard a set felt based on how many clean reps you had left in the tank when you racked the weight. Half-steps like <b>7.5</b> or <b>8.5</b> work too.
+      </p>
+      <div class="rpe-scale">
+        <div class="rpe-row tone-max">
+          <div class="rpe-badge">10</div>
+          <div>
+            <div class="rpe-row-top"><strong>Max Effort</strong><span class="rpe-rir">0 reps left</span></div>
+            <p>True failure. You could not finish one more clean rep. Save for rare tests.</p>
+          </div>
+        </div>
+        <div class="rpe-row tone-hard">
+          <div class="rpe-badge">9</div>
+          <div>
+            <div class="rpe-row-top"><strong>Very Hard</strong><span class="rpe-rir">1 rep left</span></div>
+            <p>Heavy top set. Bar speed slowed noticeably, with 1 clean rep left.</p>
+          </div>
+        </div>
+        <div class="rpe-row is-sweet">
+          <div class="rpe-badge">8</div>
+          <div>
+            <div class="rpe-row-top"><strong>Working Sweet Spot</strong><span class="rpe-rir">2 reps left</span></div>
+            <p>Most CLF working sets live at 7.5 to 8.5. Challenging load, crisp technique.</p>
+          </div>
+        </div>
+        <div class="rpe-row">
+          <div class="rpe-badge">7</div>
+          <div>
+            <div class="rpe-row-top"><strong>Moderate / Controlled</strong><span class="rpe-rir">3 reps left</span></div>
+            <p>Smooth bar speed. Ideal for technique work or lower-recovery days.</p>
+          </div>
+        </div>
+        <div class="rpe-row">
+          <div class="rpe-badge">6 &le;</div>
+          <div>
+            <div class="rpe-row-top"><strong>Warm-Up / Light</strong><span class="rpe-rir">4+ reps left</span></div>
+            <p>Getting warm, grooving form, and building up to your working sets.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rpe-why">
+        <strong>Why Coach Kyle looks at RPE</strong>
+        Two lifters can hit the same weight for 8 reps, one at RPE 7 (ready to add weight next week) and one at RPE 10 (close to burning out). Logging RPE lets me progress your loads smartly while keeping your joints fresh. Not sure yet? Leaving it blank is totally fine.
+      </div>
+      <button type="button" class="btn btn-primary btn-block" style="margin-top:14px" data-act="close-rpe-sheet">Got It</button>
+    </div>
+  </dialog>`;
+}
+
 function renderFutureWeekModal() {
   const curWk = S.client ? currentWeek(S.client) : 1;
   return `<dialog class="confirm-modal" id="future-wk-modal">
@@ -6304,6 +6601,7 @@ function render(isTabSwitch = false) {
       ${renderSettingsSheet()}
       <div id="goal-sheet-host">${renderGoalPivotSheet()}</div>
       ${renderSourcesSheet()}
+      ${renderRpeSheet()}
       ${renderFutureWeekModal()}
     `;
     renderDock();
@@ -6475,7 +6773,7 @@ document.addEventListener('cancel', e => {
 }, true);
 
 document.addEventListener('click', async e => {
-  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet' || e.target.id === 'goal-pivot-sheet')) {
+  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet' || e.target.id === 'goal-pivot-sheet' || e.target.id === 'rpe-sheet')) {
     e.target.close();
     return;
   }
@@ -6579,6 +6877,18 @@ document.addEventListener('click', async e => {
     document.getElementById('sources-sheet')?.close();
     return;
   }
+  if (act === 'open-rpe-sheet') {
+    document.getElementById('rpe-sheet')?.showModal();
+    return;
+  }
+  if (act === 'close-rpe-sheet') {
+    document.getElementById('rpe-sheet')?.close();
+    return;
+  }
+  if (act === 'dismiss-pr-banner') {
+    dismissPrBanner();
+    return;
+  }
   if (act === 'auth-tab') {
     const curTyped = document.getElementById('auth-email-input')?.value?.trim();
     if (curTyped) S.otpEmail = curTyped;
@@ -6674,6 +6984,7 @@ document.addEventListener('click', async e => {
     window.scrollTo(0, 0);
   }
   else if (act === 'share-card') {
+    dismissPrBanner();
     if (!window.CLFShareCard) return;
     try { await window.CLFShareCard.open(buildShareCardData()); } catch (_) { toast('Could not build the share card'); }
   }
@@ -6870,9 +7181,13 @@ document.addEventListener('click', async e => {
         }
         startRest(rest, exName, nextHint);
       }
-      await persistSet(cur);
+      const saved = await persistSet(cur);
+      const prInfo = (cur.done && ex) ? prDetails(ex, cur) : null;
+      const isFreshPrPeak = prInfo ? claimPrPeak(S.client?.id, cur.week, ex.name, prInfo.peakScore) : false;
+      const shouldNotifyCoach = Boolean(saved && isFreshPrPeak && S.mode === 'app' && !S.isCoach && !isExplorerAccount() && S.client?.id);
       if (cur.done) {
-        if (ex && isPR(ex, cur)) toast('New PR logged!');
+        if (shouldNotifyCoach) notifyCoachOfPR(ex, cur, prInfo);
+        else if (prInfo && !isFreshPrPeak) toast('PR set logged!');
         try {
           localStorage.setItem('clf_active_lift_ctx_v1', JSON.stringify({
             clientId: S.client?.id || '',
@@ -6892,6 +7207,15 @@ document.addEventListener('click', async e => {
         } catch {}
       }
       render();
+      if (prInfo && isFreshPrPeak) {
+        const freshBtn = [...document.querySelectorAll('.set-check')].find(el => el.dataset.ex === exName && Number(el.dataset.n) === n);
+        const freshRow = freshBtn?.closest('.set');
+        if (freshRow) {
+          freshRow.classList.add('is-pr-hit');
+          setTimeout(() => freshRow.classList.remove('is-pr-hit'), 1400);
+        }
+        celebratePR(prInfo, freshBtn || btn, shouldNotifyCoach);
+      }
     }, () => {
       if (rowEl) {
         for (const inp of rowEl.querySelectorAll('[data-set-in]')) {

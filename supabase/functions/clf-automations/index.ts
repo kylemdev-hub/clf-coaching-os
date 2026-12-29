@@ -1482,6 +1482,126 @@ Deno.serve(async (req) => {
     }
   }
 
+  /* ------------------------------------------------------------------
+     ROUTE 3B: Automatic Coach PR Alert (Verified Against workout_sets)
+     Fires when a coaching client logs a genuine new PR even if they do
+     not tap "Share a Win". Skips Explorer accounts and deduplicates per
+     client + week + exercise over 24 hours.
+     ------------------------------------------------------------------ */
+  if (body.action === 'notify_client_pr' && body.client_id && body.exercise_name && body.week && body.set_num) {
+    const clientId = String(body.client_id || '').trim();
+    const weekNum = Number(body.week);
+    const setNum = Number(body.set_num);
+    const dayName = String(body.day_name || '').trim();
+    const exerciseName = String(body.exercise_name || '').trim().slice(0, 120);
+    if (!clientId || !exerciseName || !Number.isFinite(weekNum) || weekNum < 2 || !Number.isFinite(setNum) || setNum < 1) {
+      return new Response(JSON.stringify({ ok: true, skipped: 'invalid_pr_payload' }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
+
+    // 1. Verify active coaching client (never alert on Explorer / banned / inactive accounts)
+    const cRes = await sbFetch(`clients?id=eq.${encodeURIComponent(clientId)}&select=id,full_name,email,phase,split,active,banned,account_tier&limit=1`);
+    const cRows = cRes.ok ? await cRes.json() : [];
+    const cli = Array.isArray(cRows) ? cRows[0] : null;
+    if (!cli || cli.banned || cli.active === false || cli.account_tier === 'explorer') {
+      return new Response(JSON.stringify({ ok: true, skipped: 'non_coaching_client' }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
+
+    // 2. Verify the completed set exists in workout_sets and was logged within the last 10 minutes
+    let setUrl = `workout_sets?client_id=eq.${encodeURIComponent(clientId)}&week=eq.${weekNum}&exercise_name=eq.${encodeURIComponent(exerciseName)}&set_num=eq.${setNum}&done=eq.true&select=id,week,day_name,exercise_name,set_num,weight,reps,rpe,logged_at&order=logged_at.desc&limit=1`;
+    if (dayName) setUrl += `&day_name=eq.${encodeURIComponent(dayName)}`;
+    const sRes = await sbFetch(setUrl);
+    const sRows = sRes.ok ? await sRes.json() : [];
+    const curSet = Array.isArray(sRows) ? sRows[0] : null;
+    if (!curSet) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unverified PR set.' }), { status: 401, headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
+    const ageMs = Date.now() - Date.parse(curSet.logged_at || '');
+    if (Number.isNaN(ageMs) || ageMs > 600000) {
+      return new Response(JSON.stringify({ ok: true, skipped: 'stale_pr_set' }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
+
+    // 3. Re-verify PR on server against prior weeks for the same exercise
+    const pRes = await sbFetch(`workout_sets?client_id=eq.${encodeURIComponent(clientId)}&week=lt.${weekNum}&done=eq.true&select=exercise_name,weight,reps`);
+    const pRows = pRes.ok ? await pRes.json() : [];
+    const exLow = exerciseName.toLowerCase();
+    const prior = (Array.isArray(pRows) ? pRows : []).filter((r: Record<string, unknown>) => String(r.exercise_name || '').toLowerCase() === exLow);
+    const calcE1 = (w: number, r: number) => (!w || !r) ? 0 : (r === 1 ? w : w * (1 + r / 30));
+    const curW = Number(curSet.weight || 0);
+    const curR = Number(curSet.reps || 0);
+    const isBw = Boolean(body.is_bodyweight) || !(curW > 0);
+
+    let prevBest = 0;
+    let curVal = 0;
+    let deltaVal = 0;
+    let metricLabel = '';
+    if (isBw) {
+      prevBest = prior.reduce((m: number, r: Record<string, unknown>) => Math.max(m, Number(r.reps || 0)), 0);
+      curVal = curR;
+      if (!(prevBest > 0 && curVal > prevBest)) {
+        return new Response(JSON.stringify({ ok: true, skipped: 'not_a_rep_pr' }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+      }
+      deltaVal = curVal - prevBest;
+      metricLabel = `+${deltaVal} rep${deltaVal === 1 ? '' : 's'} PR`;
+    } else {
+      prevBest = prior.reduce((m: number, r: Record<string, unknown>) => Math.max(m, calcE1(Number(r.weight || 0), Number(r.reps || 0))), 0);
+      curVal = calcE1(curW, curR);
+      if (!(prevBest > 0 && curVal > prevBest + 0.5)) {
+        return new Response(JSON.stringify({ ok: true, skipped: 'not_an_e1rm_pr' }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+      }
+      deltaVal = Math.max(1, Math.round(curVal - prevBest));
+      metricLabel = `+${deltaVal} lb e1RM PR`;
+    }
+
+    // 4. Deduplicate per client + week + exercise over 24 hours so multiple PR sets in one lift send 1 clean alert
+    const lockKey = `client_pr:${clientId}:wk${weekNum}:${exLow.replace(/[^a-z0-9]+/g, '_').slice(0, 48)}`;
+    const since24h = new Date(Date.now() - 86400000).toISOString();
+    const recentRes = await sbFetch(`automation_logs?event_type=eq.client_pr&created_at=gte.${encodeURIComponent(since24h)}&select=id,metadata&limit=40`);
+    const recentRows = recentRes.ok ? await recentRes.json() : [];
+    if (Array.isArray(recentRows) && recentRows.some((r: Record<string, unknown>) => String((r.metadata as Record<string, unknown> | null)?.dedupe_key || '') === lockKey)) {
+      return new Response(JSON.stringify({ ok: true, deduped: true }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
+
+    const cName = String(cli.full_name || 'Client').trim();
+    const first = cName.split(/\s+/)[0] || 'Client';
+    const cEmail = String(cli.email || '').trim();
+    const setSummary = isBw
+      ? `${curR} reps (Bodyweight)${curSet.rpe != null ? ` @ RPE ${curSet.rpe}` : ''}`
+      : `${curW} lb x ${curR} reps${curSet.rpe != null ? ` @ RPE ${curSet.rpe}` : ''}`;
+    const compLine = isBw
+      ? `${prevBest} reps -> ${curVal} reps (${metricLabel})`
+      : `${Math.round(prevBest)} lb -> ${Math.round(curVal)} lb est. 1RM (${metricLabel})`;
+
+    const subj = `Client PR Alert: ${cName} hit ${exerciseName} (${metricLabel})`;
+    const prLock = await claimEmailLock(lockKey, 'client_pr', COACH_EMAIL, subj, {
+      client_id: clientId,
+      week: weekNum,
+      day_name: curSet.day_name || dayName,
+      exercise_name: exerciseName,
+      set_num: setNum,
+      dedupe_key: lockKey,
+    });
+    if (!prLock.claimed) {
+      return new Response(JSON.stringify({ ok: true, deduped: true }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+    }
+
+    const html = wrapClfEmail(
+      'Automatic Client PR Alert',
+      `${first} just hit a new PR on ${exerciseName}`,
+      `<p><b>${esc(cName)}</b> logged a new personal record inside CLF Protocol (auto-detected even if they did not submit a Coaching Win).</p>
+       <div style="padding:14px 16px;background:#111917;border-left:3px solid #25D6B2;border-radius:8px;margin:14px 0;color:#F4F7F6;font-size:14px;line-height:1.65">
+         <b>Exercise:</b> ${esc(exerciseName)}<br>
+         <b>Set Logged:</b> ${esc(setSummary)} (Week ${weekNum}${curSet.day_name ? ` · ${esc(curSet.day_name)}` : ''})<br>
+         <b>PR Jump:</b> <span style="color:#25D6B2;font-weight:700">${esc(compLine)}</span>
+       </div>
+       <p style="font-size:13px;color:#9BB0AC">Jump into your Coach Dashboard Today queue to drop a 1-tap congrats message while it is fresh.</p>`,
+      'Open Coach Dashboard ->',
+      `${SITE_URL}/coach.html`,
+    );
+    const sent = await sendResend(COACH_EMAIL, subj, html, cEmail || COACH_EMAIL);
+    await finalizeEmailLock(prLock.logId, sent.ok);
+    return new Response(JSON.stringify({ ok: sent.ok }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+  }
+
   /* Verify Coach JWT, or a pg_cron call that carries the shared cron secret.
      Cron auth only unlocks the scheduled routes, never coach email or broadcast routes. */
   const CRON_ACTIONS = new Set(['sunday_checkin_nudge', 'monday_coach_digest', 'daily_lifecycle_check']);
