@@ -503,7 +503,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4
 .health-optin-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--accent-line);border-radius:20px;padding:22px 20px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="clf-system.css?v=354">
+<link rel="stylesheet" href="clf-system.css?v=355">
 </head>
 <body>
 <div class="app" id="app">
@@ -1021,7 +1021,7 @@ function makeDemoState() {
 
 function startExplorerDemo(opts = {}) {
   const today = new Date();
-  const fullName = String(opts.full_name || 'Explorer Guest').trim() || 'Explorer Guest';
+  const fullName = String(opts.full_name || 'Free Member').trim() || 'Free Member';
   const first = fullName.split(/\s+/)[0] || 'there';
   S.mode = 'demo';
   S.explorerPreview = true;
@@ -1030,26 +1030,22 @@ function startExplorerDemo(opts = {}) {
   S.client = {
     id: 'demo-explorer', slug: 'explorer', full_name: fullName, email: opts.email || '',
     avatar_url: opts.avatar_url || null, account_tier: 'explorer', billing_status: 'explorer',
-    signup_goal: opts.goal || 'recomp', phase: 'Explorer Preview', split: 'Upper / Lower Sample',
+    signup_goal: opts.goal || 'recomp', phase: 'CLF Free', split: 'Workout A / Workout B / Workout C',
     start_date: ymd(today), weeks: 8, joint_label: 'Joint comfort',
     targets: { weight: 185, calories: 2350, protein: 180, water: 100, steps: 9500, sleep: 7.5 },
     health_sync_token: 'explorer_preview_token',
   };
-  S.exercises = [
-    { day_name: 'Upper', day_order: 1, exercise_order: 1, name: 'Incline DB Bench Press', sets: 3, target_reps: 10, rep_label: '8-10', rest_sec: 90, is_bodyweight: false, cue: 'Control a 2-second lowering and drive up smoothly.', video_url: CURATED_VIDEOS['incline db bench press'] },
-    { day_name: 'Upper', day_order: 1, exercise_order: 2, name: 'Chest-Supported DB Row', sets: 3, target_reps: 12, rep_label: '10-12', rest_sec: 75, is_bodyweight: false, cue: 'Pull elbows toward your back pockets and pause 1s at the top.', video_url: CURATED_VIDEOS['chest-supported db row'] },
-    { day_name: 'Lower', day_order: 2, exercise_order: 1, name: 'DB Goblet Squat', sets: 3, target_reps: 12, rep_label: '10-12', rest_sec: 90, is_bodyweight: false, cue: 'Brace your torso, sit between your heels, and keep full foot pressure.', video_url: CURATED_VIDEOS['db goblet squat'] },
-  ];
+  S.exercises = [];
   S.setsMap = {};
   S.checkins = {};
   S.measurements = [];
   S.notes = [{
     id: 'exp-n1', pinned: true, created_at: today.toISOString(),
-    message: `Welcome to CLF Protocol, ${first}! Log a sample set below to test the Smart Rest timer, try a 30-second Check-in, or message me in Chat anytime.`,
+    message: `Welcome to CLF Free, ${first}! Tap + Add Exercise below to log your own workouts, track morning weight, and celebrate PRs. Whenever you want a custom 8-week split, 87+ form demos, auto-targets, and weekly check-ins with me, message me in Chat.`,
   }];
   S.messages = [{
     id: 'exp-m1', sender_role: 'coach', created_at: today.toISOString(),
-    body: `Hey ${first}! Welcome inside CLF Protocol. Feel free to test the workout logger and check-ins. Whenever you want a custom 8-week split and macro blueprint built around your schedule, message me right here!`,
+    body: `Hey ${first}! Welcome to CLF Free. Log your own lifts, rest times, and daily weight right inside the app. Your free account includes 2 direct intro messages here if you want to ask about 1-on-1 coaching, custom programming, or macros!`,
   }];
   S.supplements = [];
   S.suppLogs = {};
@@ -1063,8 +1059,8 @@ function startExplorerDemo(opts = {}) {
   S.requestedExtras = {};
   S.tab = 'train';
   S.week = 1;
-  S.day = 'Upper';
-  S.openEx = 'Incline DB Bench Press';
+  S.day = 'Workout A';
+  S.openEx = null;
   document.getElementById('root').dataset.cid = '';
   render();
 }
@@ -1083,6 +1079,7 @@ const S = {
   signupAvatar: null,
   signupGoal: 'recomp',
   signupDoneEmail: '',
+  upgradeCtx: 'general',
   tourCollapsed: false,
   tourVisitedProgress: false,
   explorerPreview: false,
@@ -2159,6 +2156,9 @@ function exerciseSuggestions() {
   Object.values(S.setsMap).forEach(r => { if (r.done) push(r.exercise_name); });
   S.exercises.forEach(e => push(e.name));
   EXTRA_SUGGESTIONS.forEach(push);
+  if (window.CLFFormHUD?._rigs) {
+    Object.values(window.CLFFormHUD._rigs).forEach(rig => { if (rig?.title) push(rig.title); });
+  }
   return out;
 }
 
@@ -2197,6 +2197,11 @@ function daysList() {
   S.exercises.forEach(e => { if (!seen.has(e.day_name)) seen.set(e.day_name, e.day_order ?? 0); });
   if (seen.size) return [...seen.entries()].sort((a, b) => a[1] - b[1]).map(x => x[0]);
   const fromSets = [...new Set(Object.values(S.setsMap).map(r => r.day_name).filter(Boolean))];
+  if (isExplorerAccount()) {
+    const base = ['Workout A', 'Workout B', 'Workout C'];
+    fromSets.forEach(d => { if (!base.includes(d)) base.push(d); });
+    return base;
+  }
   return fromSets.length ? fromSets : ['Workout'];
 }
 
@@ -2250,8 +2255,11 @@ function priorDayExtraNames(wk, day) {
     ...extraDayExercises(wk, day).map(e => e.name.toLowerCase()),
   ]);
   const found = new Map();
+  const isFree = isExplorerAccount();
   Object.values(S.setsMap).forEach(r => {
-    if (!r.done || r.day_name !== day || r.week === wk || !r.exercise_name) return;
+    if (!r.done || !r.exercise_name) return;
+    if (!isFree && (r.day_name !== day || r.week === wk)) return;
+    if (isFree && r.day_name === day && r.week === wk) return;
     const low = r.exercise_name.toLowerCase();
     if (activeLow.has(low)) return;
     const prev = found.get(low);
@@ -2259,7 +2267,7 @@ function priorDayExtraNames(wk, day) {
       found.set(low, { name: r.exercise_name, sets: Math.max(prev?.sets || 3, r.set_num), is_bodyweight: r.note === 'bw' || (prev?.is_bodyweight ?? false) });
     }
   });
-  return [...found.values()];
+  return [...found.values()].slice(0, 10);
 }
 
 function findDayExercise(day, exName, wk = S.week) {
@@ -3223,9 +3231,14 @@ function renderChatLightbox() {
 
 async function sendChat(body) {
   const txt = String(body || '').trim();
-  const staged = S.chatPendingMedia;
+  const staged = isExplorerAccount() && !S.isCoach ? null : S.chatPendingMedia;
   if ((!txt && !staged) || !S.client || S.chatSending) return;
   const sender = S.isCoach ? 'coach' : 'client';
+  if (!S.isCoach && isExplorerAccount() && freeClientChatCount() >= FREE_CHAT_LIMIT) {
+    toast('Free intro message limit reached. Upgrade for unlimited 1-on-1 chat.');
+    openUpgradeSheet('chat');
+    return;
+  }
 
   if (S.mode === 'demo') {
     const demoPath = staged ? 'demo/' + Date.now() : null;
@@ -3316,8 +3329,47 @@ async function sendChat(body) {
   }
 }
 
+const FREE_CHAT_LIMIT = 2;
+
 function isExplorerAccount() {
   return S.client?.account_tier === 'explorer' || S.client?.billing_status === 'explorer' || !!S.explorerPreview;
+}
+
+function freeClientChatCount() {
+  return (S.messages || []).filter(m => m.sender_role === 'client').length;
+}
+
+function freeLoggedSessionCount() {
+  const sessions = new Set();
+  Object.values(S.setsMap || {}).forEach(r => {
+    if (r && r.done && r.day_name) sessions.add(`${r.week || 1}|${r.day_name}`);
+  });
+  return sessions.size;
+}
+
+function freeLeadQueryStr() {
+  const c = S.client || {};
+  const first = String(c.full_name || '').trim().split(/\s+/)[0] || '';
+  const qs = new URLSearchParams();
+  if (first && !/^(explorer|free)$/i.test(first)) qs.set('first_name', first);
+  if (c.email) qs.set('email', c.email);
+  qs.set('utm_source', 'clf_free_app');
+  return `?${qs.toString()}`;
+}
+
+function freeApplyHref() { return `apply.html${freeLeadQueryStr()}`; }
+function freeAuditHref() { return `expo.html${freeLeadQueryStr()}`; }
+
+function lockSvg() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+}
+
+function openUpgradeSheet(ctx = 'general') {
+  S.upgradeCtx = ctx || 'general';
+  const host = document.getElementById('upgrade-sheet-host');
+  if (host) host.innerHTML = renderUpgradeSheet();
+  const dlg = document.getElementById('upgrade-sheet');
+  if (dlg && !dlg.open) dlg.showModal();
 }
 
 function setSheetAvatarStatus(elId, msg, tone = '') {
@@ -4819,7 +4871,7 @@ function viewAuth() {
         <div><h1 class="auth-title">CLF Protocol</h1><div class="brand-sub">Client Training &amp; Check-In OS</div></div>
       </div>
       <p class="auth-sub">${isSignup
-        ? 'New to Clash Lab Fitness? Continue in one tap below or create a free account to tour CLF Protocol.'
+        ? 'Create your free CLF Protocol workout and weight log. Log unlimited sessions free, or upgrade anytime for 1-on-1 coaching.'
         : isMagic
           ? (S.otpRequirePw
               ? 'First time on the app or resetting your password? Get a 6-digit code in your inbox and create your password right here.'
@@ -4831,7 +4883,7 @@ function viewAuth() {
           <span>${S.oauthLoading === 'apple' ? 'Connecting to Apple…' : 'Continue with Apple'}</span>
         </button>
         <button type="button" class="oauth-btn oauth-google" data-act="oauth-login" data-v="google" ${S.oauthLoading ? 'disabled' : ''}>
-          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.26-.97 2.33-2.06 3.05l3.33 2.58c1.94-1.79 3.06-4.43 3.06-7.55 0-.73-.07-1.43-.19-2.1H12z"/><path fill="#34A853" d="M12 22c2.77 0 5.1-.92 6.8-2.49l-3.33-2.58c-.92.62-2.1.99-3.47.99-2.67 0-4.93-1.8-5.74-4.22l-3.43 2.65C4.52 19.72 7.98 22 12 22z"/><path fill="#FBBC05" d="M6.26 13.7A6.04 6.04 0 0 1 5.94 12c0-.59.11-1.16.32-1.7L2.83 7.65A9.96 9.96 0 0 0 2 12c0 1.61.39 3.14 1.07 4.49l3.19-2.79z"/><path fill="#4285F4" d="M12 5.98c1.51 0 2.86.52 3.93 1.54l2.94-2.94C17.09 2.93 14.77 2 12 2 7.98 2 4.52 4.28 2.83 7.65l3.43 2.65C7.07 7.78 9.33 5.98 12 5.98z"/></svg>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.26-.97 2.33-2.06 3.05l3.33 2.58c1.94-1.79 3.06-4.43 3.06-7.55 0-.73-.07-1.43-.19-2.1H12z"/><path fill="#34A853" d="M12 22c2.77 0 5.1-.92 6.8-2.49l-3.33-2.58c-.92.62-2.1.99-3.47.99-2.67 0-4.93-1.8-5.74-4.22l-3.43 2.65C4.52 19.72 7.98 22 12 22z"/><path fill="#FBBC05" d="M6.26 13.7A6.04 6.04 0 0 1 5.94 12c0-.59.11-1.16.32-1.7L2.83 7.65A9.96 9.96 0 0 0 2 12c0 1.61.39 3.14 1.07 4.49l3.19-2.79z"/><path fill="#4285F4" d="M12 5.98c1.51 0 2.86.52 3.93 1.54l2.94-2.94C17.09 2.93 14.77 2 12 2 7.98 2 4.52 4.28 2.83 7.65l3.43 2.65C7.07 7.78 9.33 5.98 12 5.98z"/></svg>
           <span>${S.oauthLoading === 'google' ? 'Connecting to Google…' : 'Continue with Google'}</span>
         </button>
       </div>
@@ -4839,7 +4891,7 @@ function viewAuth() {
       <div class="auth-tabs auth-tabs-3" role="tablist">
         <button type="button" data-act="auth-tab" data-v="password" aria-selected="${S.authTab === 'password'}">Sign In</button>
         <button type="button" data-act="auth-tab" data-v="magic" aria-selected="${isMagic}">Set Password</button>
-        <button type="button" data-act="auth-tab" data-v="signup" aria-selected="${isSignup}">New? Free Tour</button>
+        <button type="button" data-act="auth-tab" data-v="signup" aria-selected="${isSignup}">Start Free</button>
       </div>
       <form id="auth-form">
         ${isSignup ? `
@@ -4894,6 +4946,7 @@ function viewAuth() {
           </div>
         ` : ''}
         <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px">${isSignup ? 'Create Free Account' : isVerifyOtp ? (S.otpRequirePw ? 'Save Password & Sign In' : 'Verify Code & Sign In') : isMagic ? 'Send Verification Code' : 'Sign In'}</button>
+        ${isSignup ? `<p class="signup-consent">By creating a free account, you agree to receive CLF Protocol training tips and coaching updates (1-click unsubscribe anytime).</p>` : ''}
         ${isMagic && !isVerifyOtp ? `<div style="text-align:center;margin-top:10px"><button type="button" class="link-btn" style="font-size:12px" data-act="otp-have-code">Already have a code from your email? Enter it now</button></div>` : ''}
         ${isVerifyOtp ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="link-btn" style="font-size:12px" data-act="otp-resend">Resend code</button>
@@ -4902,7 +4955,7 @@ function viewAuth() {
         ${isSignup ? `<div style="text-align:center;font-size:11.5px;color:var(--text-3);margin-top:8px">Already coaching with Kyle? Tap <b>Set Password</b> above.</div>` : ''}
       </form>
       <div class="auth-msg ${S.authTone}">${esc(S.authMsg)}</div>
-      ${S.signupDoneEmail ? `<button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" data-act="demo-explorer">Launch Interactive Tour Now →</button>` : ''}
+      ${S.signupDoneEmail ? `<button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" data-act="demo-explorer">Open CLF Free Logger Now →</button>` : ''}
       <div class="auth-foot">
         <span>${isSignup ? 'Already coaching with Kyle?' : 'Want an instant look inside?'}</span>
         ${isSignup
@@ -4967,44 +5020,57 @@ function renderCohortOfferCard(applyHref, native) {
 
 function renderExplorerTourBanner() {
   if (!isExplorerAccount()) return '';
-  const c = S.client || {};
   const native = isNativeApp();
-  const first = String(c.full_name || '').trim().split(/\s+/)[0] || '';
-  const qs = new URLSearchParams();
-  if (first && first.toLowerCase() !== 'explorer') qs.set('first_name', first);
-  if (c.email) qs.set('email', c.email);
-  const qsStr = qs.toString() ? `?${qs.toString()}` : '';
-  const applyHref = `apply.html${qsStr}`;
-  const auditHref = `expo.html${qsStr}`;
+  const applyHref = freeApplyHref();
+  const auditHref = freeAuditHref();
+  const sessCount = freeLoggedSessionCount();
 
   const step1 = Object.values(S.setsMap).some(r => r.done);
   const step2 = Object.keys(S.checkins).length > 0;
   const step3 = !!S.tourVisitedProgress;
-  const step4 = S.messages.some(m => m.sender_role === 'client');
+  const step4 = freeClientChatCount() > 0;
   const steps = [
-    { done: step1, label: 'Log a sample set & trigger Smart Rest', act: 'tour-step', v: 'train' },
-    { done: step2, label: 'Try a 30-second daily check-in', act: 'tour-step', v: 'checkin' },
-    { done: step3, label: 'Preview 8-week e1RM strength trajectory', act: 'tour-step', v: 'progress' },
-    { done: step4, label: 'Message Coach Kyle directly in Chat', act: 'tour-step', v: 'chat' },
+    { done: step1, label: 'Add an exercise and log your first set', act: 'free-open-add-ex', v: '' },
+    { done: step2, label: 'Log a 15-second morning weigh-in', act: 'tour-step', v: 'checkin' },
+    { done: step3, label: 'Check your Progress and PR charts', act: 'tour-step', v: 'progress' },
+    { done: step4, label: 'Ask Coach Kyle about custom coaching', act: 'tour-step', v: 'chat' },
   ];
   const doneCnt = steps.filter(s => s.done).length;
+
+  const milestoneHtml = sessCount >= 3 ? `<div class="free-milestone-card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <span class="free-lock-pill">${sessCount} Sessions Logged Solo</span>
+      <button type="button" class="link-btn" style="font-size:12px" data-act="open-upgrade-sheet" data-ctx="split">See what unlocks &rarr;</button>
+    </div>
+    <div class="free-milestone-title">Ready to stop programming on your own?</div>
+    <p class="free-milestone-copy">You already built the habit. Let Coach Kyle build your custom 8-week split, unlock all 87+ Form Demos and auto-targets, and review your check-ins weekly.</p>
+    <div class="explorer-ctas" style="margin-top:0">
+      ${native
+        ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1 1 100%;justify-content:center" data-act="open-upgrade-sheet" data-ctx="split">Ask Coach Kyle for a Custom Plan</button>`
+        : `<a class="btn btn-primary btn-sm" style="flex:1 1 180px;text-decoration:none;justify-content:center" href="${esc(applyHref)}">Apply for 1-on-1 Coaching ($50/mo) &rarr;</a>
+           <a class="btn btn-secondary btn-sm" style="flex:1 1 150px;text-decoration:none;justify-content:center" href="${esc(auditHref)}">Free 60s Macro Audit</a>`}
+    </div>
+  </div>` : '';
 
   if (S.tourCollapsed) {
     return `<div class="explorer-tour is-collapsed">
       <div class="explorer-tour-top">
-        <span class="explorer-badge">${ic('spark')}Explorer Tour · <span class="num">${doneCnt}/4</span></span>
-        <button type="button" class="link-btn" style="font-size:12px" data-act="toggle-tour">Expand tour</button>
+        <span class="explorer-badge">${ic('spark')}CLF Free · DIY Logger · <span class="num">${doneCnt}/4</span></span>
+        <div style="display:inline-flex;align-items:center;gap:10px">
+          <button type="button" class="link-btn" style="font-size:12px;color:var(--accent-text)" data-act="open-upgrade-sheet" data-ctx="general">Upgrade</button>
+          <button type="button" class="link-btn" style="font-size:12px" data-act="toggle-tour">Expand</button>
+        </div>
       </div>
-    </div>`;
+    </div>${milestoneHtml}`;
   }
 
   return `<div class="explorer-tour">
     <div class="explorer-tour-top">
-      <span class="explorer-badge">${ic('spark')}Explorer Tour · <span class="num">${doneCnt} of 4 explored</span></span>
+      <span class="explorer-badge">${ic('spark')}CLF Free · DIY Logger</span>
       <button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="toggle-tour">Minimize</button>
     </div>
-    <div class="explorer-title">Test-drive CLF Protocol before coaching</div>
-    <p class="explorer-sub">Tap any step below to experience how 1-on-1 clients train, check in, and track every PR with Coach Kyle.</p>
+    <div class="explorer-title">Free Workout &amp; Weight Logbook</div>
+    <p class="explorer-sub">Log your own workouts, rest times, PRs, and daily weight free forever. Upgrade anytime for a custom 8-week split, 87+ Form Demos, auto-targets, and weekly coaching with Kyle.</p>
     <div class="explorer-steps">
       ${steps.map((st, idx) => `<button type="button" class="explorer-step ${st.done ? 'is-done' : ''}" data-act="${st.act}" data-v="${st.v}">
         <span class="explorer-chk">${st.done ? ic('tick') : (idx + 1)}</span>
@@ -5015,11 +5081,11 @@ function renderExplorerTourBanner() {
     ${renderCohortOfferCard(applyHref, native)}
     <div class="explorer-ctas">
       ${native
-        ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1 1 100%;justify-content:center" data-act="tour-ask-coach">Message Kyle for Custom 8-Week Split</button>`
-        : `<a class="btn btn-primary btn-sm" style="flex:1 1 180px;text-decoration:none;justify-content:center" href="${esc(applyHref)}">Apply for 1-on-1 Coaching →</a>
+        ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1 1 100%;justify-content:center" data-act="open-upgrade-sheet" data-ctx="split">Unlock Custom 8-Week Coaching &amp; Form Demos</button>`
+        : `<a class="btn btn-primary btn-sm" style="flex:1 1 180px;text-decoration:none;justify-content:center" href="${esc(applyHref)}">Apply for 1-on-1 Coaching &rarr;</a>
            <a class="btn btn-secondary btn-sm" style="flex:1 1 160px;text-decoration:none;justify-content:center" href="${esc(auditHref)}">Free 60s Macro Audit</a>`}
     </div>
-  </div>`;
+  </div>${milestoneHtml}`;
 }
 
 function renderTrainReadinessStrip() {
@@ -5049,6 +5115,27 @@ function renderTrainReadinessStrip() {
 function renderProtocolIntelSection() {
   const intel = computeProtocolIntel();
   const c = S.client || {};
+  if (isExplorerAccount()) {
+    return `<div class="section-label">
+      <span>Coaching Telemetry &amp; Adjustments</span>
+      <span class="free-lock-pill">Coaching</span>
+    </div>
+    <div class="free-telemetry-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <div style="font-size:14px;font-weight:700;color:var(--text)">Auto-Readiness, Implied TDEE &amp; Goal Adjustments</div>
+          <div style="font-size:12.5px;color:var(--text-2);margin-top:3px;line-height:1.45">Your bodyweight and strength PR charts below are free forever. Upgrade to 1-on-1 coaching to unlock automated recovery scoring, live metabolic maintenance, and Coach Kyle's weekly adjustments.</div>
+        </div>
+      </div>
+      <div class="free-telemetry-grid">
+        <div class="free-telemetry-tile"><b>CNS Readiness Score</b><span>Daily sleep, HRV &amp; RHR pacing</span></div>
+        <div class="free-telemetry-tile"><b>Implied Maintenance</b><span>14-day calorie vs. weight slope</span></div>
+        <div class="free-telemetry-tile"><b>Goal Pivot Engine</b><span>Guided Cut, Recomp &amp; Bulk shifts</span></div>
+        <div class="free-telemetry-tile"><b>Wearable Auto-Sync</b><span>Apple Health &amp; Health Connect</span></div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;justify-content:center" data-act="open-upgrade-sheet" data-ctx="telemetry">Unlock Coaching Telemetry</button>
+    </div>`;
+  }
   const scoreColor = intel.readiness == null ? 'var(--text-3)' : intel.readinessTone === 'ok' ? 'var(--accent)' : intel.readinessTone === 'warn' ? '#FBBF24' : '#F87171';
   const wSrc = wearableSourceLabel(intel.latestChk?.source || c.last_wearable_source);
   const rateStr = intel.weeklyRateLb != null ? `${intel.weeklyRateLb > 0 ? '+' : ''}${fmt(intel.weeklyRateLb, 2)} lb/wk` : 'Tracking baseline';
@@ -5110,10 +5197,10 @@ function renderProtocolIntelSection() {
 
 function renderClientGoalSection() {
   const c = S.client;
-  if (!c) return '';
+  if (!c || isExplorerAccount()) return '';
   const intel = computeProtocolIntel();
   const gInfo = CLIENT_GOAL_MODES[intel.goalType] || CLIENT_GOAL_MODES.recomp;
-  const isExp = isExplorerAccount();
+  const isExp = false;
   const pendingReq = clientPendingGoalReq(c);
   const hist = clientGoalHistory(c);
   const goalWt = Number(c.targets?.weight) || null;
@@ -5248,6 +5335,7 @@ function renderShareStrip(pct, prLift) {
 
 function viewTrain() {
   const c = S.client;
+  const isExp = isExplorerAccount();
   const ds = daysList();
   if (!ds.includes(S.day)) S.day = ds[0] || '';
   const exs = dayExercises(S.day);
@@ -5281,6 +5369,10 @@ function viewTrain() {
     }));
   } catch {}
 
+  const ledeHtml = isExp
+    ? `${allExs.length} exercise${allExs.length === 1 ? '' : 's'} · ${totalSets + extraTotalSets} set${(totalSets + extraTotalSets) === 1 ? '' : 's'}`
+    : `${exs.length} exercises${extras.length ? ` + ${extras.length} extra` : ''} · ${totalSets + extraTotalSets} sets`;
+
   return `<div class="view">
     <div class="eyebrow">${new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' })}</div>
     <div class="title-row">
@@ -5294,7 +5386,7 @@ function viewTrain() {
         </div>
       </div>
     </div>
-    <p class="lede">${exs.length} exercises${extras.length ? ` + ${extras.length} extra` : ''} · ${totalSets + extraTotalSets} sets</p>
+    <p class="lede">${ledeHtml}</p>
 
     ${renderExplorerTourBanner()}
 
@@ -5305,7 +5397,7 @@ function viewTrain() {
 
     ${renderDueSuppStrip()}
     ${renderTrainReadinessStrip()}
-    ${!isExplorerAccount() && curWk >= (c.weeks || 8) - 1 ? renderPhaseGateCard() : ''}
+    ${!isExp && curWk >= (c.weeks || 8) - 1 ? renderPhaseGateCard() : ''}
 
     ${pinned ? `<div class="coach-note">
       <div class="coach-note-head">COACH NOTE <span>${new Date(pinned.created_at).toLocaleDateString('en-US', { month:'short', day:'numeric' })}</span></div>
@@ -5314,7 +5406,7 @@ function viewTrain() {
 
     <div class="seg" ${many ? 'data-many="true"' : ''}>
       ${ds.map(d => {
-        const list = dayExercises(d);
+        const list = [...dayExercises(d), ...extraDayExercises(S.week, d)];
         const allDone = list.length > 0 && list.every(ex => Array.from({ length: ex.sets }, (_, i) => getSet(S.week, d, ex.name, i + 1).done).every(Boolean));
         return `<button class="seg-btn" data-act="day" data-v="${esc(d)}" aria-selected="${d === S.day}">${esc(d)}${allDone ? `<span class="seg-tick">${ic('tick')}</span>` : ''}</button>`;
       }).join('')}
@@ -5338,6 +5430,16 @@ function viewTrain() {
 
     ${renderShareStrip(pct, (() => { for (const ex of allExs) { for (let i = 1; i <= ex.sets; i++) { if (isPR(ex, getSet(S.week, S.day, ex.name, i))) return ex.name; } } return ''; })())}
 
+    ${isExp && allExs.length === 0 ? `<div class="free-empty-card">
+      <div class="free-empty-kicker">CLF Free · Blank Canvas</div>
+      <div class="free-empty-title">Build today's workout</div>
+      <p class="free-empty-copy">Pick from 85+ exercises or type your own movement. Log sets, reps, weight, RPE, rest timers, and PRs free forever with zero ads.</p>
+      <div class="free-empty-acts">
+        <button type="button" class="btn btn-primary btn-sm" data-act="free-open-add-ex">${ic('plus')}Add Exercise</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="open-upgrade-sheet" data-ctx="split">Want a custom 8-week split?</button>
+      </div>
+    </div>` : ''}
+
     <div class="ex-list">
       ${allExs.map((ex, idx) => {
         const rows = Array.from({ length: ex.sets }, (_, i) => getSet(S.week, S.day, ex.name, i + 1));
@@ -5345,21 +5447,21 @@ function viewTrain() {
         const isDone = doneCount === ex.sets && ex.sets > 0;
         const exPct = ex.sets ? Math.round((doneCount / ex.sets) * 100) : 0;
         const hasPR = rows.some(r => isPR(ex, r));
-        const hint = nextTargetHint(ex, S.week);
+        const hint = isExp ? null : nextTargetHint(ex, S.week);
         const isOpen = S.openEx === ex.name;
-        const hud = isOpen && window.CLFFormHUD ? window.CLFFormHUD.cardParts(ex) : { has: false, button: '', slot: '' };
-        const coachClip = isOpen && isCoachCustomVideo(ex.video_url) ? String(ex.video_url).trim() : '';
-        const fallbackVid = isOpen && !hud.has && !coachClip ? curatedVideoUrl(ex.name) : '';
+        const hud = !isExp && isOpen && window.CLFFormHUD ? window.CLFFormHUD.cardParts(ex) : { has: false, button: '', slot: '' };
+        const coachClip = !isExp && isOpen && isCoachCustomVideo(ex.video_url) ? String(ex.video_url).trim() : '';
+        const fallbackVid = !isExp && isOpen && !hud.has && !coachClip ? curatedVideoUrl(ex.name) : '';
         const isReq = !!S.requestedExtras[`${S.day}|${ex.name.toLowerCase()}`];
         const nextSetNum = (rows.find(r => !r.done) || {}).set_num || 0;
         const exVol = rows.reduce((acc, r) => acc + (!ex.is_bodyweight && r.done && Number(r.weight) > 0 && Number(r.reps) > 0 ? Number(r.weight) * Number(r.reps) : 0), 0);
         return `<div class="ex ${isOpen ? 'is-open' : ''} ${isDone ? 'is-done' : ''}">
           <button class="ex-head" data-act="toggle-ex" data-v="${esc(ex.name)}">
-            <span class="ex-idx">${isDone ? ic('tick') : (ex.is_extra ? '+' : z(idx + 1))}</span>
+            <span class="ex-idx">${isDone ? ic('tick') : (!isExp && ex.is_extra ? '+' : z(idx + 1))}</span>
             <span class="ex-main">
               <span class="ex-name-row">
                 <span class="ex-name">${esc(ex.name)}</span>
-                ${ex.is_extra ? '<span class="extra-badge">EXTRA</span>' : ''}
+                ${!isExp && ex.is_extra ? '<span class="extra-badge">EXTRA</span>' : ''}
                 ${hasPR ? '<span class="pr-badge">NEW PR</span>' : ''}
               </span>
               <span class="ex-sub">${hint ? `<b>${esc(noDash(hint))}</b> · ` : ''}${doneCount}/${ex.sets} sets</span>
@@ -5369,7 +5471,16 @@ function viewTrain() {
             ${doneCount > 0 && !isDone ? `<span class="ex-prog" aria-hidden="true"><i style="transform:scaleX(${(exPct / 100).toFixed(3)})"></i></span>` : ''}
           </button>
           ${isOpen ? `<div class="ex-body">
-            ${ex.cue || hud.has || coachClip || fallbackVid ? `<div class="cue">
+            ${isExp ? `<button type="button" class="free-lock-row" data-act="open-upgrade-sheet" data-ctx="form">
+              <span class="free-lock-left">
+                <span class="free-lock-ic">${lockSvg()}</span>
+                <span style="min-width:0">
+                  <span class="free-lock-title" style="display:block">Form Demo &amp; Common Faults</span>
+                  <span class="free-lock-sub" style="display:block">Biomechanical demos, setup cues &amp; coach clips</span>
+                </span>
+              </span>
+              <span class="free-lock-pill">Coaching</span>
+            </button>` : (ex.cue || hud.has || coachClip || fallbackVid ? `<div class="cue">
               <div class="cue-top">
                 <strong>${ex.cue ? 'Coaching cue' : 'Exercise demo'}</strong>
                 <span class="fhud-actions">
@@ -5380,7 +5491,7 @@ function viewTrain() {
               </div>
               ${ex.cue ? `<p>${esc(noDash(ex.cue))}</p>` : ''}
               ${hud.slot || ''}
-            </div>` : ''}
+            </div>` : '')}
             <div class="sets">
               <div class="set-head"><span>Set</span><span>${ex.is_bodyweight ? 'BW' : 'Weight'}</span><span>Reps</span><button type="button" class="rpe-help-hdr" data-act="open-rpe-sheet" aria-label="What is RPE? Tap to open effort scale guide">RPE <span class="rpe-q" aria-hidden="true">?</span></button><span>Done</span></div>
               ${rows.map(r => {
@@ -5390,7 +5501,9 @@ function viewTrain() {
                 const volTxt = hasVol ? `${fmt(Number(r.weight) * Number(r.reps))} LB` : (ex.is_bodyweight && Number(r.reps) > 0 ? `BW × ${r.reps}` : `SET ${r.set_num}/${ex.sets}`);
                 const prevHtml = pr
                   ? `<button type="button" class="set-prev num" data-act="fill-prev" data-ex="${esc(ex.name)}" data-n="${r.set_num}" data-w="${pr.weight ?? ''}" data-r="${pr.reps ?? ''}" data-rpe="${pr.rpe ?? ''}" title="Tap to fill from previous session">LAST <b>${ex.is_bodyweight ? `${pr.reps ?? 0} REPS` : `${pr.weight ?? 0} × ${pr.reps ?? 0}`}${pr.rpe != null ? ` @${pr.rpe}` : ''}</b></button>`
-                  : `<span class="set-hint">TARGET ${ex.is_bodyweight ? 'BW' : 'LOAD'} × ${esc(noDash(ex.rep_label || ex.target_reps || 'REPS'))}</span>`;
+                  : (isExp
+                    ? `<span class="set-hint">LOG ${ex.is_bodyweight ? 'BW' : 'WEIGHT'} × REPS</span>`
+                    : `<span class="set-hint">TARGET ${ex.is_bodyweight ? 'BW' : 'LOAD'} × ${esc(noDash(ex.rep_label || ex.target_reps || 'REPS'))}</span>`);
                 return `<div class="set ${r.done ? 'is-done' : ''} ${r.set_num === nextSetNum ? 'is-next' : ''} ${rowIsPR ? 'is-pr-set' : ''}" data-bw="${ex.is_bodyweight ? '1' : '0'}" data-total-sets="${ex.sets}">
                   <span class="set-n num">${z(r.set_num)}</span>
                   <input class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${ex.is_bodyweight ? 'BW' : 'lb'}" value="${r.weight ?? ''}" ${ex.is_bodyweight ? 'disabled' : ''} data-num-rule="set_weight" data-set-in="weight" data-ex="${esc(ex.name)}" data-n="${r.set_num}">
@@ -5402,10 +5515,10 @@ function viewTrain() {
               }).join('')}
             </div>
             <div class="ex-foot">
-              <span>Rest ${ex.rest_sec || 90}s${exVol > 0 ? ` · <span class="num">Vol ${fmt(exVol)} lb</span>` : ''}${hasPR ? ` · <b style="color:var(--accent);font-weight:600">${ex.is_bodyweight ? 'New Rep PR!' : 'New e1RM PR!'}</b>` : ''}</span>
+              <span>Rest ${ex.rest_sec || 90}s${exVol > 0 ? ` · <span class="num">Vol ${fmt(exVol)} lb</span>` : ''}${hasPR ? ` · <b style="color:var(--accent);font-weight:600">${ex.is_bodyweight ? 'New Rep PR!' : 'New e1RM PR!'}</b>` : ''}${isExp ? ` · <button type="button" class="free-lock-inline" data-act="open-upgrade-sheet" data-ctx="targets">Auto-Target · Coaching</button>` : ''}</span>
               ${ex.is_extra ? `<div class="ex-foot-actions">
                 ${ex.sets < 12 ? `<button type="button" class="mini-act" data-act="extra-add-set" data-ex="${esc(ex.name)}">+ Set</button>` : ''}
-                <button type="button" class="mini-act ${isReq ? 'accent' : ''}" data-act="req-extra" data-ex="${esc(ex.name)}" ${isReq ? 'disabled' : ''}>${isReq ? 'Requested ✓' : 'Ask Coach to add'}</button>
+                ${!isExp ? `<button type="button" class="mini-act ${isReq ? 'accent' : ''}" data-act="req-extra" data-ex="${esc(ex.name)}" ${isReq ? 'disabled' : ''}>${isReq ? 'Requested ✓' : 'Ask Coach to add'}</button>` : ''}
                 <button type="button" class="mini-act danger" data-act="del-extra" data-ex="${esc(ex.name)}">Remove</button>
               </div>` : ''}
             </div>
@@ -5416,21 +5529,21 @@ function viewTrain() {
 
     <div class="extra-zone">
       ${priorExtras.length ? `<div class="extra-quick">
-        <span>Quick-add from prior weeks:</span>
+        <span>${isExp ? 'Quick-add from prior sessions:' : 'Quick-add from prior weeks:'}</span>
         ${priorExtras.map(pe => `<button type="button" class="extra-chip" data-act="quick-extra" data-ex="${esc(pe.name)}" data-sets="${pe.sets}" data-bw="${pe.is_bodyweight ? '1' : '0'}">${ic('plus')}${esc(pe.name)}</button>`).join('')}
       </div>` : ''}
       ${S.showExtraForm ? `<div class="extra-card">
         <div class="card-head" style="margin-bottom:4px">
-          <span class="card-title">Log Extra Exercise</span>
+          <span class="card-title">${isExp ? 'Add Exercise' : 'Log Extra Exercise'}</span>
           <button type="button" class="mini-act" data-act="toggle-extra-form">Cancel</button>
         </div>
-        <div class="card-meta">Track off-plan machines, swaps, or bonus movements. PRs and strength trajectories save automatically.</div>
+        <div class="card-meta">${isExp ? 'Pick from 85+ movements or type your own. Sets, PRs, and rest timers save automatically.' : 'Track off-plan machines, swaps, or bonus movements. PRs and strength trajectories save automatically.'}</div>
         <form id="extra-ex-form">
           <datalist id="clf-ex-list">${exerciseSuggestions().map(s => `<option value="${esc(s)}">`).join('')}</datalist>
           <div class="extra-grid">
             <div class="extra-field span-2">
               <label for="extra-ex-name">Exercise name</label>
-              <input id="extra-ex-name" name="name" list="clf-ex-list" required placeholder="e.g. Hip Abduction" autocomplete="off">
+              <input id="extra-ex-name" name="name" list="clf-ex-list" required placeholder="${isExp ? 'Search 85+ exercises (e.g. Incline DB Bench)' : 'e.g. Hip Abduction'}" autocomplete="off">
             </div>
             <div class="extra-field">
               <label for="extra-ex-sets">Sets</label>
@@ -5441,17 +5554,18 @@ function viewTrain() {
               <select id="extra-ex-bw" name="is_bodyweight"><option value="false">Weighted (lb)</option><option value="true">Bodyweight</option></select>
             </div>
           </div>
-          <label class="extra-chk"><input type="checkbox" name="ask_coach" value="1"><span>Ask Coach Kyle to add this permanently to my ${esc(S.day || 'weekly')} split</span></label>
+          ${!isExp ? `<label class="extra-chk"><input type="checkbox" name="ask_coach" value="1"><span>Ask Coach Kyle to add this permanently to my ${esc(S.day || 'weekly')} split</span></label>` : ''}
           <button type="submit" class="btn btn-primary btn-block" style="margin-top:12px;height:42px">${ic('plus')}Add to ${esc(S.day || 'Workout')}</button>
         </form>
-      </div>` : `<button type="button" class="btn btn-secondary btn-block" data-act="toggle-extra-form" style="height:44px">${ic('plus')}Log Extra Exercise</button>`}
+      </div>` : (isExp && allExs.length === 0 ? '' : `<button type="button" class="btn btn-secondary btn-block" data-act="toggle-extra-form" style="height:44px">${ic('plus')}${isExp ? 'Add Exercise' : 'Log Extra Exercise'}</button>`)}
     </div>
   </div>`;
 }
 
 function viewCheckin() {
   const c = S.client;
-  const T = c.targets || {};
+  const isExp = isExplorerAccount() && !S.isCoach;
+  const T = isExp ? {} : (c.targets || {});
   const d = S.checkDate;
   const row = S.checkins[d] || {};
   const hits = [
@@ -5503,11 +5617,20 @@ function viewCheckin() {
       <button class="stepper-btn" data-act="date-next">${ic('right')}</button>
     </div>
 
-    <div class="verdict">
+    ${isExp ? `<button type="button" class="free-lock-row" style="margin-top:12px;margin-bottom:0" data-act="open-upgrade-sheet" data-ctx="split">
+      <span class="free-lock-left">
+        <span class="free-lock-ic">${lockSvg()}</span>
+        <span style="min-width:0">
+          <span class="free-lock-title" style="display:block">Custom Macro &amp; Calorie Targets</span>
+          <span class="free-lock-sub" style="display:block">Log weight and habits free · Upgrade for personalized targets &amp; adjustments</span>
+        </span>
+      </span>
+      <span class="free-lock-pill">Coaching</span>
+    </button>` : `<div class="verdict">
       <b>${hitCount}/4 targets hit</b>
       <span>Cal · Pro · Water · Steps</span>
       <div class="pips">${hits.map(h => `<i class="${h ? 'on' : ''}"></i>`).join('')}</div>
-    </div>
+    </div>`}
 
     <div style="margin-top:14px">${renderCoachSuppRecs()}</div>
     ${renderSuppCheckinCard(d)}
@@ -5525,9 +5648,11 @@ function viewCheckin() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <div>
           <div style="font-size:13.5px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px">${ic('watch')}Wearable &amp; Recovery Biometrics</div>
-          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">Sync Apple Health, Android Health Connect, Garmin, Whoop, or Oura</div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:2px">${isExp ? 'Log manually below, or upgrade for 1-tap Apple Health & Health Connect auto-sync' : 'Sync Apple Health, Android Health Connect, Garmin, Whoop, or Oura'}</div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-act="sync-wearables">${S.wearableSyncing ? 'Syncing…' : 'Sync Wearable'}</button>
+        ${isExp
+          ? `<button type="button" class="btn btn-secondary btn-sm" data-act="open-upgrade-sheet" data-ctx="wearables">Auto-Sync · Coaching</button>`
+          : `<button type="button" class="btn btn-secondary btn-sm" data-act="sync-wearables">${S.wearableSyncing ? 'Syncing…' : 'Sync Wearable'}</button>`}
       </div>
       ${metricRow('resting_hr', 'Resting heart rate', 'bpm', 1, null)}
       ${metricRow('hrv_ms', 'Heart rate variability (HRV)', 'ms', 1, null)}
@@ -5545,7 +5670,7 @@ function viewCheckin() {
       <div class="card-head" style="margin-top:16px"><span class="card-title">${esc(c.joint_label || 'Joint comfort')}</span><span class="card-meta num">${row.joint_comfort ? row.joint_comfort + '/10' : 'Tap 1–10'}</span></div>
       <div class="scale">${Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<button class="${row.joint_comfort === n ? 'on' + (n <= 4 ? ' t-bad' : n <= 6 ? ' t-warn' : '') : ''}" data-act="scale" data-k="joint_comfort" data-v="${n}">${n}</button>`).join('')}</div>
       <div class="scale-legend"><span>Pain / Flare</span><span>Zero pain</span></div>
-      <textarea class="text-input" style="margin-top:14px" placeholder="Daily notes for your coach (recovery, soreness, wins)…" data-chk-in="notes">${esc(row.notes || '')}</textarea>
+      <textarea class="text-input" style="margin-top:14px" placeholder="${isExp ? 'Daily training or recovery notes…' : 'Daily notes for your coach (recovery, soreness, wins)…'}" data-chk-in="notes">${esc(row.notes || '')}</textarea>
     </div>
 
     <div class="card">
@@ -5598,7 +5723,7 @@ function viewProgress() {
   const firstPh = posePhotos[0], lastPh = posePhotos.length > 1 ? posePhotos[posePhotos.length - 1] : null;
 
   return `<div class="view">
-    <div class="eyebrow">${esc(c.phase)} · Week ${S.week} of ${c.weeks || 8}</div>
+    <div class="eyebrow">${isExplorerAccount() ? 'CLF Free · DIY Logbook' : `${esc(c.phase)} · Week ${S.week} of ${c.weeks || 8}`}</div>
     <h1>Progress</h1>
     <p class="lede">${Object.keys(S.checkins).length} check-ins logged · ${Object.values(S.setsMap).filter(r => r.done).length} sets completed</p>
 
@@ -6012,6 +6137,9 @@ function viewVault() {
 function viewChat() {
   const c = S.client;
   const myRole = S.isCoach ? 'coach' : 'client';
+  const isFreeClient = isExplorerAccount() && !S.isCoach;
+  const freeUsed = isFreeClient ? freeClientChatCount() : 0;
+  const freeLeft = isFreeClient ? Math.max(0, FREE_CHAT_LIMIT - freeUsed) : Infinity;
   const coachAv = getCoachAvatarUrl();
   const clientAvHtml = c?.avatar_url
     ? `<img src="${esc(c.avatar_url)}" alt="${esc(c.full_name || 'You')}" width="28" height="28" style="width:28px;height:28px;object-fit:cover;border-radius:50%;display:block">`
@@ -6020,7 +6148,9 @@ function viewChat() {
     ? clientAvHtml
     : `<img src="${esc(coachAv)}" alt="Coach Kyle" width="28" height="28" style="width:28px;height:28px;object-fit:cover;border-radius:50%;display:block" onerror="this.onerror=null;this.src='kyle-coach.jpg'">`;
   const peerTitle = S.isCoach ? (c?.full_name || 'Client') : 'Coach Kyle';
-  const peerSub = S.isCoach ? 'Previewing client chat thread' : 'Direct 1-on-1 Coaching · Photos & form videos private';
+  const peerSub = S.isCoach
+    ? 'Previewing client chat thread'
+    : (isFreeClient ? 'CLF Free · Ask about 1-on-1 coaching' : 'Direct 1-on-1 Coaching · Photos & form videos private');
 
   const msgs = S.messages || [];
   let lastDateKey = '';
@@ -6104,9 +6234,9 @@ function viewChat() {
         </div>
         ${isMine ? (isLastInGroup ? avHtml : '<span class="msg-av-spacer"></span>') : ''}
       </div>`;
-  }).join('') : '<div class="empty" style="margin:auto 0">No messages yet. Say hey to Kyle below or share a form check photo or video.</div>';
+  }).join('') : '<div class="empty" style="margin:auto 0">No messages yet. Say hey to Kyle below or ask a question about coaching.</div>';
 
-  const staged = S.chatPendingMedia;
+  const staged = isFreeClient ? null : S.chatPendingMedia;
   const attachPreviewHtml = staged ? `<div class="chat-attach-bar">
     <div class="chat-attach-meta">
       ${staged.mediaType === 'image' && staged.previewUrl
@@ -6120,10 +6250,26 @@ function viewChat() {
     <button type="button" class="chat-attach-clear" data-act="chat-attach-clear">Remove</button>
   </div>` : '';
 
+  const freeNoticeHtml = isFreeClient && freeLeft > 0 ? `<div class="free-chat-notice">
+    <span><b>CLF Free</b> · ${freeLeft} of ${FREE_CHAT_LIMIT} intro message${freeLeft === 1 ? '' : 's'} left to ask Coach Kyle about coaching.</span>
+    <button type="button" class="link-btn" style="font-size:12px;color:var(--accent-text)" data-act="open-upgrade-sheet" data-ctx="chat">Upgrade</button>
+  </div>` : '';
+
+  const freeCapHtml = `<div class="free-chat-cap">
+    <div class="free-chat-cap-title">Intro messages used (${FREE_CHAT_LIMIT}/${FREE_CHAT_LIMIT})</div>
+    <p class="free-chat-cap-copy">${isNativeApp()
+      ? 'Coach Kyle will reply right here. Unlimited daily messaging, form video reviews, and custom 8-week programming unlock automatically with Clash Lab Fitness 1-on-1 Coaching at clashlabfitness.com.'
+      : 'Coach Kyle will reply right here. Upgrade to 1-on-1 Coaching for unlimited daily messaging, form video reviews, custom 8-week programming, and weekly check-ins.'}</p>
+    ${isNativeApp() ? '' : `<div class="explorer-ctas" style="margin-top:0">
+      <a class="btn btn-primary btn-sm" style="flex:1 1 180px;text-decoration:none;justify-content:center" href="${esc(freeApplyHref())}">Apply for 1-on-1 Coaching ($50/mo) &rarr;</a>
+      <a class="btn btn-secondary btn-sm" style="flex:1 1 140px;text-decoration:none;justify-content:center" href="${esc(freeAuditHref())}">Free 60s Macro Audit</a>
+    </div>`}
+  </div>`;
+
   return `<div class="view chat-view">
     <div class="chat-page-head">
       <div>
-        <div class="eyebrow">Direct 1-on-1 Coaching</div>
+        <div class="eyebrow">${isFreeClient ? 'CLF Free Intro Chat' : 'Direct 1-on-1 Coaching'}</div>
         <h1>Coach Chat</h1>
       </div>
       <span style="font-size:12px;color:var(--text-3)">Tap + beside any message to react</span>
@@ -6144,15 +6290,15 @@ function viewChat() {
         <button type="button" class="chat-jump-btn${S.chatUnseenBelow ? ' show' : ''}" id="chat-jump-btn" data-act="chat-jump-bottom">${S.chatUnseenBelow ? 'New messages &darr;' : 'Jump to latest &darr;'}</button>
       </div>
       <div class="chat-dock">
-        ${attachPreviewHtml}
+        ${isFreeClient && freeLeft <= 0 ? freeCapHtml : `${freeNoticeHtml}${attachPreviewHtml}
         <form class="chat-composer" id="chat-form">
-          <input type="file" id="chat-file-input" class="sr-file-in" accept="image/*,video/*">
+          ${isFreeClient ? '' : `<input type="file" id="chat-file-input" class="sr-file-in" accept="image/*,video/*">
           <button type="button" class="chat-attach-btn" data-act="chat-attach-trigger" title="Attach photo or form video" aria-label="Attach photo or video" ${S.chatSending ? 'disabled' : ''}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          </button>
-          <textarea class="chat-input" id="chat-input" name="body" rows="1" placeholder="Message ${esc(peerTitle)}…" autocomplete="off">${esc(S.chatDraft || '')}</textarea>
+          </button>`}
+          <textarea class="chat-input" id="chat-input" name="body" rows="1" placeholder="${isFreeClient ? 'Ask Coach Kyle about coaching…' : `Message ${esc(peerTitle)}…`}" autocomplete="off">${esc(S.chatDraft || '')}</textarea>
           <button type="submit" class="btn btn-primary btn-sm chat-send-btn" ${S.chatSending ? 'disabled' : ''}>${S.chatSending ? 'Sending…' : 'Send'}</button>
-        </form>
+        </form>`}
       </div>
     </div>
   </div>`;
@@ -6179,7 +6325,7 @@ function renderSettingsSheet() {
         </div>
         <div style="min-width:0;flex:1">
           <div style="font-size:14px;font-weight:600;color:var(--text)">${esc(dispName)}</div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${S.isCoach ? 'Selected Client Profile Photo' : (isExplorerAccount() ? 'Explorer Free Account' : esc(c?.phase || '1-on-1 Coaching'))}</div>
+          <div style="font-size:12px;color:var(--text-3);margin-top:2px">${S.isCoach ? 'Selected Client Profile Photo' : (isExplorerAccount() ? 'CLF Free Account' : esc(c?.phase || '1-on-1 Coaching'))}</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
             <label class="btn btn-secondary btn-sm" style="cursor:pointer;position:relative" for="profile-avatar-input">${ic('camera')}${c?.avatar_url ? 'Change Photo' : 'Add Photo'}<input type="file" id="profile-avatar-input" class="sr-file-in" accept="image/jpeg,image/png,image/webp,image/*"></label>
             ${c?.avatar_url ? `<button type="button" class="link-btn" style="font-size:12px;color:var(--text-3)" data-act="clear-profile-avatar">Remove</button>` : ''}
@@ -6190,10 +6336,12 @@ function renderSettingsSheet() {
       <div style="margin-top:10px;padding:11px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div style="min-width:0;flex:1">
           <div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)">Active Goal</div>
-          <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-top:2px">${esc(CLIENT_GOAL_MODES[clientGoalType(c)]?.label || 'Muscle & Recomp')}${c?.targets?.weight ? ` · <span class="num">${c.targets.weight} lb</span>` : ''}</div>
-          <div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${isExplorerAccount() ? 'Explorer accounts can test-drive any goal mode.' : (clientPendingGoalReq(c) ? 'Goal pivot request sent to Coach Kyle.' : 'Need to shift into Maintenance, Cut, or Bulk?')}</div>
+          <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-top:2px">${esc(CLIENT_GOAL_MODES[clientGoalType(c)]?.label || 'Muscle & Recomp')}${!isExplorerAccount() && c?.targets?.weight ? ` · <span class="num">${c.targets.weight} lb</span>` : ''}</div>
+          <div style="font-size:11.5px;color:var(--text-3);margin-top:2px">${isExplorerAccount() && !S.isCoach ? 'Guided goal pivots & custom macro targets unlock with 1-on-1 Coaching.' : (clientPendingGoalReq(c) ? 'Goal pivot request sent to Coach Kyle.' : 'Need to shift into Maintenance, Cut, or Bulk?')}</div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-act="open-goal-sheet">${ic('target')}${isExplorerAccount() ? 'Switch Goal' : 'Request Pivot'}</button>
+        ${isExplorerAccount() && !S.isCoach
+          ? `<button type="button" class="btn btn-secondary btn-sm" data-act="open-upgrade-sheet" data-ctx="telemetry">Coaching</button>`
+          : `<button type="button" class="btn btn-secondary btn-sm" data-act="open-goal-sheet">${ic('target')}Request Pivot</button>`}
       </div>
       ${S.isCoach ? `<div class="profile-photo-card" style="margin-top:10px">
         <div class="profile-photo-av" id="coach-own-avatar-preview">
@@ -6256,15 +6404,21 @@ function renderSettingsSheet() {
       <div class="sheet-divider" id="wearables-section"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
         <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text)">${ic('watch')}Wearables &amp; Health Auto-Sync</div>
-        <span style="font-size:11px;color:${isHealthOptedIn(c?.id) || c?.last_wearable_source ? 'var(--accent)' : 'var(--text-3)'};font-weight:600">${isHealthOptedIn(c?.id) || c?.last_wearable_source ? 'Auto-Sync Active' : '1-Tap Setup'}</span>
+        ${isExplorerAccount() && !S.isCoach
+          ? `<span class="free-lock-pill">Coaching</span>`
+          : `<span style="font-size:11px;color:${isHealthOptedIn(c?.id) || c?.last_wearable_source ? 'var(--accent)' : 'var(--text-3)'};font-weight:600">${isHealthOptedIn(c?.id) || c?.last_wearable_source ? 'Auto-Sync Active' : '1-Tap Setup'}</span>`}
       </div>
       <p style="font-size:12px;color:var(--text-2);margin:5px 0 10px;line-height:1.45">
-        Connect <b>${isAndroidPlat ? 'Android Health Connect' : 'Apple Health'}</b> in one tap to automatically sync <b>Steps, Sleep, Body Weight, Active Burn, Resting HR &amp; HRV</b> every time you open CLF Protocol. No API keys or manual setup needed.
+        ${isExplorerAccount() && !S.isCoach
+          ? `1-tap <b>${isAndroidPlat ? 'Android Health Connect' : 'Apple Health'}</b> syncing for Steps, Sleep, Body Weight, Resting HR &amp; HRV is included with 1-on-1 Coaching.`
+          : `Connect <b>${isAndroidPlat ? 'Android Health Connect' : 'Apple Health'}</b> in one tap to automatically sync <b>Steps, Sleep, Body Weight, Active Burn, Resting HR &amp; HRV</b> every time you open CLF Protocol. No API keys or manual setup needed.`}
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <button type="button" class="btn btn-primary btn-sm" data-act="connect-native-health" ${S.wearableSyncing ? 'disabled' : ''}>
+        ${isExplorerAccount() && !S.isCoach
+          ? `<button type="button" class="btn btn-primary btn-sm" data-act="open-upgrade-sheet" data-ctx="wearables">Unlock Wearable Auto-Sync</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" data-act="connect-native-health" ${S.wearableSyncing ? 'disabled' : ''}>
           ${ic('heart')}${S.wearableSyncing ? 'Syncing Health Data…' : (isHealthOptedIn(c?.id) || c?.last_wearable_source ? `Sync ${isAndroidPlat ? 'Health Connect' : 'Apple Health'} Now` : `Connect ${isAndroidPlat ? 'Health Connect' : 'Apple Health'}`)}
-        </button>
+        </button>`}
       </div>
       <div id="wearable-test-status" class="avatar-status"></div>
 
@@ -6437,6 +6591,79 @@ function renderRpeSheet() {
   </dialog>`;
 }
 
+function renderUpgradeSheet() {
+  const ctx = S.upgradeCtx || 'general';
+  const native = isNativeApp();
+  const copyMap = {
+    form: {
+      title: 'Unlock 87+ Form Demos & Common Faults',
+      lead: 'Stop guessing setup angles or joint alignment. Every coaching lift includes interactive biomechanical form demos, common-fault checklists, and Coach Kyle cues.',
+    },
+    targets: {
+      title: 'Unlock Auto-Progression Targets',
+      lead: 'Know the exact load and rep target to beat before you touch the bar, backed by weekly adjustments from Coach Kyle.',
+    },
+    telemetry: {
+      title: 'Unlock Coaching Telemetry & Goal Pivots',
+      lead: 'Your weight and PR charts stay free forever. Coaching adds CNS Readiness scoring, Implied Maintenance calories, and guided Cut, Recomp, and Bulk transitions.',
+    },
+    wearables: {
+      title: 'Unlock 1-Tap Wearable Auto-Sync',
+      lead: 'Sync Apple Health or Android Health Connect automatically for Steps, Sleep, Body Weight, Resting HR, and HRV straight into your daily check-ins.',
+    },
+    chat: {
+      title: 'Unlock Unlimited 1-on-1 Coach Chat',
+      lead: 'Get unlimited daily messaging with Coach Kyle, private form check video reviews, and structured weekly progress check-ins.',
+    },
+    split: {
+      title: 'Get a Custom 8-Week Split Built For You',
+      lead: 'Tell Coach Kyle your schedule, equipment, and joints. You get a custom 8-week protocol, personalized macro targets, and weekly accountability.',
+    },
+    general: {
+      title: 'Upgrade to 1-on-1 Coaching',
+      lead: 'Keep logging workouts free forever, or team up with Coach Kyle for custom programming, 87+ form demos, auto-targets, and weekly check-ins.',
+    },
+  };
+  const info = copyMap[ctx] || copyMap.general;
+  const perks = [
+    { keys: ['split', 'general'], title: 'Custom 8-Week Split & Macro Targets', sub: 'Built around your schedule, equipment, and recovery capacity.' },
+    { keys: ['form'], title: '87+ Form Demos & Common Faults', sub: 'Interactive biomechanical movement guides plus private coach video reviews.' },
+    { keys: ['targets'], title: 'Auto-Progression Targets & Coach PR Alerts', sub: 'Next-session weight and rep suggestions plus weekly load adjustments.' },
+    { keys: ['telemetry', 'wearables'], title: 'CNS Readiness, Implied TDEE & Wearable Sync', sub: 'Apple Health and Health Connect auto-sync plus guided Goal Pivots.' },
+    { keys: ['chat'], title: 'Unlimited 1-on-1 Coach Chat & Full Vault', sub: 'Daily messaging with Kyle and every Member Vault training playbook.' },
+  ];
+  const hasIntroLeft = freeClientChatCount() < FREE_CHAT_LIMIT;
+
+  return `<dialog class="sheet" id="upgrade-sheet" aria-label="Clash Lab Fitness 1-on-1 Coaching">
+    <div class="sheet-inner">
+      <div class="grabber"></div>
+      <div class="sheet-head">
+        <h2 style="font-size:17.5px">${esc(info.title)}</h2>
+        <button type="button" class="icon-btn" data-act="close-upgrade-sheet" aria-label="Close">${ic('x')}</button>
+      </div>
+      <p class="upg-lead">${esc(info.lead)}</p>
+      <div class="upg-list">
+        ${perks.map(p => `<div class="upg-item ${p.keys.includes(ctx) ? 'is-hi' : ''}">
+          <span class="upg-chk">${ic('tick')}</span>
+          <div><b>${esc(p.title)}</b><span>${esc(p.sub)}</span></div>
+        </div>`).join('')}
+      </div>
+      <div class="upg-price-box">
+        ${native
+          ? '<b>Already coaching or ready to start?</b> Active Clash Lab Fitness 1-on-1 coaching members unlock every feature automatically. Learn more at <b>clashlabfitness.com</b> or message Coach Kyle below.'
+          : '<b>Simple Coaching Plans:</b> $50/month (cancel anytime) or $100 flat for a full 8-week block. Zero hidden fees.'}
+      </div>
+      ${native
+        ? (hasIntroLeft
+          ? `<button type="button" class="btn btn-primary btn-block" data-act="tour-ask-coach">Message Coach Kyle About Coaching</button>`
+          : `<button type="button" class="btn btn-primary btn-block" data-act="open-chat-from-upg">Open Coach Chat</button>`)
+        : `<a class="btn btn-primary btn-block" style="text-decoration:none;justify-content:center" href="${esc(freeApplyHref())}">Apply for 1-on-1 Coaching &rarr;</a>
+           <a class="btn btn-secondary btn-block" style="text-decoration:none;justify-content:center;margin-top:8px" href="${esc(freeAuditHref())}">Take the Free 60s Macro Audit</a>`}
+      <button type="button" class="link-btn" style="display:block;margin:10px auto 0;font-size:12.5px;color:var(--text-3)" data-act="close-upgrade-sheet">Keep using CLF Free</button>
+    </div>
+  </dialog>`;
+}
+
 function renderFutureWeekModal() {
   const curWk = S.client ? currentWeek(S.client) : 1;
   return `<dialog class="confirm-modal" id="future-wk-modal">
@@ -6453,7 +6680,7 @@ function renderFutureWeekModal() {
 }
 
 function renderHealthOptInModal() {
-  if (!S.showHealthOptIn || S.mode !== 'app' || !S.client) return '';
+  if (!S.showHealthOptIn || S.mode !== 'app' || !S.client || isExplorerAccount()) return '';
   const isAndroid = /android/i.test(navigator.userAgent || '');
   const platName = isAndroid ? 'Android Health Connect' : 'Apple Health';
   return `<div class="health-optin-backdrop" data-act="health-optin-backdrop">
@@ -6518,7 +6745,7 @@ function render(isTabSwitch = false) {
   const chatBadgeHtml = unreadCnt > 0 ? `<span class="nav-badge">${unreadCnt > 9 ? '9+' : unreadCnt}</span>` : '';
   const c = S.client;
   const dispName = clientDisplayName(c);
-  const subLabel = isExplorerAccount() ? `Explorer Tour · ${c.split || 'Sample Split'}` : `${c.phase} · Week ${S.week} of ${c.weeks || 8}`;
+  const subLabel = isExplorerAccount() ? 'CLF Free · DIY Workout Logger' : `${c.phase} · Week ${S.week} of ${c.weeks || 8}`;
   const mainHtml = S.tab === 'train' ? viewTrain() : S.tab === 'checkin' ? viewCheckin() : S.tab === 'chat' ? viewChat() : S.tab === 'vault' ? viewVault() : viewProgress();
   const existingMain = document.getElementById('main-slot');
   if (existingMain && root.dataset.cid === String(c.id)) {
@@ -6541,6 +6768,8 @@ function render(isTabSwitch = false) {
     if (hHost) hHost.innerHTML = renderHealthOptInModal();
     const gHost = document.getElementById('goal-sheet-host');
     if (gHost && !document.getElementById('goal-pivot-sheet')?.open) gHost.innerHTML = renderGoalPivotSheet();
+    const uHost = document.getElementById('upgrade-sheet-host');
+    if (uHost && !document.getElementById('upgrade-sheet')?.open) uHost.innerHTML = renderUpgradeSheet();
     const lbHost = document.getElementById('chat-lightbox-host');
     if (lbHost) lbHost.innerHTML = renderChatLightbox();
     updateChip();
@@ -6602,6 +6831,7 @@ function render(isTabSwitch = false) {
       <div id="goal-sheet-host">${renderGoalPivotSheet()}</div>
       ${renderSourcesSheet()}
       ${renderRpeSheet()}
+      <div id="upgrade-sheet-host">${renderUpgradeSheet()}</div>
       ${renderFutureWeekModal()}
     `;
     renderDock();
@@ -6773,7 +7003,7 @@ document.addEventListener('cancel', e => {
 }, true);
 
 document.addEventListener('click', async e => {
-  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet' || e.target.id === 'goal-pivot-sheet' || e.target.id === 'rpe-sheet')) {
+  if (e.target?.tagName === 'DIALOG' && (e.target.id === 'settings-sheet' || e.target.id === 'sources-sheet' || e.target.id === 'goal-pivot-sheet' || e.target.id === 'rpe-sheet' || e.target.id === 'upgrade-sheet')) {
     e.target.close();
     return;
   }
@@ -6885,6 +7115,34 @@ document.addEventListener('click', async e => {
     document.getElementById('rpe-sheet')?.close();
     return;
   }
+  if (act === 'open-upgrade-sheet') {
+    const setSh = document.getElementById('settings-sheet');
+    if (setSh?.open) setSh.close();
+    openUpgradeSheet(btn.dataset.ctx || 'general');
+    return;
+  }
+  if (act === 'close-upgrade-sheet') {
+    document.getElementById('upgrade-sheet')?.close();
+    return;
+  }
+  if (act === 'open-chat-from-upg') {
+    document.getElementById('upgrade-sheet')?.close();
+    S.tab = 'chat';
+    render(true);
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (act === 'free-open-add-ex') {
+    S.tab = 'train';
+    S.showExtraForm = true;
+    render();
+    setTimeout(() => {
+      const el = document.getElementById('extra-ex-name');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+    }, 40);
+    return;
+  }
   if (act === 'dismiss-pr-banner') {
     dismissPrBanner();
     return;
@@ -6966,7 +7224,7 @@ document.addEventListener('click', async e => {
     let p = null;
     try { p = JSON.parse(localStorage.getItem('clf_pending_signup') || 'null'); } catch {}
     startExplorerDemo({
-      full_name: p?.full_name || 'Explorer Guest',
+      full_name: p?.full_name || 'CLF Free Guest',
       email: S.signupDoneEmail || p?.email || '',
       goal: p?.goal || S.signupGoal || 'recomp',
       avatar_url: p?.avatar || S.signupAvatar || null,
@@ -6998,14 +7256,22 @@ document.addEventListener('click', async e => {
     setTimeout(() => document.getElementById('client-win-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
   }
   else if (act === 'cohort-ask') {
+    document.getElementById('upgrade-sheet')?.close();
     S.tab = 'chat';
     render(true);
-    await sendChat(`Hey Kyle! I am exploring CLF Protocol and want to hear about the ${S.cohort?.cohort_label || 'January Head Start'}.`);
+    window.scrollTo(0, 0);
+    if (!isExplorerAccount() || freeClientChatCount() < FREE_CHAT_LIMIT) {
+      await sendChat(`Hey Kyle! I am using CLF Free and want to hear about the ${S.cohort?.cohort_label || 'January Head Start'}.`);
+    }
   }
   else if (act === 'tour-ask-coach') {
+    document.getElementById('upgrade-sheet')?.close();
     S.tab = 'chat';
     render(true);
-    await sendChat('Hey Kyle! I am exploring CLF Protocol and want to learn about a custom 8-week split and macros.');
+    window.scrollTo(0, 0);
+    if (!isExplorerAccount() || freeClientChatCount() < FREE_CHAT_LIMIT) {
+      await sendChat('Hey Kyle! I am using CLF Free and want to learn about 1-on-1 coaching with a custom 8-week split and macros.');
+    }
   }
   else if (act === 'demo') {
     const d = makeDemoState();
@@ -7123,7 +7389,7 @@ document.addEventListener('click', async e => {
         }, { onConflict: 'client_id,week,day_name,exercise_name,set_num' })));
       }
     }
-    toast('Extra exercise removed');
+    toast(isExplorerAccount() ? 'Exercise removed' : 'Extra exercise removed');
     render();
   }
   else if (act === 'pick-lift') {
@@ -7276,6 +7542,7 @@ document.addEventListener('click', async e => {
     render();
   }
   else if (act === 'connect-native-health') {
+    if (isExplorerAccount() && !S.isCoach) { openUpgradeSheet('wearables'); return; }
     if (S.mode === 'demo') {
       persistCheckin(S.checkDate, { steps: 10840, resting_hr: 55, hrv_ms: 71.5, active_kcal: 690, source: S.wearablePlatform === 'android' ? 'health_connect' : 'apple_health' });
       setSheetAvatarStatus('wearable-test-status', 'Demo wearable auto-sync verified! Biometrics updated on Check-in & Progress.', 'ok');
@@ -7301,7 +7568,10 @@ document.addEventListener('click', async e => {
     render();
     if (wasOpen) document.getElementById('settings-sheet')?.showModal();
   }
-  else if (act === 'sync-wearables') { await syncNativeWearables(); }
+  else if (act === 'sync-wearables') {
+    if (isExplorerAccount() && !S.isCoach) { openUpgradeSheet('wearables'); return; }
+    await syncNativeWearables();
+  }
   else if (act === 'wear-plat') {
     S.wearablePlatform = v === 'android' ? 'android' : 'ios';
     const wasOpen = !!document.getElementById('settings-sheet')?.open;
@@ -7779,7 +8049,7 @@ document.addEventListener('submit', async e => {
       } else {
         S.signupDoneEmail = email;
         S.authTone = 'ok';
-        S.authMsg = `Account created! Check ${email} to confirm, or launch the interactive tour right now below.`;
+        S.authMsg = `Account created! Check ${email} to confirm, or open the CLF Free logger right now below.`;
         render();
       }
       return;
@@ -7919,7 +8189,7 @@ document.addEventListener('submit', async e => {
     if (!rawName) { toast('Enter an exercise name'); return; }
     const sets = Math.max(1, Math.min(12, Number(e.target.elements.sets?.value) || 3));
     const isBw = e.target.elements.is_bodyweight?.value === 'true';
-    const askCoach = !!e.target.elements.ask_coach?.checked;
+    const askCoach = !isExplorerAccount() && !!e.target.elements.ask_coach?.checked;
     const allToday = [...dayExercises(S.day), ...extraDayExercises(S.week, S.day)];
     const existing = allToday.find(x => x.name.toLowerCase() === rawName.toLowerCase());
     if (existing) {

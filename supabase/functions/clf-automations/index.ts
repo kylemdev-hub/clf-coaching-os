@@ -506,14 +506,14 @@ function nurtureEmail(list: NurtureList, step: number, rec: Record<string, any>,
 
   if (list === 'explorer') {
     if (step === 0) {
-      subj = `3 things to try in CLF Protocol this week${first ? `, ${first}` : ''}`;
-      html = wrapClfEmail('Explorer Mode', 'Get the most out of your free tour',
-        `<p>${hey} you opened CLF Protocol in Explorer Mode a couple of days ago. Here is how to get real value out of it before you decide anything:</p>
-         <p><b>1. Open any lift and tap Form HUD.</b> It shows the bar path and joint angles I coach, with the most common fault right next to it.<br>
-         <b>2. Log one real set.</b> Weight and reps. The app tracks your PRs from there.<br>
-         <b>3. Do a 30-second check-in.</b> Even just bodyweight. That habit is what actually moves the needle.</p>
+      subj = `3 quick ways to use CLF Free this week${first ? `, ${first}` : ''}`;
+      html = wrapClfEmail('CLF Free Logger', 'Get the most out of your free logbook',
+        `<p>${hey} you created your free CLF Protocol account a couple of days ago. Here is how to get real mileage out of it right away:</p>
+         <p><b>1. Tap + Add Exercise and log a real lift.</b> Pick from 85+ movements or type your own, track weight, reps, and RPE, and watch the app celebrate every new PR automatically.<br>
+         <b>2. Log a 15-second morning weigh-in.</b> Your 7-day trend smooths out daily water swings.<br>
+         <b>3. Tired of programming on your own?</b> Upgrade to 1-on-1 coaching anytime to unlock a custom 8-week split, 87+ biomechanical Form Demos, auto-progression targets, wearable sync, and weekly check-ins directly with me.</p>
          ${replyLine}`,
-        'Open CLF Protocol ->', `${SITE_URL}/client.html`, undefined, undefined, unsubUrl);
+        'Open CLF Protocol ->', `${SITE_URL}/client.html`, 'Apply for 1-on-1 Coaching ->', apply, unsubUrl);
     } else if (step === 1) {
       subj = 'Why most people stall in month 2';
       html = wrapClfEmail('Coach Kyle', 'The month 2 stall (and the fix)',
@@ -532,7 +532,7 @@ function nurtureEmail(list: NurtureList, step: number, rec: Record<string, any>,
          ${cohortParagraph(cohort)}
          <p>What you get: a program built around your schedule and equipment, macros set from your actual numbers, weekly check-ins with me, and the full CLF Protocol app unlocked.</p>
          ${priceLine}
-         <p>If now is not the right time, no problem at all. Explorer Mode stays free and you can reach me by replying here any time.</p>`,
+         <p>If now is not the right time, no problem at all. CLF Free stays free forever and you can reach me by replying here any time.</p>`,
         headStartCta, apply, undefined, undefined, unsubUrl);
     }
     return { subj, html };
